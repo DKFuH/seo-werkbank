@@ -1,9 +1,12 @@
 import hashlib
 import io
 import json
+import os
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -73,6 +76,39 @@ def test_restore_uses_dedicated_empty_stack_and_checks_app_last(snapshot, monkey
     spec = (root / "docker-compose.restore.yml").read_text(encoding="utf-8")
     assert "internal: true" in spec and "network_mode: none" in spec
     assert 'SEO_SCHEDULER_ENABLED: "false"' in spec and "ports:" not in spec
+
+
+def test_restore_extractor_executes_against_empty_target(snapshot, monkeypatch):
+    module, prepare, _, source = snapshot
+    prepare()
+    root = source / "empty-target"
+    root.mkdir()
+    code = module._EXTRACT.replace("Path('/data')", f"Path({str(root)!r})")
+    ownership_changes = []
+    monkeypatch.setattr(os, "chown", lambda path, uid, gid, **kwargs: ownership_changes.append((path, uid, gid)), raising=False)
+    with (source / BACKUP_ID / "app-data.tar.gz").open("rb") as stream:
+        monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=stream))
+        exec(compile(code, "<restore extractor>", "exec"), {})
+    marker = root / "restore-marker"
+    assert marker.read_bytes() == b"fixture file"
+    assert (marker, 1000, 1000) in ownership_changes and (root, 1000, 1000) in ownership_changes
+
+
+def test_status_export_verifies_backup_without_claiming_restore(snapshot, monkeypatch):
+    _, prepare, _, source = snapshot
+    import maintenance_status
+
+    prepare()
+    status_dir = source / "status"
+    monkeypatch.setattr(sys, "argv", ["maintenance_status.py", "--status-dir", str(status_dir),
+                                    "--backup-dir", str(source), "--backup-id", BACKUP_ID])
+    assert maintenance_status.main() == 0
+    path = status_dir / "maintenance-status.json"
+    status = json.loads(path.read_text(encoding="utf-8"))
+    assert status["backup"]["integrity"] == "verified"
+    assert status["backup"]["size_bytes"] > 0
+    assert "restore_test_at" not in status["backup"]
+    assert str(source) not in path.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(("path", "member_type"), [
