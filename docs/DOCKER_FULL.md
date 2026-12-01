@@ -107,6 +107,22 @@ Env-Datei und einen externen `SEO_MASTER_KEY` separat in einer geschützten Abla
 Das Manifest enthält nur technische Kennungen und die Angabe, ob ein externer Master-Key
 konfiguriert war. SQLite erfordert einen getrennten Sicherungsweg.
 
+### Wartungsstatus im Browser anzeigen
+
+Erzeuge den Status vor dem Start des Full-Stacks. Bei laufender Installation aktualisiert der Befehl
+die Datei im bereits eingebundenen Verzeichnis atomar.
+
+```bash
+python scripts/maintenance_status.py
+python scripts/maintenance_status.py --backup-dir /pfad/zu/backups --backup-id BACKUP_ID
+```
+
+In der App lesen Administratoren den Status unter **System & Wartung**. Das eingebundene
+Verzeichnis enthält ausschließlich den Status. Die Datei enthält ausschließlich freigegebene
+Metadaten und ist für die unprivilegierte App lesbar. Speichere dort keine Sicherungen oder
+Schlüssel. Eine erfolgreiche SHA-256-Prüfung bestätigt die Integrität der Dateien. Einen
+Restore-Test weist die Oberfläche nur mit einem eigenen Testzeitpunkt aus.
+
 ### Isolierten Restore testen
 
 ```bash
