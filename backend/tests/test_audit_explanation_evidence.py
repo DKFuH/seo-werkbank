@@ -9,9 +9,9 @@ def test_snippet_explanation_uses_curated_sources_separate_from_model(client, au
     async def fake_complete(cfg, prompt, system=ai.SYSTEM_PROMPT):
         seen["system"] = system
         seen["data"] = json.loads(prompt.split("DATA (JSON):\n", 1)[1])
-        return "Eine Modellinterpretation mit https://example.invalid/erfunden."
+        return ai.Completion("Eine Modellinterpretation mit https://example.invalid/erfunden.")
 
-    monkeypatch.setattr(ai, "complete", fake_complete)
+    monkeypatch.setattr(ai, "complete_with_metadata", fake_complete)
     response = client.post("/api/ai/run", headers=auth, json={
         "task": "explain_issue", "crawl_id": crawled["crawl_id"], "rule_id": "geo_snippet_limited",
     })
@@ -32,9 +32,9 @@ def test_snippet_explanation_uses_curated_sources_separate_from_model(client, au
 
 def test_explanation_marks_unavailable_source(client, auth, crawled, monkeypatch):
     async def fake_complete(cfg, prompt):
-        return "Keine geprüfte Fundstelle."
+        return ai.Completion("Keine geprüfte Fundstelle.")
 
-    monkeypatch.setattr(ai, "complete", fake_complete)
+    monkeypatch.setattr(ai, "complete_with_metadata", fake_complete)
     response = client.post("/api/ai/run", headers=auth, json={
         "task": "explain_issue", "crawl_id": crawled["crawl_id"], "rule_id": "geo_no_date",
     })

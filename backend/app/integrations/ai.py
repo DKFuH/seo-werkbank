@@ -6,8 +6,11 @@ The platform works fully without an AI provider.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import httpx
+from pydantic import BaseModel, Field
 
 from ..config import get_settings
 
@@ -53,6 +56,17 @@ class AIError(RuntimeError):
     pass
 
 
+class GenerationOptions(BaseModel):
+    temperature: float = Field(default=0.3, ge=0, le=1, allow_inf_nan=False)
+    max_output_tokens: int = Field(default=600, ge=64, le=4096)
+
+
+@dataclass(frozen=True)
+class Completion:
+    text: str
+    truncated: bool = False
+
+
 async def status(cfg: dict) -> dict:
     provider = cfg.get("provider", "none")
     if provider == "none":
@@ -74,25 +88,35 @@ async def status(cfg: dict) -> dict:
 
 
 async def complete(cfg: dict, prompt: str, system: str = SYSTEM_PROMPT) -> str:
+    return (await complete_with_metadata(cfg, prompt, system)).text
+
+
+async def complete_with_metadata(cfg: dict, prompt: str, system: str = SYSTEM_PROMPT) -> Completion:
     provider = cfg.get("provider", "none")
     if provider == "none":
         raise AIError("Kein KI-Anbieter eingerichtet (Einstellungen → KI-Anbieter).")
     base = (cfg.get("base_url") or "").rstrip("/")
+    options = GenerationOptions.model_validate(cfg)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
     try:
         async with httpx.AsyncClient(timeout=get_settings().ai_timeout_seconds) as client:
             if provider == "ollama":
                 r = await client.post(f"{base}/api/chat", json={"model": cfg.get("model"), "messages": messages, "stream": False,
-                                                                 "options": {"temperature": 0.3}})
+                                                                 "options": {"temperature": options.temperature,
+                                                                             "num_predict": options.max_output_tokens}})
                 if r.status_code != 200:
                     raise AIError(f"Ollama antwortete mit HTTP {r.status_code}")
-                return r.json().get("message", {}).get("content", "").strip()
+                data = r.json()
+                return Completion((data.get("message", {}).get("content") or "").strip(), data.get("done_reason") == "length")
             if provider == "openai_compatible":
+                limit_name = "max_completion_tokens" if urlsplit(base).hostname == "api.openai.com" else "max_tokens"
                 r = await client.post(f"{base}/chat/completions", headers={"Authorization": f"Bearer {cfg.get('api_key', '')}"},
-                                      json={"model": cfg.get("model"), "messages": messages, "temperature": 0.3})
+                                      json={"model": cfg.get("model"), "messages": messages, "temperature": options.temperature,
+                                            limit_name: options.max_output_tokens})
                 if r.status_code != 200:
                     raise AIError(f"Die KI-API antwortete mit HTTP {r.status_code}")
-                return r.json()["choices"][0]["message"]["content"].strip()
+                choice = r.json()["choices"][0]
+                return Completion((choice["message"].get("content") or "").strip(), choice.get("finish_reason") == "length")
     except httpx.HTTPError as exc:
         raise AIError(f"KI-Anbieter nicht erreichbar: {exc}") from exc
     raise AIError(f"Unbekannter KI-Anbieter '{provider}'")

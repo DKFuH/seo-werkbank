@@ -85,13 +85,18 @@ Sämtliche Pfade in dieser Tabelle haben das Präfix `/api`, benötigen ein auth
 | Jobs | `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` |
 | Settings (admin) | `GET/PUT /settings` |
 | AI (optional) | `GET /ai/status`, `POST /ai/jobs`, synchronous compatibility endpoint `POST /ai/run` |
+| System | `GET /health` (public) |
 
 Start a long AI task with `POST /ai/jobs` using the same JSON body as `POST /ai/run`. The response is
 `202 Accepted` with `job_id`. Poll `GET /jobs/{job_id}`, and read `result` when the status is
 `completed`. Use `POST /jobs/{job_id}/cancel` to cancel. Jobs are owned by the initiating account.
 Repeating an identical request from that account while the job is queued or running returns the
 same ID. The configured timeout (`SEO_AI_TIMEOUT_SECONDS`, default 300) starts when the job runs.
-| System | `GET /health` (public) |
+
+Admins can set `ai.temperature` (0–1, default 0.3) and `ai.max_output_tokens` (64–4096, default 600)
+as strings through `PUT /settings`. Ollama receives `num_predict`. Chat Completions receives
+`max_completion_tokens` on `api.openai.com` and `max_tokens` on other compatible endpoints.
+`truncated` is true when the provider reports that it stopped at the length limit.
 
 Long-running operations (crawls, backlink verification, Search Console sync, monitor runs) return `202` with a `job_id`; poll
 `GET /jobs/{id}` until `status` is `completed`, `failed` or `cancelled`.
