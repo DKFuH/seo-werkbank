@@ -5,9 +5,10 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, object_session
 
+from ..config import get_settings
 from ..crawler.engine import CrawlConfig, run_crawl
 from ..crawler.urls import normalize_url, registrable_domain
 from ..db import get_db
@@ -173,7 +174,9 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
 # ----------------------------------------------------------------------------- competitors
 @router.get("/sites/{site_id}/competitors")
 def competitor_comparison(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    return comp_service.compare(db, get_site_for(db, user, site_id))
+    comparison = comp_service.compare(db, get_site_for(db, user, site_id))
+    comparison["competitor_limit"] = get_settings().max_competitors_per_site
+    return comparison
 
 
 @router.post("/sites/{site_id}/competitors", status_code=201)
@@ -182,9 +185,19 @@ def add_competitor(site_id: int, body: CompetitorIn, user: User = Depends(curren
     url = normalize_url(checked_url(body.url))
     if not url:
         raise HTTPException(422, "Invalid URL")
-    if db.scalar(select(func.count()).select_from(Competitor).where(Competitor.site_id == site.id)) >= 10:
-        raise HTTPException(400, "A site can have at most 10 competitors")
     domain = registrable_domain(urlsplit(url).hostname or "")
+    # Keep the capacity check and insert in the same write transaction. PostgreSQL locks the
+    # site row. SQLite lacks row-level locks, so a no-op update obtains its writer lock.
+    owned_site = (Site.id == site.id, Site.owner_id == user.id)
+    if db.get_bind().dialect.name == "sqlite":
+        exists = db.execute(update(Site).where(*owned_site).values(name=Site.name)).rowcount == 1
+    else:
+        exists = db.scalar(select(Site.id).where(*owned_site).with_for_update()) is not None
+    if not exists:
+        raise HTTPException(404, "Site not found")
+    limit = get_settings().max_competitors_per_site
+    if db.scalar(select(func.count()).select_from(Competitor).where(Competitor.site_id == site.id)) >= limit:
+        raise HTTPException(400, f"Dieses Projekt kann höchstens {limit} Wettbewerber enthalten.")
     comp = Competitor(site_id=site.id, name=(body.name or domain).strip(), url=url, domain=domain)
     db.add(comp)
     db.commit()

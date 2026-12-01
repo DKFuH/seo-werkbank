@@ -4,7 +4,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
-  Badge, Button, Card, chartColors, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, NeedsCrawl, Notice, PageHeader, ProgressBar, Spinner, Stat, Url,
+  Badge, Button, Card, chartColors, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, NeedsCrawl, Notice, PageHeader, Pagination, ProgressBar, Select, Spinner, Stat, Url,
 } from "../components/ui";
 import { api, ApiError, errorMessage } from "../lib/api";
 import { AiJobProgress, useAiJob } from "../components/AiJob";
@@ -173,6 +173,9 @@ export default function Competitors() {
   const [url, setUrl] = useState("");
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [portfolioQuery, setPortfolioQuery] = useState("");
+  const [portfolioOrder, setPortfolioOrder] = useState<"added" | "name">("added");
+  const [portfolioPage, setPortfolioPage] = useState(1);
 
   const q = useQuery({
     queryKey: ["competitors", siteId],
@@ -191,6 +194,13 @@ export default function Competitors() {
   const data = q.data;
   const own = data?.site?.profile ?? null;
   const competitors: any[] = data?.competitors ?? [];
+  const competitorLimit: number | undefined = data?.competitor_limit;
+  const portfolioTerm = portfolioQuery.trim().toLocaleLowerCase("de");
+  const portfolio = competitors.filter((c) => `${c.name} ${c.domain} ${c.url}`.toLocaleLowerCase("de").includes(portfolioTerm));
+  if (portfolioOrder === "name") portfolio.sort((a, b) => a.name.localeCompare(b.name, "de"));
+  const portfolioPageSize = 10;
+  const activePortfolioPage = Math.min(portfolioPage, Math.max(1, Math.ceil(portfolio.length / portfolioPageSize)));
+  const visibleCompetitors = portfolio.slice((activePortfolioPage - 1) * portfolioPageSize, activePortfolioPage * portfolioPageSize);
   const profiled = competitors.filter((c) => c.profile);
   const columnsData: { name: string; profile: any; own?: boolean }[] = [
     ...(own ? [{ name: data.site.name, profile: own, own: true }] : []),
@@ -236,7 +246,7 @@ export default function Competitors() {
               </Card>
             )}
 
-            <Card padded={false} title={`Wettbewerber (${competitors.length} / 10)`} description="Wettbewerber-Crawls überspringen externe Links und Bildprüfungen und laufen mit reduzierter Parallelität.">
+            <Card padded={false} title={`Wettbewerber (${competitors.length}${competitorLimit ? ` / ${competitorLimit}` : ""})`} description="Wettbewerber-Crawls überspringen externe Links und Bildprüfungen und laufen mit reduzierter Parallelität.">
               <form onSubmit={submit} className="flex flex-col gap-2 border-b border-slate-100 p-4 sm:flex-row sm:items-end dark:border-slate-800">
                 <Field label="Name (optional)" className="sm:w-56">
                   <Input maxLength={255} value={name} onChange={(e) => setName(e.target.value)} placeholder="Standard: die Domain" />
@@ -244,13 +254,29 @@ export default function Competitors() {
                 <Field label="Wettbewerber-URL" className="flex-1">
                   <Input required minLength={3} maxLength={2048} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://wettbewerber.de" />
                 </Field>
-                <Button type="submit" variant="primary" icon={<Plus className="h-4 w-4" />} loading={add.isPending} disabled={!url.trim() || competitors.length >= 10}>Wettbewerber hinzufügen</Button>
+                <Button type="submit" variant="primary" icon={<Plus className="h-4 w-4" />} loading={add.isPending} disabled={!url.trim() || (competitorLimit !== undefined && competitors.length >= competitorLimit)}>Wettbewerber hinzufügen</Button>
               </form>
               {add.error && <div className="p-4 pb-0"><ErrorBox error={add.error} /></div>}
               {competitors.length ? (
-                <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {competitors.map((c) => <CompetitorRow key={c.id} siteId={site.id} comp={c} onChanged={refresh} />)}
-                </ul>
+                <>
+                  <div className="grid gap-2 p-4 sm:grid-cols-2">
+                    <Field label="Wettbewerber suchen">
+                      <Input value={portfolioQuery} onChange={(e) => { setPortfolioQuery(e.target.value); setPortfolioPage(1); }} />
+                    </Field>
+                    <Field label="Sortierung">
+                      <Select value={portfolioOrder} onChange={(e) => { setPortfolioOrder(e.target.value === "name" ? "name" : "added"); setPortfolioPage(1); }}>
+                        <option value="added">Reihenfolge der Anlage</option>
+                        <option value="name">Name A–Z</option>
+                      </Select>
+                    </Field>
+                  </div>
+                  {visibleCompetitors.length ? (
+                    <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {visibleCompetitors.map((c) => <CompetitorRow key={c.id} siteId={site.id} comp={c} onChanged={refresh} />)}
+                    </ul>
+                  ) : <EmptyState title="Keine passenden Wettbewerber" description="Ändere den Suchbegriff, um weitere Einträge zu sehen." />}
+                  <Pagination page={activePortfolioPage} perPage={portfolioPageSize} total={portfolio.length} onPage={setPortfolioPage} />
+                </>
               ) : <EmptyState icon={<Users className="h-6 w-6" />} title="Noch keine Wettbewerber" description="URL eines Wettbewerbers hinzufügen und crawlen, um sein Profil aufzubauen." />}
             </Card>
 

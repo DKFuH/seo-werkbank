@@ -96,6 +96,10 @@ same ID. The configured timeout (`SEO_AI_TIMEOUT_SECONDS`, default 300) starts w
 Long-running operations (crawls, backlink verification, Search Console sync, monitor runs) return `202` with a `job_id`; poll
 `GET /jobs/{id}` until `status` is `completed`, `failed` or `cancelled`.
 
+`GET /sites/{id}/competitors` includes the instance's effective `competitor_limit` per project.
+Configure it with `SEO_MAX_COMPETITORS_PER_SITE` (default 50, range 1–100).
+If the limit is lowered, existing competitors remain available and additions are blocked until there is capacity.
+
 ## Example: audit a site from a script
 
 ```bash
