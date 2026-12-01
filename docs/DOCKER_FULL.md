@@ -127,6 +127,32 @@ Docker-Projektlabels zur Zuordnung der Testressourcen. Nach Fehlern können Teil
 Zielprojekts zur Diagnose erhalten bleiben. Verwende für einen erneuten Test ein neues Ziel.
 In-place-Restore und automatische Aufbewahrung sind weiterhin separate Schritte.
 
+### Sicheren Update-Plan prüfen
+
+```bash
+python scripts/full_stack.py check-update
+python scripts/full_stack.py update --dry-run
+python scripts/full_stack.py rollback --plan
+```
+
+`check-update` fragt nur den konfigurierten `origin/main`-Stand ab und vergleicht ihn mit
+HEAD. `update --dry-run` zeigt zusätzlich einen schmutzigen Arbeitsbaum an, führt aber
+keine Git-, Docker- oder Datenbankänderung aus. Ein echter Update-Lauf verlangt eine
+vorher prüfbare Backup-ID und einen sauberen Arbeitsbaum:
+
+```bash
+python scripts/full_stack.py update --backup-id 20261201T120000Z-1234abcd \
+  --destination /pfad/zu/backups
+```
+
+Der Lauf verwendet ausschließlich `origin` mit `main`, führt einen Fast-Forward durch,
+baut das App-Image und ersetzt nur den App-Service. Ein Phasenstand wird in
+`data/deployment-state.json` gespeichert. Bei Build-, Deploy- oder Healthcheckfehlern
+nimmt die Anwendung den aktuellen Fehlerstatus an und ersetzt keine Datenbank.
+`rollback --plan` zeigt einen Wiederherstellungsplan, führt aber keinen automatischen
+DB- oder Image-Rollback aus. Dieser muss nach Prüfung von Schema- und
+Konfigurationskompatibilität manuell bestätigt werden.
+
 ### Aufbewahrung vorab prüfen
 
 ```bash
