@@ -84,7 +84,13 @@ Sämtliche Pfade in dieser Tabelle haben das Präfix `/api`, benötigen ein auth
 | Conversion & trust | `GET /sites/{id}/conversion-trust` |
 | Jobs | `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` |
 | Settings (admin) | `GET/PUT /settings` |
-| AI (optional) | `GET /ai/status`, `POST /ai/run` |
+| AI (optional) | `GET /ai/status`, `POST /ai/jobs`, synchronous compatibility endpoint `POST /ai/run` |
+
+Start a long AI task with `POST /ai/jobs` using the same JSON body as `POST /ai/run`. The response is
+`202 Accepted` with `job_id`. Poll `GET /jobs/{job_id}`, and read `result` when the status is
+`completed`. Use `POST /jobs/{job_id}/cancel` to cancel. Jobs are owned by the initiating account.
+Repeating an identical request from that account while the job is queued or running returns the
+same ID. The configured timeout (`SEO_AI_TIMEOUT_SECONDS`, default 300) starts when the job runs.
 | System | `GET /health` (public) |
 
 Long-running operations (crawls, backlink verification, Search Console sync, monitor runs) return `202` with a `job_id`; poll

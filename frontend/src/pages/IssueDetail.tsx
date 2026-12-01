@@ -1,9 +1,10 @@
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, PageHeader, Pagination, SeverityBadge, Spinner, StatusCode, Url } from "../components/ui";
 import { ClassificationBadge, ProvenanceCard } from "../components/AuditProvenance";
+import { AiJobProgress, useAiJob } from "../components/AiJob";
 import { SnippetEvidence } from "../components/SnippetEvidence";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -137,8 +138,8 @@ function ExplanationSources({ evidence }: { evidence: ExplanationEvidence }) {
   );
 }
 
-export function AiResult({ run, title = "AI suggestion" }: { run: { data?: any; error: unknown; isPending: boolean }; title?: string }) {
-  if (run.isPending) return <Card title={title}><Spinner label="KI-Anbieter wird gefragt…" /></Card>;
+export function AiResult({ run, title = "AI suggestion" }: { run: { data?: any; error: unknown; isPending: boolean; progress?: ReturnType<typeof useAiJob>["progress"] }; title?: string }) {
+  if (run.isPending) return <Card title={title}>{run.progress ? <AiJobProgress progress={run.progress} /> : <Spinner label="KI-Anbieter wird gefragt…" />}</Card>;
   if (run.error) return <ErrorBox error={run.error} />;
   if (!run.data) return null;
   return (
@@ -173,7 +174,7 @@ export default function IssueDetail() {
     enabled: crawlId !== null,
     placeholderData: keepPreviousData,
   });
-  const ai = useMutation({ mutationFn: () => api.post("/ai/run", { task: "explain_issue", crawl_id: crawlId, rule_id: ruleId }) });
+  const ai = useAiJob(() => ({ task: "explain_issue", crawl_id: crawlId, rule_id: ruleId }));
 
   if (loading) return <Spinner />;
   if (crawlId === null) return <>{backLink}<PageHeader title="Befund" /><NeedsCrawl hasSite={!!site} running={!!site?.active_crawl} /></>;
@@ -200,7 +201,13 @@ export default function IssueDetail() {
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card title="Warum es wichtig ist"><p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{rule.description}</p></Card>
-          <Card title="So behebst du es"><p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{rule.fix}</p></Card>
+          <Card title="So behebst du es" description={rule.remediation ? `Regelbasierte Anleitung · Version ${rule.remediation.version}` : undefined}>
+            {rule.remediation ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                {rule.remediation.steps.map((step: string) => <li key={step}>{step}</li>)}
+              </ol>
+            ) : <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{rule.fix}</p>}
+          </Card>
         </div>
         <ProvenanceCard rule={rule} />
         <AiResult run={ai} title="KI-Erklärung" />

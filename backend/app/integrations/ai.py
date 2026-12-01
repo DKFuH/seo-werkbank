@@ -9,6 +9,8 @@ import json
 
 import httpx
 
+from ..config import get_settings
+
 SYSTEM_PROMPT = (
     "You are an SEO analyst inside an open-source SEO toolkit. Ground every statement in the DATA block the "
     "user message contains. Do not invent search volumes, rankings, traffic numbers, backlink counts or "
@@ -78,7 +80,7 @@ async def complete(cfg: dict, prompt: str, system: str = SYSTEM_PROMPT) -> str:
     base = (cfg.get("base_url") or "").rstrip("/")
     messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
     try:
-        async with httpx.AsyncClient(timeout=300) as client:
+        async with httpx.AsyncClient(timeout=get_settings().ai_timeout_seconds) as client:
             if provider == "ollama":
                 r = await client.post(f"{base}/api/chat", json={"model": cfg.get("model"), "messages": messages, "stream": False,
                                                                  "options": {"temperature": 0.3}})
@@ -98,7 +100,14 @@ async def complete(cfg: dict, prompt: str, system: str = SYSTEM_PROMPT) -> str:
 
 def build_prompt(task: str, data: dict, extra: str = "") -> str:
     spec = TASKS[task]
+    instruction = spec["instruction"]
+    if task == "explain_issue" and data.get("rule", {}).get("remediation"):
+        instruction = (
+            "Explain the audit finding using the measured examples and the versioned guidance in rule.remediation. "
+            "Explain the supplied steps without adding alternative correction steps, markup, or new rules. "
+            "If the finding lacks current measurement details, advise a fresh crawl before suggesting changes."
+        )
     payload = json.dumps(data, ensure_ascii=False, default=str)
     if len(payload) > 24_000:
         payload = payload[:24_000] + " ...[truncated]"
-    return f"TASK: {spec['instruction']}\n{('NOTE FROM USER: ' + extra[:500]) if extra else ''}\n\nDATA (JSON):\n{payload}"
+    return f"TASK: {instruction}\n{('NOTE FROM USER: ' + extra[:500]) if extra else ''}\n\nDATA (JSON):\n{payload}"

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AiJobProgress, useAiJob } from "../components/AiJob";
 import { BarChart3, ExternalLink, RefreshCw, Sparkles, Trash2, Unplug } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -297,11 +298,11 @@ function PagedTable({ columns, rows, rowKey, empty }: { columns: Column<any>[]; 
 }
 
 function AiDecline({ siteId }: { siteId: number }) {
-  const run = useMutation({ mutationFn: () => api.post("/ai/run", { task: "ranking_decline", site_id: siteId }) });
+  const run = useAiJob(() => ({ task: "ranking_decline", site_id: siteId }));
   return (
     <Card title="KI-Erklärung für Rückgänge" description="Nutzt die rückläufigen und verlorenen Suchanfragen oben sowie Audit-Befunde rückläufiger Seiten, falls ein Crawl existiert."
       actions={<Button size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} loading={run.isPending} onClick={() => run.mutate()}>Rückgang mit KI erklären</Button>}>
-      {run.isPending ? <Spinner label="Wird erstellt…" /> : run.error ? (
+      {run.isPending ? <AiJobProgress progress={run.progress} /> : run.error ? (
         <div className="space-y-2">
           <ErrorBox error={run.error} onRetry={() => run.mutate()} />
           {run.error instanceof ApiError && run.error.status === 400 && (
