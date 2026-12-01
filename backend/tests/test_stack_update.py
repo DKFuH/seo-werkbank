@@ -46,7 +46,8 @@ def update_fixture(tmp_path, monkeypatch):
         def config(self):
             return PROJECT, "fixture:app"
 
-        def image_id(self, image):
+        def image_id(self, image, revision):
+            assert revision == TARGET
             return self.tag
 
         def app(self):

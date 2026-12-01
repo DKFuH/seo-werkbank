@@ -95,11 +95,14 @@ class UpdateStack:
         image, state, health = status
         return image, health if state == "running" else state
 
-    def image_id(self, image: str) -> str:
-        resolved = self.run(["docker", "image", "inspect", "--format", "{{.Id}}", image], "Inspect app image")
-        if not _IMAGE.fullmatch(resolved):
-            raise DeploymentError("The built app did not report a valid image ID.")
-        return resolved
+    def image_id(self, image: str, revision: str) -> str:
+        resolved = self.run([
+            "docker", "image", "inspect", "--format",
+            '{{.Id}}|{{index .Config.Labels "org.opencontainers.image.revision"}}', image,
+        ], "Inspect app image").split("|", 1)
+        if len(resolved) != 2 or not _IMAGE.fullmatch(resolved[0]) or resolved[1] != revision:
+            raise DeploymentError("The built app has no valid image ID or does not carry the target revision.")
+        return resolved[0]
 
     def verify_app(self, expected: str) -> None:
         image, health = self.app()
@@ -157,11 +160,11 @@ def run_update(stack: UpdateStack, backup_dir: Path, backup_id: str | None, *, r
             if stack.config() != (project, image_tag):
                 raise DeploymentError("The app image tag or Compose project changed. Inspect the new configuration before deploying.")
             if not state.candidate_image_id:
-                stack.run([*stack.compose, "build", "app"], "Build candidate image")
-                state.candidate_image_id = stack.image_id(image_tag)
+                stack.run([*stack.compose, "build", "--build-arg", f"SEO_BUILD_REVISION={target}", "app"], "Build candidate image")
+                state.candidate_image_id = stack.image_id(image_tag, target)
                 state.phase = "built"
                 write_state(path, state)
-            elif stack.image_id(image_tag) != state.candidate_image_id:
+            elif stack.image_id(image_tag, target) != state.candidate_image_id:
                 raise DeploymentError("The app image tag no longer points to the recorded candidate.")
             state.phase = "deploying"
             write_state(path, state)

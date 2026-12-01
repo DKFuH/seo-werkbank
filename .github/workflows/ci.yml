@@ -161,6 +161,42 @@ jobs:
           curl -fsS http://127.0.0.1:8000/api/admin/maintenance/status -H "Authorization: Bearer $admin_token" |
             python -c "import json, sys; s=json.load(sys.stdin); assert s['fresh']; assert s['status']['backup']['integrity']=='verified'; assert s['status']['backup']['restore_test_at'] is None"
           unset admin_token
+          # Exercise recovery in this disposable stack. The checkout already contains the fixture revision.
+          python - "$backup_dir" "$backup_id" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import full_stack
+          import stack_update
+
+          root = Path.cwd()
+          git = stack_update.git_output
+          target = git(root, ("rev-parse", "HEAD"))
+          stack_update.inspect_update_target = lambda root: target
+          stack_update.git_output = lambda root, args: "" if args[0] == "fetch" else git(root, args)
+          context = full_stack.ComposeContext(None, [], None)
+          stack = stack_update.UpdateStack(root, context.argv, context.env)
+          previous_image, _ = stack.app()
+          original_run = stack.run
+
+          def fail_build(args, phase):
+              if phase == "Build candidate image":
+                  raise stack_update.DeploymentError("CI simulated candidate failure")
+              return original_run(args, phase)
+
+          stack.run = fail_build
+          try:
+              stack_update.run_update(stack, Path(sys.argv[1]), sys.argv[2], resume=False)
+          except stack_update.DeploymentError as error:
+              assert str(error) == "CI simulated candidate failure", error
+          else:
+              raise AssertionError("Expected failed build")
+          assert stack.app()[0] == previous_image
+          stack.run = original_run
+          result = stack_update.run_update(stack, Path(sys.argv[1]), None, resume=True)
+          assert result.phase == "healthy" and result.deployed_commit == target
+          assert result.deployed_image_id != previous_image
+          PY
           restore_env="$(mktemp)"
           restore_password="$(openssl rand -hex 32)"
           printf 'POSTGRES_PASSWORD=%s\n' "$restore_password" > "$restore_env"
