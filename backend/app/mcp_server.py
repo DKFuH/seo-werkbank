@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -15,6 +17,17 @@ import httpx
 
 MAX_RESPONSE_BYTES = 512_000
 MAX_LIMIT = 100
+_connection: ContextVar[tuple[str, str] | None] = ContextVar("mcp_api_connection", default=None)
+
+
+@contextmanager
+def api_connection(origin: str, token: str):
+    """Bind the loopback REST connection for one authenticated remote tool execution."""
+    handle = _connection.set((local_api_origin(origin), token))
+    try:
+        yield
+    finally:
+        _connection.reset(handle)
 
 
 def local_api_origin(value: str) -> str:
@@ -45,7 +58,7 @@ async def api_get(path: str, *, params: dict | None = None) -> dict | list:
     """Fixed-path GET only. Reject redirects to keep credentials on loopback."""
     if not path.startswith("/api/") or "?" in path or "#" in path or ".." in path or "//" in path:
         raise ValueError("Invalid API path")
-    base, token = api_config()
+    base, token = _connection.get() or api_config()
     async with httpx.AsyncClient(base_url=base, timeout=12, follow_redirects=False, trust_env=False) as client:
         async with client.stream("GET", path, headers={"Authorization": f"Bearer {token}"}, params=params) as response:
             if response.status_code in (401, 403, 404):
