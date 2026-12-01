@@ -1,18 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { Bell, Globe, Loader2, Plus } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRight, Bell, CalendarDays, FileText, Globe, Layers, LineChart as TrendIcon, List, Loader2, Plus, RefreshCw } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis,
 } from "recharts";
 import AreaCards from "../components/AreaCards";
-import { Badge, Button, Card, chartColors, EmptyState, ErrorBox, PageHeader, ProgressBar, ScoreRing, SeverityBadge, Spinner, Stat } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBox, PageHeader, ProgressBar, ScoreRing, SeverityBadge, Spinner, Url } from "../components/ui";
 import { api } from "../lib/api";
 import { type Site, useSite } from "../lib/context";
-import { crawlName, fmtDate, fmtInt, fmtNum, SEVERITIES, SEVERITY_COLOR, timeAgo, titleCase } from "../lib/format";
+import { fmtDate, fmtDateTime, fmtInt, fmtPct, SEVERITIES, SEVERITY_COLOR, timeAgo, titleCase } from "../lib/format";
 
 const tooltipStyle = { background: "#0f172a", border: "none", borderRadius: 8, color: "#f1f5f9", fontSize: 12 };
 const axisTick = { fontSize: 11, fill: "#94a3b8" };
-const STATUS_CLASS_COLOR: Record<string, string> = { "2xx": "#16a34a", "3xx": "#3866f5", "4xx": "#ea580c", "5xx": "#dc2626", error: "#991b1b", blocked: "#64748b" };
+const STATUS_CLASS_COLOR: Record<string, string> = { "2xx": "#16a34a", "3xx": "#167dd5", "4xx": "#ea580c", "5xx": "#dc2626", error: "#991b1b", blocked: "#64748b" };
+const STATUS_LABELS: Record<string, string> = { "2xx": "2xx (OK)", "3xx": "3xx (Weiterleitung)", "4xx": "4xx (Clientfehler)", "5xx": "5xx (Serverfehler)", error: "Fehler", blocked: "Blockiert" };
 const JOB_TONE: Record<string, string> = { completed: "green", running: "blue", queued: "gray", failed: "red", cancelled: "amber" };
 const linkClass = "text-sm font-medium text-brand-700 hover:underline dark:text-brand-300";
 
@@ -22,6 +23,18 @@ function SectionTitle({ title, description }: { title: string; description?: str
       <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
       {description && <p className="text-xs text-slate-500 dark:text-slate-400">{description}</p>}
     </div>
+  );
+}
+
+function ChartHeading({ icon: Icon, title, description }: { icon: typeof TrendIcon; title: string; description: string }) {
+  return (
+    <header className="mb-3 flex items-start gap-3">
+      <Icon className="mt-0.5 h-5 w-5 shrink-0 text-brand-700 dark:text-brand-300" aria-hidden="true" />
+      <div>
+        <h2 className="text-lg font-bold tracking-tight">{title}</h2>
+        <p className="text-sm text-slate-600 dark:text-slate-300">{description}</p>
+      </div>
+    </header>
   );
 }
 
@@ -61,6 +74,10 @@ function SiteCard({ s, selected, onSelect }: { s: Site; selected: boolean; onSel
 
 function Overview({ site }: { site: Site }) {
   const q = useQuery({ queryKey: ["overview", site.id], queryFn: () => api.get(`/sites/${site.id}/overview`), refetchInterval: site.active_crawl ? 5000 : false });
+  const crawlId: number | undefined = q.data?.latest?.id;
+  const issues = useQuery<{ groups: { id: string; severity: string; title: string; count: number }[] }>({
+    queryKey: ["issues", crawlId], queryFn: () => api.get(`/crawls/${crawlId}/issues`), enabled: crawlId !== undefined,
+  });
   if (q.isLoading) return <Card><Spinner /></Card>;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const latest = q.data.latest;
@@ -69,6 +86,11 @@ function Overview({ site }: { site: Site }) {
   const history: any[] = (q.data.history ?? []).map((h: any) => ({ ...h, label: h.date ? fmtDate(h.date) : `Crawl ${h.number ?? h.id}` }));
   const statusData = Object.entries(stats.status_classes ?? {}).map(([name, value]) => ({ name, value: Number(value) })).sort((a, b) => a.name.localeCompare(b.name));
   const score: number | null = latest?.score ?? null;
+  const totalStatuses = statusData.reduce((sum, status) => sum + status.value, 0);
+  const priorityIssues = (issues.data?.groups ?? [])
+    .filter((issue) => issue.severity === "critical" || issue.severity === "high")
+    .sort((a, b) => a.severity === b.severity ? b.count - a.count : a.severity === "critical" ? -1 : 1)
+    .slice(0, 4);
 
   if (!latest) {
     return (
@@ -80,44 +102,99 @@ function Overview({ site }: { site: Site }) {
     );
   }
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        <Stat label="SEO-Score" value={score === null ? "–" : fmtNum(score, 0)} tone={score === null ? undefined : score >= 85 ? "good" : score >= 65 ? "warn" : "bad"}
-          hint={`${crawlName(latest)} · ${timeAgo(latest.finished_at)}`} tooltip="Durchschnittlicher Seiten-Score abzüglich Abzügen für websiteweite Probleme. Formel siehe Website-Audit." />
-        <Stat label="Gecrawlte URLs" value={fmtInt(stats.total_urls ?? latest.pages_crawled)} hint={stats.limit_reached ? "URL-Limit erreicht" : undefined} />
-        <Stat label="Indexierbare Seiten" value={fmtInt(stats.indexable_pages)} hint={`${fmtInt(stats.non_indexable_pages)} nicht indexierbar`} />
-        <Stat label="Kritisch / hoch" value={`${fmtInt(sev.critical ?? 0)} / ${fmtInt(sev.high ?? 0)}`} tone={sev.critical ? "bad" : sev.high ? "warn" : "good"} hint={<Link to="/audit" className="hover:underline">Befunde ansehen</Link>} />
-        <Stat label="Ungelesene Meldungen" value={fmtInt(q.data.counts?.unread_alerts)} tone={q.data.counts?.unread_alerts ? "warn" : undefined} hint={<Link to="/monitoring" className="hover:underline">Monitoring öffnen</Link>} />
+    <div className="dashboard-overview space-y-6">
+      <div className="grid items-center gap-5 py-2 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,32%)]">
+        <div className="flex items-center gap-4 sm:gap-6">
+          <div className="dashboard-score hidden shrink-0 sm:block"><ScoreRing label="von 100" score={score} size={164} /></div>
+          <div className="shrink-0 sm:hidden"><ScoreRing label="von 100" score={score} size={82} /></div>
+          <div className="min-w-0 sm:border-l sm:border-slate-200 sm:py-2 sm:pl-6 dark:sm:border-slate-700">
+            <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{site.name}</h2>
+            <Url href={site.url} label={site.domain} />
+            <p className="mt-3 flex items-start gap-2 text-sm text-slate-600 dark:text-slate-300" title={fmtDateTime(latest.finished_at)}>
+              <RefreshCw className="mt-0.5 h-4 w-4 shrink-0" />Letzter Crawl · {timeAgo(latest.finished_at)}
+            </p>
+            {site.active_crawl && <Link to="/crawler" className={linkClass}>Laufenden Crawl ansehen</Link>}
+          </div>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+          {(sev.critical ?? 0) > 0 && <Link className="dashboard-action bg-brand-600 text-white hover:bg-brand-700" to="/audit?severity=critical">
+            <AlertTriangle className="h-5 w-5 shrink-0" />{fmtInt(sev.critical)} kritische {sev.critical === 1 ? "Befund" : "Befunde"} anzeigen<ArrowRight className="ml-auto h-4 w-4 shrink-0" />
+          </Link>}
+          <Link className="dashboard-action bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700" to="/audit">
+            <List className="h-5 w-5 shrink-0" />Alle Befunde anzeigen<ArrowRight className="ml-auto h-4 w-4 shrink-0" />
+          </Link>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-y-4 rounded-2xl bg-brand-50/75 p-4 sm:grid-cols-4 dark:bg-brand-900/25">
+        {[
+          { icon: AlertTriangle, label: "Kritische Befunde", value: sev.critical ?? 0, tone: "text-red-700 dark:text-red-400" },
+          { icon: AlertCircle, label: "Hohe Priorität", value: sev.high ?? 0, tone: "text-amber-700 dark:text-amber-400" },
+          { icon: FileText, label: "Indexierbare Seiten", value: stats.indexable_pages, tone: "" },
+          { icon: Globe, label: "Gecrawlte URLs", value: stats.total_urls ?? latest.pages_crawled, tone: "text-brand-700 dark:text-brand-300" },
+        ].map(({ icon: Icon, label, value, tone }, index) => (
+          <div key={label} className={`min-w-0 px-2 sm:px-4 ${index ? "sm:border-l sm:border-brand-200 dark:sm:border-slate-700" : ""}`}>
+            <div className={`flex items-center gap-2 text-2xl font-bold tabular-nums ${tone}`}><Icon className="h-5 w-5 shrink-0" />{fmtInt(value)}</div>
+            <div className="mt-0.5 text-sm font-medium">{label}</div>
+          </div>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card title="Score-Verlauf" description="Website-Score je abgeschlossenem Crawl" className="lg:col-span-2">
+      <div className="grid gap-6 xl:grid-cols-2 xl:divide-x xl:divide-slate-200 dark:xl:divide-slate-700">
+        <section className="min-w-0">
+          <ChartHeading icon={TrendIcon} title="Score-Entwicklung" description="Website-Score je abgeschlossenem Crawl" />
           {history.length < 2 ? <EmptyState title="Zu wenig Verlauf" description="Der Trend erscheint nach dem zweiten abgeschlossenen Crawl." /> : (
-            <ResponsiveContainer width="100%" height={240}>
-              <LineChart data={history} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
+            <ResponsiveContainer width="100%" height={175}>
+              <AreaChart data={history} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" vertical={false} />
                 <XAxis dataKey="label" tick={axisTick} minTickGap={24} />
                 <YAxis domain={[0, 100]} tick={axisTick} />
                 <ChartTooltip contentStyle={tooltipStyle} />
-                <Line type="monotone" dataKey="score" name="Score" stroke={chartColors[0]} strokeWidth={2} dot={{ r: 3 }} connectNulls />
-              </LineChart>
+                <Area type="monotone" dataKey="score" name="Score" stroke="#167dd5" fill="#167dd5" fillOpacity={0.10} strokeWidth={2} dot={{ r: 3 }} connectNulls />
+              </AreaChart>
             </ResponsiveContainer>
           )}
-        </Card>
-        <Card title="HTTP-Status" description="URLs im letzten Crawl nach Statusklasse">
-          {!statusData.length ? <EmptyState title="Keine Daten" /> : (
-            <ResponsiveContainer width="100%" height={240}>
+        </section>
+        <section className="min-w-0 xl:pl-6">
+          <ChartHeading icon={Layers} title="HTTP-Status der gecrawlten URLs" description="Statuscodes im letzten Crawl" />
+          {!totalStatuses ? <EmptyState title="Keine Daten" /> : (
+            <div className="flex flex-wrap items-center justify-center gap-3 sm:flex-nowrap sm:justify-start">
+              <div className="relative w-[152px] shrink-0">
+              <ResponsiveContainer width="100%" height={152}>
               <PieChart>
-                <Pie data={statusData} dataKey="value" nameKey="name" innerRadius={52} outerRadius={80} paddingAngle={2} stroke="none">
+                <Pie data={statusData} dataKey="value" nameKey="name" innerRadius={47} outerRadius={69} paddingAngle={2} stroke="none">
                   {statusData.map((d) => <Cell key={d.name} fill={STATUS_CLASS_COLOR[d.name] ?? "#64748b"} />)}
                 </Pie>
                 <ChartTooltip contentStyle={tooltipStyle} itemStyle={{ color: "#f1f5f9" }} />
-                <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
               </PieChart>
-            </ResponsiveContainer>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 grid place-content-center text-center"><strong className="text-xl tabular-nums">{fmtInt(totalStatuses)}</strong><span className="text-xs text-slate-500 dark:text-slate-400">URLs</span></div>
+              </div>
+              <ul className="min-w-0 flex-1 space-y-1.5 text-sm">
+                {statusData.map(({ name, value }) => <li key={name} className="flex items-center gap-2">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: STATUS_CLASS_COLOR[name] ?? "#64748b" }} />
+                  <span>{STATUS_LABELS[name] ?? name}</span><span className="ml-auto shrink-0 tabular-nums text-slate-600 dark:text-slate-300">{fmtInt(value)} ({fmtPct(value / totalStatuses)})</span>
+                </li>)}
+              </ul>
+            </div>
           )}
-        </Card>
+        </section>
       </div>
+
+      <section>
+        <ChartHeading icon={AlertTriangle} title="Wichtigste Befunde" description="Kritische Befunde und Befunde mit hoher Priorität aus dem letzten Crawl" />
+        {issues.isPending ? <Spinner /> : issues.error ? <ErrorBox error={issues.error} onRetry={() => issues.refetch()} /> : priorityIssues.length ? (
+          <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+            {priorityIssues.map((issue) => <li key={issue.id}>
+              <Link to={`/audit/issues/${issue.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-2.5 text-sm hover:bg-brand-50 dark:hover:bg-brand-900/25">
+                <SeverityBadge severity={issue.severity} />
+                <span className="min-w-0 flex-1 basis-40 font-medium">{issue.title}</span>
+                <span className="text-xs text-slate-600 dark:text-slate-300">{fmtInt(issue.count)} betroffen</span><ArrowRight className="h-4 w-4 shrink-0" />
+              </Link>
+            </li>)}
+          </ul>
+        ) : <p className="px-2 py-3 text-sm text-slate-600 dark:text-slate-300">Keine kritischen Befunde oder Befunde mit hoher Priorität.</p>}
+        <Link to="/audit" className={`mt-3 inline-flex items-center gap-2 ${linkClass}`}>Zum Website-Audit <ArrowRight className="h-4 w-4" /></Link>
+      </section>
 
       <Card title="Befunde nach Schweregrad im Verlauf" description="Anzahl der Befunde je abgeschlossenem Crawl">
         {!history.length ? <EmptyState title="Keine Daten" /> : (
@@ -150,7 +227,7 @@ export default function Dashboard() {
   });
 
   if (q.isLoading) return <Spinner />;
-  if (q.error) return <><PageHeader title="Dashboard" /><ErrorBox error={q.error} onRetry={() => q.refetch()} /></>;
+  if (q.error) return <><PageHeader title="Übersicht" /><ErrorBox error={q.error} onRetry={() => q.refetch()} /></>;
   const sites: Site[] = q.data.sites;
   const alerts: any[] = q.data.alerts;
   const jobs: any[] = q.data.jobs;
@@ -158,7 +235,7 @@ export default function Dashboard() {
   if (!sites.length) {
     return (
       <>
-        <PageHeader title="Dashboard" description="Überblick über alle Websites, die du beobachtest." />
+        <PageHeader title="Übersicht" description="Überblick über alle Websites, die du beobachtest." />
         <Card>
           <EmptyState icon={<Globe className="h-6 w-6" />} title="Erste Website anlegen" description="Lege eine Website an und starte einen Crawl, um hier Score, Befunde und Trends zu sehen."
             action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => navigate("/sites")}>Website hinzufügen</Button>} />
@@ -169,19 +246,16 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHeader title={site ? site.name : "Dashboard"}
-        description={site ? <>{site.domain} · Technik, Google-Suche, KI-Erwähnungen und offene Maßnahmen auf einen Blick</> : "Überblick über alle Websites, die du beobachtest."}
-        actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => navigate("/sites")}>Websites verwalten</Button>} />
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Übersicht</h1>
+          <p className="mt-1 text-sm text-slate-600 sm:text-base dark:text-slate-300">Website-Zustand, wichtigste Befunde und Entwicklung auf einen Blick.</p>
+        </div>
+        {site?.last_crawl?.finished_at && <span className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CalendarDays className="h-4 w-4" />Stand: {fmtDate(site.last_crawl.finished_at)}</span>}
+      </header>
       <div className="space-y-8">
+        {site && <Overview site={site} />}
         {site && <AreaCards site={site} />}
-
-        {/* Without any crawl the technical card already says so; no second empty block. */}
-        {site && (site.last_crawl || site.active_crawl) && (
-          <section>
-            <SectionTitle title="Technischer Zustand" description="Score, Statuscodes und Befunde aus den Crawls" />
-            <Overview site={site} />
-          </section>
-        )}
 
         {sites.length > 1 && (
           <section>
@@ -191,6 +265,8 @@ export default function Dashboard() {
             </div>
           </section>
         )}
+
+        <Link to="/sites" className={`inline-flex items-center gap-2 ${linkClass}`}><Globe className="h-4 w-4" />Websites verwalten</Link>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card title="Neueste Meldungen" padded={false} actions={<Link to="/monitoring" className={linkClass}>Alle Meldungen</Link>}>

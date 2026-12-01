@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileDown, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
   Badge, Button, Card, chartColors, type Column, DataTable, EmptyState, ErrorBox, ExportMenu, NeedsCrawl, PageHeader, ScoreRing, SearchInput, Select,
@@ -82,7 +82,14 @@ export default function Audit() {
   const { site, crawlId, loading } = useSite();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<AuditProfile>("all");
-  const [severity, setSeverity] = useState("");
+  const [params, setParams] = useSearchParams();
+  const severity = SEVERITIES.find((level) => level === params.get("severity")) ?? "";
+  const setSeverity = (level: string) => {
+    const next = new URLSearchParams(params);
+    if (level) next.set("severity", level);
+    else next.delete("severity");
+    setParams(next, { replace: true });
+  };
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
   const [pdfBusy, setPdfBusy] = useState(false);

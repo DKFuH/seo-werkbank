@@ -12,6 +12,20 @@
 }
 
 @layer components {
+  .workspace-shell { @apply bg-[#f0f5fa] dark:bg-slate-950; }
+  .workspace-header { @apply bg-[#0756a3] dark:bg-[#123b67]; }
+  .workspace-main { overflow-wrap: break-word; }
+  .workspace-icon { @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-white/15; }
+  .workspace-header :is(a, button, select, summary):focus-visible { @apply outline outline-2 outline-offset-2 outline-white; }
+  .workspace-header details div button:focus-visible { @apply outline-brand-600; }
+  .workspace-avatar::-webkit-details-marker { display: none; }
+  .workspace-menu-item { @apply flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left transition hover:bg-slate-200/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 dark:hover:bg-slate-800; }
+  .dashboard-action { @apply flex min-h-11 items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500; }
+  .dashboard-score .text-xl { @apply text-4xl font-bold; }
+  .dashboard-score .uppercase { @apply text-xs normal-case tracking-normal; }
+  .dashboard-score circle { stroke-width: 10px; }
+  .dashboard-overview .recharts-responsive-container { overflow: clip; }
+
   /* Rendered Markdown from the optional AI layer */
   .prose-ai h1, .prose-ai h2, .prose-ai h3 { @apply mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100; }
   .prose-ai p { @apply my-2; }
