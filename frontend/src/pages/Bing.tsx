@@ -14,7 +14,7 @@ const SITE_KEY = "seotk.bing.site";
 const tooltipStyle = { background: "#0f172a", border: "none", borderRadius: 8, color: "#f1f5f9", fontSize: 12 };
 const axisTick = { fontSize: 11, fill: "#94a3b8" };
 const BING_OPERATIONS = {
-  traffic: "Traffic", pages: "Seiten", query_pages: "URLs je Suchanfrage",
+  traffic: "Traffic", queries: "Suchanfragen", pages: "Seiten", query_pages: "URLs je Suchanfrage",
   page_queries: "Suchanfragen je URL", url_info: "Indexinformationen", sitemaps: "Sitemaps",
   backlink_counts: "Backlink-Anzahl", backlinks: "Backlinks je URL",
   crawl_settings: "Crawl-Einstellungen", submission_quota: "Übermittlungskontingent",

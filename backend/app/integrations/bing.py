@@ -231,6 +231,7 @@ async def indexnow_submit(settings: dict, site_url: str, urls: list[str], client
 # Microsoft JSON API read operations, kept separate from Google metrics.
 READ_OPERATIONS = {
     "traffic": ("GetRankAndTrafficStats", None),
+    "queries": ("GetQueryStats", None),
     "pages": ("GetPageStats", None),
     "query_pages": ("GetQueryPageStats", "query"),
     "url_info": ("GetUrlInfo", "url"),
