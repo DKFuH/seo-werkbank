@@ -7,6 +7,7 @@ import {
   Badge, Button, Card, chartColors, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, NeedsCrawl, Notice, PageHeader, ProgressBar, Spinner, Stat, Url,
 } from "../components/ui";
 import { api, ApiError, errorMessage } from "../lib/api";
+import { AiJobProgress, useAiJob } from "../components/AiJob";
 import { type Job, useJob, useSite } from "../lib/context";
 import { fmtDate, fmtInt, fmtMs, fmtNum, fmtPct, shortUrl } from "../lib/format";
 
@@ -37,14 +38,14 @@ const CHART_METRICS: [string, string][] = [
 ];
 
 function AiPanel({ siteId }: { siteId: number }) {
-  const run = useMutation({ mutationFn: (task: string) => api.post("/ai/run", { task, site_id: siteId }) });
+  const run = useAiJob((task: string) => ({ task, site_id: siteId }));
   return (
     <Card title="KI-Analyse" description="Vom eingerichteten KI-Anbieter aus den Vergleichsdaten dieser Seite erstellt."
       actions={<>
         <Button size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} loading={run.isPending && run.variables === "content_gaps"} disabled={run.isPending} onClick={() => run.mutate("content_gaps")}>Inhaltslücken-Analyse</Button>
         <Button size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} loading={run.isPending && run.variables === "competitor_analysis"} disabled={run.isPending} onClick={() => run.mutate("competitor_analysis")}>Wettbewerber-Zusammenfassung</Button>
       </>}>
-      {run.isPending ? <Spinner label="Wird erstellt…" /> : run.error ? (
+      {run.isPending ? <AiJobProgress progress={run.progress} /> : run.error ? (
         <div className="space-y-2">
           <ErrorBox error={run.error} />
           {run.error instanceof ApiError && run.error.status === 400 && (
