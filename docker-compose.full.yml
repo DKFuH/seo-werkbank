@@ -18,7 +18,7 @@ services:
     cap_drop:
       - ALL
     env_file:
-      - path: .env
+      - path: "${SEO_FULL_STACK_ENV_FILE:-.env}"
         required: false
     environment:
       SEO_DATA_DIR: /data

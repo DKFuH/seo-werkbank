@@ -45,6 +45,20 @@ regelmäßig prüfen; reine Container-Backups reichen nicht aus.
 Alternativ: `python scripts/full_stack.py init` und danach
 `docker compose -f docker-compose.full.yml up -d --build`.
 
+Für eine Installation mit Overrides, abweichendem Projektnamen oder eigener Env-Datei
+verwende dieselben Optionen bei jedem Launcher-Aufruf, zum Beispiel:
+
+```bash
+python scripts/full_stack.py config --project-name seo-vps -f deploy/local.override.yml --env-file deploy/local.env
+python scripts/full_stack.py ps     --project-name seo-vps -f deploy/local.override.yml --env-file deploy/local.env
+```
+
+Wiederhole `-f` für mehrere Overrides in der gewünschten Reihenfolge. Relative Pfade
+beziehen sich auf das Repository. `--env-file` wählt dieselbe Datei für die
+Compose-Interpolation und die App-Umgebung aus. Die Standardinstallation nutzt weiter
+das Projekt `seo-werkbank-full` und die `.env` im Repository. Die Optionen selbst führen
+keine Migration zwischen Compose-Projekten durch.
+
 ## Internes SearXNG
 
 - JSON-Antwortformat für die SERP-Analyse ist in
