@@ -691,6 +691,16 @@ Bei Bedarf kann ein freigegebener, noch nicht publizierter Entwurf zur weiteren 
 
 ## 13. KI-Sichtbarkeit und GEO
 
+Der GEO-Check und der Crawl-Audit messen `data-nosnippet` im statischen HTML. Sie zählen normalisierte
+Textknoten im Body und weisen den Anteil im erkennbaren Hauptinhalt separat aus. Skripte, Styles, SVG,
+Head, Templates und Noscript bleiben außen vor. Die Messung berücksichtigt HTML-Struktur (etwa
+`main`, `article`, Navigation und Formulare), jedoch weder CSS-Sichtbarkeit noch JavaScript-Rendering.
+Fehlt messbarer Text, bleibt der Anteil unbekannt. Die von
+[Google unterstützten Elemente](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag#data-nosnippet)
+sind `div`, `span` und `section`. Gewollt geschützte Nebeninhalte, etwa in einem Downloadformular,
+können markiert bleiben. Starte für die korrigierten Befunde einen neuen Crawl. Gespeicherte Audits
+zeigen weiterhin die Messung des damaligen Crawls.
+
 ### 13.1 GEO-Check
 
 **Wo:** `Sichtbarkeit → GEO-Check`

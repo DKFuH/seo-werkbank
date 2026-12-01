@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Bot } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { SnippetEvidence } from "../components/SnippetEvidence";
 import {
   Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, ScoreRing, Spinner, Stat, Textarea,
 } from "../components/ui";
@@ -148,6 +149,7 @@ export default function Geo() {
                         <div className="min-w-0 flex-1 text-sm">
                           <div className="font-medium text-slate-900 dark:text-slate-100">{c.label}</div>
                           <div className="text-slate-600 dark:text-slate-300">{c.detail}</div>
+                          {c.id === "snippet_limits" && c.evidence && <SnippetEvidence limits={c.evidence} />}
                           {c.recommendation && <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{c.recommendation}</div>}
                         </div>
                       </li>
