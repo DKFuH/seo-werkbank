@@ -34,7 +34,7 @@ def test_slow_ai_job_returns_immediately_deduplicates_and_can_cancel(client, aut
             stopped.set()
         return "unexpected completion"
 
-    monkeypatch.setattr(ai, "complete", slow_complete)
+    monkeypatch.setattr(ai, "complete_with_metadata", slow_complete)
     task = {"task": "explain_issue", "crawl_id": crawled["crawl_id"], "rule_id": "geo_snippet_limited"}
     before = time.monotonic()
     response = client.post("/api/ai/jobs", headers=auth, json=task)
@@ -60,20 +60,21 @@ def test_ai_job_completed_result_and_redacted_provider_failure(client, auth, cra
     task = {"task": "explain_issue", "crawl_id": crawled["crawl_id"], "rule_id": "geo_snippet_limited"}
 
     async def success(cfg, prompt):
-        return "fertig"
+        return ai.Completion("fertig", truncated=True)
 
-    monkeypatch.setattr(ai, "complete", success)
+    monkeypatch.setattr(ai, "complete_with_metadata", success)
     completed = client.post("/api/ai/jobs", headers=auth, json=task)
     assert completed.status_code == 202
     result = wait_for_job(client, auth, completed.json()["job_id"], timeout=5)
     assert result["status"] == "completed"
     assert result["result"]["output"] == "fertig"
+    assert result["result"]["truncated"] is True
     assert result["result"]["explanation_evidence"]["sources"]
 
     async def failure(cfg, prompt):
         raise ValueError(f"provider body contained {cfg['api_key']}")
 
-    monkeypatch.setattr(ai, "complete", failure)
+    monkeypatch.setattr(ai, "complete_with_metadata", failure)
     failed = client.post("/api/ai/jobs", headers=auth, json=task)
     assert failed.status_code == 202
     job = wait_for_job(client, auth, failed.json()["job_id"], timeout=5)
@@ -86,7 +87,7 @@ def test_ai_job_timeout_has_a_clear_status_message(client, auth, crawled, monkey
     async def slow_complete(cfg, prompt):
         await asyncio.sleep(121)
 
-    monkeypatch.setattr(ai, "complete", slow_complete)
+    monkeypatch.setattr(ai, "complete_with_metadata", slow_complete)
     monkeypatch.setattr(integrations, "get_settings", lambda: SimpleNamespace(ai_timeout_seconds=0.1))
     response = client.post("/api/ai/jobs", headers=auth, json={
         "task": "explain_issue", "crawl_id": crawled["crawl_id"], "rule_id": "geo_snippet_limited",

@@ -10,7 +10,7 @@ from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
@@ -467,6 +467,11 @@ def write_settings(body: SettingsIn, user: User = Depends(admin_user), db: Sessi
         raise HTTPException(422, "Unbekannter SERP-Anbieter")
     if "ai" in data and data["ai"].get("provider") not in (None, "none", "ollama", "openai_compatible"):
         raise HTTPException(422, "Unbekannter KI-Anbieter")
+    if "ai" in data:
+        try:
+            ai.GenerationOptions.model_validate(data["ai"])
+        except ValidationError as exc:
+            raise HTTPException(422, "KI-Temperatur: 0 bis 1. Maximale Ausgabetoken: ganze Zahl zwischen 64 und 4096.") from exc
     if "indexnow" in data:
         key = (data["indexnow"].get("key") or "").strip()
         if key and not bing.KEY_RE.fullmatch(key):
@@ -659,10 +664,11 @@ async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session
     prompt, metadata, _site_id = _prepare_ai_run(body, user, db)
     cfg = get_setting(db, "ai")
     try:
-        output = await ai.complete(cfg, prompt)
+        completion = await ai.complete_with_metadata(cfg, prompt)
     except ai.AIError as exc:
         raise HTTPException(400, str(exc)) from exc
-    return {**metadata, "output": output, "provider": cfg.get("provider"), "model": cfg.get("model")}
+    return {**metadata, "output": completion.text, "truncated": completion.truncated,
+            "provider": cfg.get("provider"), "model": cfg.get("model")}
 
 
 @router.post("/ai/jobs", status_code=202)
@@ -678,13 +684,14 @@ async def start_ai_job(body: AITaskIn, user: User = Depends(current_user), db: S
     async def perform(ctx: JobContext) -> dict:
         ctx.update(message="KI-Anbieter wird gefragt", force=True)
         try:
-            output = await asyncio.wait_for(ai.complete(cfg, prompt), timeout=timeout)
+            completion = await asyncio.wait_for(ai.complete_with_metadata(cfg, prompt), timeout=timeout)
         except TimeoutError:
             raise RuntimeError(f"Der KI-Anbieter hat innerhalb von {timeout} Sekunden nicht geantwortet.") from None
         except Exception:
             # Provider failures can carry URLs, tokens or response bodies. Log only the local message.
             raise RuntimeError("Die KI-Anfrage ist fehlgeschlagen. Prüfe Anbieter, Modell und Verbindung.") from None
-        return {**metadata, "output": output, "provider": cfg.get("provider"), "model": cfg.get("model")}
+        return {**metadata, "output": completion.text, "truncated": completion.truncated,
+                "provider": cfg.get("provider"), "model": cfg.get("model")}
 
     try:
         job_id = jobs.start("ai", perform, owner_id=user.id, site_id=site_id, dedupe_key=dedupe_key)

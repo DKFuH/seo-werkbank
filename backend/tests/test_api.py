@@ -338,9 +338,9 @@ def test_ai_prompt_is_grounded_in_real_data(client, auth, crawled, monkeypatch):
 
     async def fake_complete(cfg, prompt, system=ai.SYSTEM_PROMPT):
         seen["prompt"], seen["system"] = prompt, system
-        return "ok"
+        return ai.Completion("ok")
 
-    monkeypatch.setattr(ai, "complete", fake_complete)
+    monkeypatch.setattr(ai, "complete_with_metadata", fake_complete)
     r = client.post("/api/ai/run", headers=auth, json={"task": "explain_issue", "crawl_id": crawled["crawl_id"], "rule_id": "redirect_loop"})
     assert r.status_code == 200 and r.json()["output"] == "ok"
     assert "/loop-a" in seen["prompt"] and "Weiterleitungsschleife" in seen["prompt"] and "Do not invent" in seen["system"]
@@ -362,9 +362,9 @@ def test_snippet_remediation_is_versioned_and_independent_of_model_output(client
     async def fake_complete(cfg, prompt):
         assert '"remediation": {"version": 1' in prompt
         assert "without adding alternative correction steps" in prompt
-        return "Entferne alle data-nosnippet-Markierungen."
+        return ai.Completion("Entferne alle data-nosnippet-Markierungen.")
 
-    monkeypatch.setattr(ai, "complete", fake_complete)
+    monkeypatch.setattr(ai, "complete_with_metadata", fake_complete)
     result = client.post("/api/ai/run", headers=auth, json={
         "task": "explain_issue", "crawl_id": crawl_id, "rule_id": rule_id,
     })

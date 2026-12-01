@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     max_concurrent_jobs: int = 3
     render_sandbox: bool = True  # Chromium sandbox for JavaScript rendering; set false only where it cannot start (some containers)
     max_jobs_per_user: int = 8  # queued + running background jobs per account
+    max_competitors_per_site: int = Field(default=50, ge=1, le=100)
     ai_timeout_seconds: int = Field(default=300, ge=5, le=900)
 
     # Misc
