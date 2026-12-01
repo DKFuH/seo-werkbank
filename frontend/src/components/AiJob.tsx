@@ -1,7 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { useJobQuery } from "../lib/context";
-import { Button, ErrorBox, Spinner } from "./ui";
+import { Button, ErrorBox, Notice, Spinner } from "./ui";
+
+export function AiOutputLimitNotice() {
+  return <Notice tone="warn">Der Anbieter hat die Antwort am Tokenlimit beendet. Die Ausgabe kann unvollständig sein.</Notice>;
+}
 
 export function useAiJob<T = void>(payload: (input: T) => Record<string, unknown>) {
   const start = useMutation({ mutationFn: (input: T) => api.post<{ job_id: number }>("/ai/jobs", payload(input)) });

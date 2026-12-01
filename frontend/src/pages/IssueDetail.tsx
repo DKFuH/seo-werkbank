@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, PageHeader, Pagination, SeverityBadge, Spinner, StatusCode, Url } from "../components/ui";
 import { ClassificationBadge, ProvenanceCard } from "../components/AuditProvenance";
-import { AiJobProgress, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, useAiJob } from "../components/AiJob";
 import { SnippetEvidence } from "../components/SnippetEvidence";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -150,6 +150,7 @@ export function AiResult({ run, title = "AI suggestion" }: { run: { data?: any; 
           <h3 className="mb-1 mt-3 text-sm font-medium">Einordnung des KI-Modells</h3>
         </>
       )}
+      {run.data.truncated && <AiOutputLimitNotice />}
       <div className="prose-ai whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-300">{run.data.output}</div>
       {run.data.grounding && <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">{run.data.grounding}</p>}
     </Card>

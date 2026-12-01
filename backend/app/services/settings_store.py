@@ -18,7 +18,8 @@ MASK = "********"
 DEFAULTS: dict[str, dict] = {
     "serp": {"provider": "none", "searxng_url": "", "google_cse_key": "", "google_cse_cx": "", "brave_key": ""},
     "pagespeed": {"api_key": ""},
-    "ai": {"provider": "none", "base_url": "http://localhost:11434", "model": "llama3.1", "api_key": ""},
+    "ai": {"provider": "none", "base_url": "http://localhost:11434", "model": "llama3.1", "api_key": "",
+           "temperature": "0.3", "max_output_tokens": "600"},
     "gsc": {"client_id": "", "client_secret": ""},
     "matomo": {"url": "", "token_auth": ""},
     "bing": {"api_key": ""},

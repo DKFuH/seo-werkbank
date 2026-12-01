@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AiJobProgress, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, useAiJob } from "../components/AiJob";
 import { BarChart3, ExternalLink, RefreshCw, Sparkles, Trash2, Unplug } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -311,6 +311,7 @@ function AiDecline({ siteId }: { siteId: number }) {
         </div>
       ) : run.data ? (
         <div className="space-y-3">
+          {run.data.truncated && <AiOutputLimitNotice />}
           <div className="prose-ai whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">{run.data.output}</div>
           <p className="border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">{run.data.provider}{run.data.model ? ` · ${run.data.model}` : ""}. {run.data.grounding}</p>
         </div>

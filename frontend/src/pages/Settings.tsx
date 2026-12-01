@@ -286,6 +286,14 @@ function AiSettings({ server }: { server: Values }) {
               <Field label="Modell" hint={p === "ollama" ? "Ein geladenes Modell, z. B. llama3.1" : "Modellkennung, wie die API sie erwartet"}>
                 <Input required value={s.values.model ?? ""} onChange={(e) => s.set("model", e.target.value)} />
               </Field>
+              <Field label="Temperatur" hint="0 bis 1. Niedrigere Werte verringern die Zufälligkeit.">
+                <Input type="number" min={0} max={1} step="any" required value={s.values.temperature ?? "0.3"}
+                  onChange={(e) => s.set("temperature", e.target.value)} />
+              </Field>
+              <Field label="Maximale Ausgabetoken" hint="64 bis 4096. Für kurze technische Antworten mit 400–600 beginnen.">
+                <Input type="number" min={64} max={4096} step={1} required value={s.values.max_output_tokens ?? "600"}
+                  onChange={(e) => s.set("max_output_tokens", e.target.value)} />
+              </Field>
               {p === "openai_compatible" && (
                 <Field label="API-Schlüssel" hint={secretHint(s.values.api_key)}>
                   <SecretInput value={s.values.api_key ?? ""} onChange={(v) => s.set("api_key", v)} />
