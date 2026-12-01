@@ -142,9 +142,12 @@ def analyse_geo(page_url: str, html: bytes, parsed, *, robots_text: str = "", ro
     limit_issues = [p for p in snippet_problems(limits) if not p.startswith("nosnippet")]
     if limits["max_image_preview"] == "none":
         limit_issues.append("max-image-preview:none (keine Bildvorschau)")
-    checks.append(_check("snippet_limits", "Zugang", "Textauszüge nicht eingeschränkt", "warn" if limit_issues else "pass",
-                         "; ".join(limit_issues) if limit_issues else "kein max-snippet unter 50, kaum data-nosnippet",
-                         "Snippet-Grenzen lockern: max-snippet:-1 oder mindestens 50 Zeichen, data-nosnippet nur für Nebensachen.", 4))
+    snippet_status = "warn" if limit_issues else "info" if limits["data_nosnippet_share"] is None else "pass"
+    snippet_check = _check("snippet_limits", "Zugang", "Snippet-Beschränkungen", snippet_status,
+                           "; ".join(limit_issues + [_snippet_measurement_detail(limits)]),
+                           _snippet_recommendation(limits), 4)
+    snippet_check["evidence"] = limits
+    checks.append(snippet_check)
     words = parsed.word_count
     checks.append(_check("server_text", "Zugang", "Inhalt ohne JavaScript lesbar", "pass" if words >= 300 else "warn" if words >= 120 else "fail",
                          f"{words} Wörter im ausgelieferten HTML",
@@ -334,6 +337,70 @@ def _visible_text(doc) -> str:
 
 _MAX_SNIPPET = re.compile(r"max-snippet\s*:\s*(-?\d+)")
 _MAX_IMAGE = re.compile(r"max-image-preview\s*:\s*(none|standard|large)")
+_SNIPPET_ELEMENTS = {"div", "span", "section"}
+_NON_BODY_TEXT = {"script", "style", "noscript", "template", "head", "svg"}
+_SECONDARY_ELEMENTS = {"nav", "aside", "form"}
+_SECONDARY_ROLES = {"navigation", "complementary", "contentinfo", "banner", "form"}
+
+
+def _snippet_text_measurement(doc) -> dict:
+    totals = dict.fromkeys(("main", "secondary", "unknown"), 0)
+    excluded = totals.copy()
+    markers = {}
+    unsupported_tags = set()
+    unsupported_count = 0
+    if doc is not None:
+        body = next(iter(doc.iter("body")), doc)
+        for element in body.iter():
+            if "data-nosnippet" not in element.attrib:
+                continue
+            if any(node.tag in _NON_BODY_TEXT for node in (element, *element.iterancestors())):
+                continue
+            if element.tag in _SNIPPET_ELEMENTS:
+                markers[element] = {"tag": element.tag, "id": element.get("id"), "example": ""}
+            else:
+                unsupported_count += 1
+                unsupported_tags.add(element.tag)
+
+        for text in body.xpath(".//text()"):
+            normalized = " ".join(text.split())
+            if not normalized:
+                continue
+            # A tail belongs to the enclosing element, not the preceding child.
+            owner = text.getparent()
+            if text.is_tail:
+                owner = owner.getparent()
+            lineage = (owner, *owner.iterancestors())
+            if any(node.tag in _NON_BODY_TEXT for node in lineage):
+                continue
+            if any(node.tag in _SECONDARY_ELEMENTS or node.get("role") in _SECONDARY_ROLES for node in lineage):
+                area = "secondary"
+            elif any(node.tag in {"main", "article"} or node.get("role") == "main" for node in lineage):
+                area = "main"
+            else:
+                area = "unknown"
+            count = len(normalized.casefold())
+            totals[area] += count
+            covering = [markers[node] for node in lineage if node in markers]
+            if covering:
+                excluded[area] += count
+                for marker in covering:
+                    if not marker["example"]:
+                        marker["example"] = normalized[:100]
+
+    return {
+        "method": "static_html_body_text_nodes_casefold",
+        "body_chars": sum(totals.values()),
+        "excluded_chars": sum(excluded.values()),
+        "main_chars": totals["main"],
+        "main_excluded_chars": excluded["main"],
+        "secondary_excluded_chars": excluded["secondary"],
+        "unknown_excluded_chars": excluded["unknown"],
+        "supported_count": len(markers),
+        "elements": list(markers.values())[:10],
+        "unsupported_count": unsupported_count,
+        "unsupported_tags": sorted(unsupported_tags),
+    }
 
 
 def snippet_limits(x_robots: str, meta_robots: str, doc) -> dict:
@@ -344,16 +411,38 @@ def snippet_limits(x_robots: str, meta_robots: str, doc) -> dict:
     directives = f"{(x_robots or '').lower()} {(meta_robots or '').lower()}"
     m = _MAX_SNIPPET.search(directives)
     img = _MAX_IMAGE.search(directives)
-    share = 0.0
-    if doc is not None:
-        total = len(_visible_text(doc))
-        hidden = sum(len(" ".join(el.text_content().split())) for el in doc.xpath("//*[@data-nosnippet]")
-                     if not el.xpath("ancestor::*[@data-nosnippet]"))
-        share = round(min(1.0, hidden / total), 2) if total else 0.0
+    evidence = _snippet_text_measurement(doc)
+    total = evidence["body_chars"]
+    main = evidence["main_chars"]
     return {"nosnippet": "nosnippet" in directives.replace("data-nosnippet", ""),
             "max_snippet": int(m.group(1)) if m else None,
             "max_image_preview": img.group(1) if img else None,
-            "data_nosnippet_share": share}
+            "data_nosnippet_share": evidence["excluded_chars"] / total if total else None,
+            "main_data_nosnippet_share": evidence["main_excluded_chars"] / main if main else None,
+            "data_nosnippet_evidence": evidence}
+
+
+def _snippet_measurement_detail(limits: dict) -> str:
+    evidence = limits["data_nosnippet_evidence"]
+    body = limits["data_nosnippet_share"]
+    main = limits["main_data_nosnippet_share"]
+    body_detail = f"{body:.1%} ({evidence['excluded_chars']}/{evidence['body_chars']} Zeichen)" if body is not None else "unbekannt"
+    main_detail = f"{main:.1%} ({evidence['main_excluded_chars']}/{evidence['main_chars']} Zeichen)" if main is not None else "unbekannt"
+    return f"data-nosnippet im Body: {body_detail}, im Hauptinhalt: {main_detail} (statisches HTML)"
+
+
+def _snippet_recommendation(limits: dict) -> str:
+    recommendations = []
+    if limits["nosnippet"] or (limits["max_snippet"] is not None and 0 <= limits["max_snippet"] < 50):
+        recommendations.append("Prüfen, ob die seitenweite Snippet-Beschränkung beabsichtigt ist.")
+    if limits["max_image_preview"] == "none":
+        recommendations.append("Prüfen, ob die deaktivierte Bildvorschau beabsichtigt ist.")
+    evidence = limits["data_nosnippet_evidence"]
+    if evidence["main_excluded_chars"] or evidence["unknown_excluded_chars"]:
+        recommendations.append("Markierte fachliche Inhalte manuell prüfen. Gewollt geschützte Nebeninhalte beibehalten.")
+    if evidence["unsupported_count"]:
+        recommendations.append("Bei beabsichtigtem Ausschluss div, span oder section verwenden.")
+    return " ".join(recommendations)
 
 
 def snippet_problems(limits: dict) -> list[str]:
@@ -364,8 +453,15 @@ def snippet_problems(limits: dict) -> list[str]:
     ms = limits["max_snippet"]
     if ms is not None and 0 <= ms < 50:
         out.append(f"max-snippet:{ms} (unter 50 Zeichen)")
-    if limits["data_nosnippet_share"] >= 0.5:
-        out.append(f"{round(limits['data_nosnippet_share'] * 100)} % des Textes mit data-nosnippet")
+    evidence = limits["data_nosnippet_evidence"]
+    main = limits["main_data_nosnippet_share"]
+    body = limits["data_nosnippet_share"]
+    if main is not None and main >= 0.5:
+        out.append(f"{main:.1%} des erkennbaren Hauptinhalts mit data-nosnippet")
+    elif body is not None and body >= 0.5 and evidence["main_excluded_chars"] + evidence["unknown_excluded_chars"]:
+        out.append(f"{body:.1%} des Body-Texts mit data-nosnippet, markierte Bereiche prüfen")
+    if evidence["unsupported_count"]:
+        out.append("data-nosnippet auf nicht unterstützten Elementen: " + ", ".join(evidence["unsupported_tags"]))
     return out
 
 
@@ -677,9 +773,15 @@ def page_findings(url: str, html: bytes, parsed, *, is_start: bool = False, now:
     meta_issues = ai_meta_problems(ai_meta(doc, headers.get("x-robots-tag", ""), parsed.meta_robots or ""))
     if meta_issues:
         out.append(("geo_ai_meta_restricted", {"issues": meta_issues}))
-    limit_issues = snippet_problems(snippet_limits(headers.get("x-robots-tag", ""), parsed.meta_robots or "", doc))
+    limits = snippet_limits(headers.get("x-robots-tag", ""), parsed.meta_robots or "", doc)
+    limit_issues = snippet_problems(limits)
     if limit_issues:
-        out.append(("geo_snippet_limited", {"limits": limit_issues}))
+        out.append(("geo_snippet_limited", {
+            "limits": limit_issues,
+            "measurement": _snippet_measurement_detail(limits),
+            "recommendation": _snippet_recommendation(limits),
+            "snippet_limits": limits,
+        }))
     injections = hidden_instructions(doc)
     if injections:
         out.append(("geo_hidden_instructions", {"samples": injections}))
