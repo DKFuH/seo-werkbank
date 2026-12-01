@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, PageHeader, Pagination, SeverityBadge, Spinner, StatusCode, Url } from "../components/ui";
 import { ClassificationBadge, ProvenanceCard } from "../components/AuditProvenance";
 import { AiJobProgress, useAiJob } from "../components/AiJob";
+import { SnippetEvidence } from "../components/SnippetEvidence";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtBytes, fmtInt, fmtMs, shortUrl, titleCase } from "../lib/format";
@@ -84,7 +85,8 @@ export function IssueDetails({ details, base }: { details: Record<string, any> |
       {entries.filter(([k]) => !(k === "count" && hasList)).map(([k, v]) => (
         <div key={k}>
           <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{label(k)}{Array.isArray(v) && v.length > 1 ? ` (${v.length})` : ""}: </span>
-          {Array.isArray(v) ? <ListValue k={k} items={v} base={base} />
+          {k === "snippet_limits" ? <SnippetEvidence limits={v} />
+            : Array.isArray(v) ? <ListValue k={k} items={v} base={base} />
             : typeof v === "object" ? <ObjectLine item={v} base={base} />
             : <span className="text-slate-800 dark:text-slate-200">{scalar(k, v, base)}</span>}
         </div>

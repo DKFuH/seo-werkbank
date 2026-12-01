@@ -23,13 +23,63 @@ NOW = datetime(2026, 11, 22, tzinfo=UTC)
 
 
 def test_snippet_limits():
-    doc = _doc(b"<html><body><p data-nosnippet>" + b"geheim " * 50 + b"</p><p>kurz</p></body></html>")
+    doc = _doc(b"<html><body><div data-nosnippet>" + b"geheim " * 50 + b"</div><p>kurz</p></body></html>")
     lim = snippet_limits("max-snippet:20", "max-image-preview:none", doc)
     assert lim["max_snippet"] == 20 and lim["max_image_preview"] == "none" and lim["data_nosnippet_share"] >= 0.9
     assert not lim["nosnippet"]  # data-nosnippet is not the nosnippet directive
     problems = snippet_problems(lim)
     assert any("max-snippet:20" in p for p in problems) and any("data-nosnippet" in p for p in problems)
     assert snippet_problems(snippet_limits("", "max-snippet:-1, max-image-preview:large", _doc(b"<p>x</p>"))) == []
+
+
+def test_snippet_limits_exclude_embedded_assets_from_both_counts():
+    assets = b"".join(b"<" + tag + b">" + b"x" * 1000 + b"</" + tag + b">"
+                      for tag in (b"style", b"script", b"svg", b"template", b"noscript"))
+    html = b"<main>Editorial text</main><div data-nosnippet>PDF" + assets + b"</div>"
+    limits = snippet_limits("", "", _doc(html))
+    assert limits["data_nosnippet_share"] == 3 / 17
+    assert snippet_problems(limits) == []
+
+
+def test_snippet_measurement_counts_nested_markers_and_tails_once():
+    doc = _doc(("<main><div data-nosnippet> \u00df <span data-nosnippet>x</span> y </div>z"
+                "<span data-nosnippet=false>w</span><p data-nosnippet>q</p></main>").encode())
+    limits = snippet_limits("", "max-snippet:-1", doc)
+    evidence = limits["data_nosnippet_evidence"]
+    assert (evidence["excluded_chars"], evidence["body_chars"]) == (5, 7)
+    assert evidence["supported_count"] == 3
+    assert evidence["unsupported_tags"] == ["p"]
+    assert limits["main_data_nosnippet_share"] == 5 / 7
+    assert limits["max_snippet"] == -1
+    assert len(snippet_problems(limits)) == 2
+
+
+def test_snippet_threshold_and_secondary_context():
+    for inside, outside, expected_warning in [(99, 101, False), (100, 100, True), (101, 99, True)]:
+        doc = _doc(b"<main><span data-nosnippet>" + b"x" * inside + b"</span>" + b"y" * outside + b"</main>")
+        assert bool(snippet_problems(snippet_limits("", "", doc))) is expected_warning
+    doc = _doc(b"<main>Text<form><div data-nosnippet>Downloadformular</div></form></main>")
+    limits = snippet_limits("", "", doc)
+    assert limits["data_nosnippet_share"] > 0.5
+    assert limits["main_data_nosnippet_share"] == 0
+    assert snippet_problems(limits) == []
+    assert snippet_limits("", "", _doc(b"<div data-nosnippet>  <style>x</style></div>"))["data_nosnippet_share"] is None
+    assert snippet_limits("", "", None)["data_nosnippet_share"] is None
+    assert snippet_limits("", "", _doc(b"<p>Text"))["data_nosnippet_share"] == 0
+
+
+def test_single_geo_check_and_crawl_share_snippet_evidence():
+    url = "https://x.example/"
+    html = b"<main><section data-nosnippet id='article'>Editorial</section></main>"
+    parsed = parse_html(html, url, "text/html")
+    result = analyse_geo(url, html, parsed, robots_text="", robots_status=404, now=NOW)
+    check = next(check for check in result["checks"] if check["id"] == "snippet_limits")
+    finding = dict(page_findings(url, html, parsed, is_start=True, headers={}))["geo_snippet_limited"]
+    assert check["status"] == "warn"
+    assert check["evidence"] == finding["snippet_limits"]
+    assert finding["snippet_limits"]["data_nosnippet_evidence"]["elements"] == [
+        {"tag": "section", "id": "article", "example": "Editorial"}
+    ]
 
 
 def test_hidden_instructions_found_in_comments_hidden_text_and_attributes():
