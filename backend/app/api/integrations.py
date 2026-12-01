@@ -343,9 +343,17 @@ def monitor_kinds(user: User = Depends(current_user)) -> dict:
 
 
 @router.get("/sites/{site_id}/monitors")
-def list_monitors(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[dict]:
+def list_monitors(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db),
+                  status_only: bool = False) -> list[dict]:
     site = get_site_for(db, user, site_id)
-    return [_monitor_out(m) for m in db.scalars(select(Monitor).where(Monitor.site_id == site.id).order_by(Monitor.id))]
+    monitors = db.scalars(select(Monitor).where(Monitor.site_id == site.id).order_by(Monitor.id))
+    if status_only:
+        return [
+            {"id": m.id, "kind": m.kind, "enabled": m.enabled, "last_status": m.last_status,
+             "last_run": m.last_run, "next_run": m.next_run}
+            for m in monitors
+        ]
+    return [_monitor_out(m) for m in monitors]
 
 
 @router.post("/sites/{site_id}/monitors", status_code=201)
