@@ -85,6 +85,7 @@ export const NAV: NavGroup[] = [
   ] },
   { section: "System", fixed: true, items: [
     { to: "/settings", label: "Einstellungen", icon: i(Settings) },
+    { to: "/maintenance", label: "System & Wartung", icon: i(Activity) },
     { to: "/help", label: "Hilfe & Handbuch", icon: i(CircleHelp) },
   ] },
 ];
@@ -188,10 +189,14 @@ export default function Layout({ children }: { children: ReactNode }) {
     try { localStorage.setItem(NAV_KEY, JSON.stringify(next)); } catch { /* storage unavailable: keep in memory only */ }
     return next;
   });
+  const visibleNav = NAV.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.to !== "/maintenance" || user?.is_admin),
+  })).filter((group) => group.items.length > 0);
 
   const sidebar = (
     <nav className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-5 pt-1.5" aria-label="Hauptnavigation">
-      {NAV.map((group) => (
+      {visibleNav.map((group) => (
         <NavGroupBlock key={group.section} group={group} active={group.section === activeSection}
           open={openGroups.includes(group.section)} onToggle={() => toggleGroup(group.section)} />
       ))}
