@@ -7,9 +7,6 @@ services:
     init: true
     shm_size: 512m
     security_opt:
-      - no-new-privileges:true
       - seccomp=./deploy/chromium/seccomp.json
-    cap_drop:
-      - ALL
     environment:
       SEO_RENDER_SANDBOX: "true"
