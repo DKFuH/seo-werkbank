@@ -91,15 +91,47 @@ def command(args: list[str], context: ComposeContext) -> int:
         return 127
 
 
+def backup_command(action: str, destination: Path, backup_id: str | None) -> int:
+    from backup_integrity import BackupError, list_backups, verify_backup
+
+    try:
+        if action == "backup-list":
+            entries = list_backups(destination)
+            for entry_id, status in entries:
+                print(f"{entry_id}\t{status}")
+            if not entries:
+                print("No published backup manifests found.")
+        elif backup_id is not None:
+            size = verify_backup(destination, backup_id)
+            print(f"{backup_id}: SHA-256 integrity verified ({size} bytes). Restore was not tested.")
+    except BackupError as exc:
+        print(f"Backup check failed: {exc}", file=sys.stderr)
+        return 2
+    except OSError:
+        print("Backup check failed: destination or backup files are missing or unreadable.", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="SEO-Werkbank Docker full-stack launcher")
-    parser.add_argument("action", choices=("init", "up", "down", "ps", "logs", "config"),
+    parser.add_argument("action", choices=("init", "up", "down", "ps", "logs", "config", "backup-list", "backup-verify"),
                         nargs="?", default="up")
+    parser.add_argument("backup_id", nargs="?", help="Backup ID for backup-verify")
+    parser.add_argument("--destination", type=Path, help="Local backup directory for backup-list and backup-verify")
     parser.add_argument("-p", "--project-name", help="Target one Compose project explicitly")
     parser.add_argument("-f", "--compose-file", type=Path, action="append", default=[],
                         help="Additional Compose override; repeat in merge order")
     parser.add_argument("--env-file", type=Path, help="Environment file for Compose interpolation and the app service")
     args = parser.parse_args()
+    if args.action in ("backup-list", "backup-verify"):
+        if args.destination is None or (args.action == "backup-verify") != (args.backup_id is not None):
+            parser.error("Use --destination and provide a backup ID only for backup-verify.")
+        if args.project_name is not None or args.compose_file or args.env_file is not None:
+            parser.error("Backup checks use the destination instead of Compose options.")
+        return backup_command(args.action, args.destination, args.backup_id)
+    if args.backup_id is not None or args.destination is not None:
+        parser.error("Backup options require backup-list or backup-verify.")
     try:
         context = ComposeContext(args.project_name, args.compose_file, args.env_file)
     except ValueError as exc:

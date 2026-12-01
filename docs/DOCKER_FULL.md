@@ -59,6 +59,27 @@ Compose-Interpolation und die App-Umgebung aus. Die Standardinstallation nutzt w
 das Projekt `seo-werkbank-full` und die `.env` im Repository. Die Optionen selbst führen
 keine Migration zwischen Compose-Projekten durch.
 
+### Integrität vorhandener Sicherungen prüfen
+
+```bash
+python scripts/full_stack.py backup-list --destination /pfad/zu/backups
+python scripts/full_stack.py backup-verify 20261201T120000Z-1234abcd --destination /pfad/zu/backups
+```
+
+Diese Befehle lesen ein lokales, vertrauenswürdiges Backup-Verzeichnis. Sie starten keine
+Container, schreiben keine Daten und geben keine Inhalte aus. `backup-list` liest nur
+Manifeste. `backup-verify` vergleicht Dateigröße und SHA-256 aller darin registrierten
+Dateien. Eine erfolgreiche Prüfung erkennt Übertragungs- oder Speicherfehler, bietet aber
+keinen Echtheitsnachweis und ersetzt keinen isolierten Restore-Test.
+
+Das Prüfwerkzeug erwartet pro Sicherung ein Unterverzeichnis mit UTC-Zeit und acht
+Hex-Zeichen als ID, ein `manifest.json` mit `schema_version: 1` und passender `backup_id`.
+Unter `artifacts` stehen `database.dump` und `app-data.tar.gz` sowie optional
+`compose.tar.gz`, jeweils mit `size_bytes` und `sha256`. Dies ist das native Prüfformat.
+Vorhandene Betreiber-Sicherungen mit anderem Layout werden nicht automatisch konvertiert.
+App-Daten können Schlüssel enthalten. Das Sicherungsverzeichnis muss vertraulich bleiben.
+Erstellung, Wiederherstellung und automatische Aufbewahrung sind separate Arbeitsschritte.
+
 ## Internes SearXNG
 
 - JSON-Antwortformat für die SERP-Analyse ist in
