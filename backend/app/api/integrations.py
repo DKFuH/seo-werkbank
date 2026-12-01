@@ -4,14 +4,14 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from typing import Any, Literal
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import delete, func, or_, select
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..audit.explanation_evidence import explanation_evidence
@@ -21,12 +21,13 @@ from ..db import get_db, session_scope
 from ..integrations import ai, bing, gsc
 from ..integrations import matomo as mt
 from ..jobs import JobContext, JobLimitError, jobs
-from ..models import Alert, Backlink, Citation, Crawl, GscRow, Issue, Link, Monitor, Page, Site, User, utcnow
+from ..models import Alert, Backlink, Citation, Crawl, GscRow, Issue, Job, Link, Monitor, Page, Site, User, utcnow
 from ..reports.exports import to_csv, to_xlsx
 from ..security.auth import admin_user, current_user, get_site_for
 from ..services import backlinks as bl
 from ..services import competitors as comp_service
 from ..services import monitoring
+from ..services.project_ai_context import build_context as build_project_ai_context
 from ..services.settings_store import DEFAULTS, get_setting, masked, set_setting
 from .deps import download, get_crawl_for, latest_crawl, page_params, read_upload
 
@@ -470,8 +471,19 @@ def write_settings(body: SettingsIn, user: User = Depends(admin_user), db: Sessi
     if "ai" in data:
         try:
             ai.GenerationOptions.model_validate(data["ai"])
+            technical, _ = ai.task_configuration(data["ai"], "explain_issue")
+            ai.GenerationOptions.model_validate(technical)
         except ValidationError as exc:
             raise HTTPException(422, "KI-Temperatur: 0 bis 1. Maximale Ausgabetoken: ganze Zahl zwischen 64 und 4096.") from exc
+        for profile in ai.PROFILE_TASKS:
+            key = f"model_{profile}"
+            if key in data["ai"]:
+                model = data["ai"][key].strip()
+                if len(model) > 160 or any(ord(char) < 32 for char in model):
+                    raise HTTPException(422, "Ungültige Modellkennung für das KI-Profil")
+                data["ai"][key] = model
+        if data["ai"].get("stream_responses", "false") not in {"true", "false"}:
+            raise HTTPException(422, "KI-Streaming muss ein- oder ausgeschaltet sein")
     if "indexnow" in data:
         key = (data["indexnow"].get("key") or "").strip()
         if key and not bing.KEY_RE.fullmatch(key):
@@ -541,6 +553,11 @@ async def matomo_overview(site_id: int, days: int = Query(30, ge=1, le=365), id_
 
 
 # ----------------------------------------------------------------------------- AI
+class ChatTurn(BaseModel):
+    question: str = Field(max_length=800)
+    answer: str = Field(max_length=1200)
+
+
 class AITaskIn(BaseModel):
     task: str
     site_id: int | None = None
@@ -550,6 +567,8 @@ class AITaskIn(BaseModel):
     keyword: str | None = Field(None, max_length=200)
     serp: dict[str, Any] | None = None  # result of /serp/analyze, passed back by the UI
     note: str = Field("", max_length=500)
+    question: str = Field("", max_length=800)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=4)
 
 
 @router.get("/ai/status")
@@ -592,9 +611,20 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
         crawl = latest_crawl(db, site.id)
     data: dict[str, Any] = {}
     evidence = None
+    source_metadata = {}
     if needs in ("audit", "issue", "page", "page_links", "gsc") and crawl is None and needs != "gsc":
         raise HTTPException(400, "Diese Aufgabe braucht einen abgeschlossenen Crawl")
-    if needs == "audit":
+    if needs == "project_chat":
+        if body.site_id is None or site is None or not body.question.strip():
+            raise HTTPException(422, "Wähle ein Projekt und gib eine Frage ein")
+        if crawl and (crawl.competitor_id is not None or crawl.status != "completed"):
+            raise HTTPException(422, "Für diese Frage ist ein abgeschlossener Projekt-Crawl erforderlich")
+        data, sources, gaps = build_project_ai_context(db, site, crawl)
+        # Keep the question and real evidence ahead of lower-priority conversational history.
+        data = {"question": body.question.strip(), "sources": sources, "missing": gaps, **data,
+                "prior_turns": [turn.model_dump() for turn in body.history]}
+        source_metadata = {"sources": sources, "missing_sources": gaps}
+    elif needs == "audit":
         data = {"site": site.url if site else None, "audit": _audit_context(db, crawl)}
         if site and body.task == "action_plan":
             ins = gsc.insights(db, site.id)
@@ -648,6 +678,14 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
             data["audit_findings_on_declining_pages"] = [{"url": u, "issue": RULES[r].title} for u, r in found if r in RULES]
     metadata = {
         "task": body.task,
+        **source_metadata,
+        "context": {
+            "crawl_id": crawl.id if crawl else None,
+            "rule_id": body.rule_id,
+            "page_id": body.page_id,
+            "prompt_version": ai.PROMPT_VERSION,
+            "source_digest": hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest(),
+        },
         **({"explanation_evidence": evidence} if evidence is not None else {}),
         "grounding": "Aus den in der App angezeigten Daten zum gewählten Element erstellt. Vor dem Handeln prüfen; ein Sprachmodell kann sich irren.",
     }
@@ -660,39 +698,135 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
 async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     """Compatibility endpoint for existing synchronous API clients."""
     prompt, metadata, _site_id = _prepare_ai_run(body, user, db)
-    cfg = get_setting(db, "ai")
+    cfg, profile = ai.task_configuration(get_setting(db, "ai"), body.task)
     try:
         completion = await ai.complete_with_metadata(cfg, prompt)
     except ai.AIError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {**metadata, "output": completion.text, "truncated": completion.truncated,
-            "provider": cfg.get("provider"), "model": cfg.get("model")}
+            "provider": cfg.get("provider"), "model": cfg.get("model"), "profile": profile}
 
 
 @router.post("/ai/jobs", status_code=202)
 async def start_ai_job(body: AITaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     prompt, metadata, site_id = _prepare_ai_run(body, user, db)
-    cfg = get_setting(db, "ai")
+    cfg, profile = ai.task_configuration(get_setting(db, "ai"), body.task)
     if cfg.get("provider", "none") == "none":
         raise HTTPException(400, "Kein KI-Anbieter eingerichtet (Einstellungen → KI-Anbieter).")
     timeout = get_settings().ai_timeout_seconds
-    request_key = json.dumps([site_id, body.model_dump(mode="json")], sort_keys=True)
+    controls = {key: cfg.get(key) for key in ("provider", "model", "temperature", "max_output_tokens", "stream_responses")}
+    request_key = json.dumps([site_id, body.model_dump(mode="json"), controls], sort_keys=True)
     dedupe_key = hashlib.sha256(request_key.encode()).hexdigest()
 
     async def perform(ctx: JobContext) -> dict:
         ctx.update(message="KI-Anbieter wird gefragt", force=True)
+        first_partial = True
+
+        def publish_partial(answer: str) -> None:
+            nonlocal first_partial
+            ctx.update(message="Teilantwort verfügbar", partial_output=answer, force=first_partial)
+            first_partial = False
+
         try:
-            completion = await asyncio.wait_for(ai.complete_with_metadata(cfg, prompt), timeout=timeout)
+            if cfg.get("stream_responses") == "true":
+                operation = ai.stream_completion(cfg, prompt, publish_partial)
+            else:
+                operation = ai.complete_with_metadata(cfg, prompt)
+            completion = await asyncio.wait_for(operation, timeout=timeout)
         except TimeoutError:
             raise RuntimeError(f"Der KI-Anbieter hat innerhalb von {timeout} Sekunden nicht geantwortet.") from None
         except Exception:
             # Provider failures can carry URLs, tokens or response bodies. Log only the local message.
             raise RuntimeError("Die KI-Anfrage ist fehlgeschlagen. Prüfe Anbieter, Modell und Verbindung.") from None
         return {**metadata, "output": completion.text, "truncated": completion.truncated,
-                "provider": cfg.get("provider"), "model": cfg.get("model")}
+                "provider": cfg.get("provider"), "model": cfg.get("model"), "profile": profile}
 
     try:
         job_id = jobs.start("ai", perform, owner_id=user.id, site_id=site_id, dedupe_key=dedupe_key)
     except JobLimitError as exc:
         raise HTTPException(429, str(exc)) from exc
     return {"job_id": job_id}
+
+
+def _saved_ai_jobs(site_id: int, owner_id: int):
+    return (
+        Job.site_id == site_id, Job.owner_id == owner_id, Job.kind == "ai",
+        Job.status == "completed", Job.result["output"].as_string().is_not(None),
+    )
+
+
+@router.get("/sites/{site_id}/ai/results")
+def saved_ai_results(
+    site_id: int,
+    rule_id: str | None = Query(None, max_length=100),
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=50),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    get_site_for(db, user, site_id)
+    scope = _saved_ai_jobs(site_id, user.id)
+    if rule_id:
+        scope += (Job.result["context"]["rule_id"].as_string() == rule_id,)
+    total = db.scalar(select(func.count()).select_from(Job).where(*scope))
+    current = latest_crawl(db, site_id)
+    rows = db.scalars(select(Job).where(*scope).order_by(Job.id.desc()).offset((page - 1) * per_page).limit(per_page))
+    return {
+        "total": total,
+        "items": [_saved_ai_result(job, current.id if current else None) for job in rows],
+    }
+
+
+def _saved_ai_result(job: Job, latest_crawl_id: int | None) -> dict:
+    context = job.result.get("context", {})
+    outdated = (
+        context.get("prompt_version") != ai.PROMPT_VERSION
+        or (context.get("crawl_id") is not None and context["crawl_id"] != latest_crawl_id)
+    )
+    return {
+        "id": job.id, "site_id": job.site_id, "finished_at": job.finished_at.isoformat() if job.finished_at else None,
+        "outdated": outdated, "result": job.result,
+    }
+
+
+@router.get("/sites/{site_id}/ai/results/expiry")
+def preview_expired_ai_results(
+    site_id: int, older_than_days: int = Query(ge=1, le=3650),
+    user: User = Depends(current_user), db: Session = Depends(get_db),
+) -> dict:
+    get_site_for(db, user, site_id)
+    cutoff = utcnow() - timedelta(days=older_than_days)
+    count = db.scalar(select(func.count()).select_from(Job).where(
+        *_saved_ai_jobs(site_id, user.id), Job.finished_at < cutoff,
+    ))
+    return {"count": count, "cutoff": cutoff.replace(tzinfo=UTC).isoformat()}
+
+
+@router.delete("/sites/{site_id}/ai/results/expiry")
+def delete_expired_ai_results(
+    site_id: int, before: AwareDatetime,
+    user: User = Depends(current_user), db: Session = Depends(get_db),
+) -> dict:
+    get_site_for(db, user, site_id)
+    cutoff = before.astimezone(UTC).replace(tzinfo=None)
+    if cutoff > utcnow() - timedelta(days=1):
+        raise HTTPException(422, "Aufbewahrung schützt Ergebnisse aus den letzten 24 Stunden.")
+    operation = db.execute(update(Job).where(
+        *_saved_ai_jobs(site_id, user.id), Job.finished_at < cutoff,
+    ).values(result={}).execution_options(synchronize_session=False))
+    db.commit()
+    return {"deleted": operation.rowcount}
+
+
+@router.delete("/sites/{site_id}/ai/results/{job_id}", status_code=204)
+def delete_saved_ai_result(
+    site_id: int, job_id: int,
+    user: User = Depends(current_user), db: Session = Depends(get_db),
+) -> None:
+    get_site_for(db, user, site_id)
+    job = db.scalar(select(Job).where(Job.id == job_id, *_saved_ai_jobs(site_id, user.id)))
+    if job is None:
+        raise HTTPException(404, "KI-Ergebnis nicht gefunden")
+    # Keep the job's operational status, but remove output, context and evidence.
+    job.result = {}
+    db.commit()

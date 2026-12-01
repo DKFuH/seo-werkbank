@@ -7,6 +7,7 @@ import { fmtBytes, fmtDateTime } from "../lib/format";
 
 const STATUS: Record<string, string> = {
   unknown: "Unbekannt", healthy: "Funktionsfähig", available: "Erreichbar", unavailable: "Nicht erreichbar",
+  running: "Container läuft",
   verified: "Integrität geprüft", failed: "Fehlgeschlagen", smoke_test_passed: "Funktionstest bestanden",
   planned: "Geplant", backed_up: "Backup geprüft", built: "Image gebaut", deploying: "Wird bereitgestellt", verifying: "Wird geprüft",
 };
@@ -71,9 +72,14 @@ export default function Maintenance() {
           </div>
           <Card title="Deployment und Sicherung">
             <KeyValue items={[
-              ["Bereitgestellter Commit", deployment.deployed_commit],
+              ["Ausgecheckter Commit", deployment.checked_out_commit],
+              ["Commit des laufenden Containers", deployment.running_commit],
+              ["Zuletzt bestätigter Deployment-Commit", deployment.deployed_commit],
               ["Ziel-Commit", deployment.target_commit],
-              ["Bereitgestelltes Image", deployment.deployed_image_id],
+              ["Image des laufenden Containers", deployment.running_image_id],
+              ["Zuletzt bestätigtes Deployment-Image", deployment.deployed_image_id],
+              ["Startzeit der App", fmtDateTime(deployment.started_at)],
+              ["Letzter Docker-Healthcheck der App", fmtDateTime(deployment.last_healthcheck_at)],
               ["Letzter Update-Check", fmtDateTime(deployment.checked_at)],
               ["Letztes geprüftes Backup", fmtDateTime(backup.last_success_at)],
               ["Größe des Backups", fmtBytes(backup.size_bytes)],
@@ -82,6 +88,7 @@ export default function Maintenance() {
           </Card>
           <Card title="Komponenten">
             <KeyValue items={[
+              ["App", label(components.app)],
               ["PostgreSQL", label(components.postgres)],
               ["SearXNG", label(components.searxng)],
               ["Chromium", label(components.chromium)],

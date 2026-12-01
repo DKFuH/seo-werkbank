@@ -7,7 +7,7 @@ import {
   Badge, Button, Card, chartColors, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, NeedsCrawl, Notice, PageHeader, Pagination, ProgressBar, Select, Spinner, Stat, Url,
 } from "../components/ui";
 import { api, ApiError, errorMessage } from "../lib/api";
-import { AiJobProgress, AiOutputLimitNotice, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
 import { type Job, useJob, useSite } from "../lib/context";
 import { fmtDate, fmtInt, fmtMs, fmtNum, fmtPct, shortUrl } from "../lib/format";
 
@@ -60,7 +60,7 @@ function AiPanel({ siteId }: { siteId: number }) {
             ({run.data.portfolio_coverage.total} im Portfolio).
           </Notice>}
           <div className="prose-ai whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">{run.data.output}</div>
-          <p className="border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">{run.data.provider}{run.data.model ? ` · ${run.data.model}` : ""}. {run.data.grounding}</p>
+          <p className="border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">{aiResultLabel(run.data)}. {run.data.grounding}</p>
         </div>
       ) : <p className="text-sm text-slate-500 dark:text-slate-400">Schriftliche Zusammenfassung der Themenlücken oder des Wettbewerbervergleichs anfordern.</p>}
     </Card>
