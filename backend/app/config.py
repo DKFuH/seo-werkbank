@@ -7,6 +7,7 @@ import secrets
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_NAME = "SEO-Werkbank"
@@ -42,6 +43,7 @@ class Settings(BaseSettings):
     max_concurrent_jobs: int = 3
     render_sandbox: bool = True  # Chromium sandbox for JavaScript rendering; set false only where it cannot start (some containers)
     max_jobs_per_user: int = 8  # queued + running background jobs per account
+    ai_timeout_seconds: int = Field(default=300, ge=5, le=900)
 
     # Misc
     public_base_url: str = "http://localhost:8000"  # used for OAuth redirect URIs

@@ -243,7 +243,7 @@ def get_job(job_id: int, user: User = Depends(current_user), db: Session = Depen
 
 
 @router.post("/jobs/{job_id}/cancel")
-def cancel_job(job_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+async def cancel_job(job_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     job = db.get(Job, job_id)
     if job is None or job.owner_id != user.id:
         raise HTTPException(404, "Job not found")

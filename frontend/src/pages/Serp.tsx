@@ -6,6 +6,7 @@ import {
   Badge, Button, Card, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, ScoreRing, Spinner, Stat, Textarea, Url,
 } from "../components/ui";
 import { SerpOverlapCard } from "../components/AdvancedSeoPanels";
+import { AiJobProgress, useAiJob } from "../components/AiJob";
 import { api, ApiError } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtInt, fmtPct, titleCase } from "../lib/format";
@@ -35,11 +36,11 @@ const termColumns: Column<any>[] = [
 ];
 
 function AiBrief({ keyword, serp }: { keyword: string; serp: any }) {
-  const run = useMutation({ mutationFn: () => api.post("/ai/run", { task: "content_brief", keyword, serp }) });
+  const run = useAiJob(() => ({ task: "content_brief", keyword, serp }));
   return (
     <Card title="KI-Content-Briefing" description="Vom eingerichteten KI-Anbieter ausschließlich aus der Analyse dieser Seite erstellt."
       actions={<Button size="sm" variant="primary" icon={<Sparkles className="h-3.5 w-3.5" />} loading={run.isPending} onClick={() => run.mutate()}>Briefing mit KI erstellen</Button>}>
-      {run.isPending ? <Spinner label="Briefing wird geschrieben…" /> : run.error ? (
+      {run.isPending ? <AiJobProgress progress={run.progress} /> : run.error ? (
         <div className="space-y-2">
           <ErrorBox error={run.error} onRetry={() => run.mutate()} />
           {run.error instanceof ApiError && run.error.status === 400 && (

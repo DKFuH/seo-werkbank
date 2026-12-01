@@ -1,6 +1,9 @@
 """Search Console, backlinks, monitoring/alerts, settings, AI and local-SEO citation imports."""
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import json
 from datetime import date, timedelta
 from typing import Any, Literal
 from urllib.parse import urlencode, urlsplit
@@ -13,10 +16,11 @@ from sqlalchemy.orm import Session
 
 from ..audit.explanation_evidence import explanation_evidence
 from ..audit.rules import RULES, rule_dict
+from ..config import get_settings
 from ..db import get_db, session_scope
 from ..integrations import ai, bing, gsc
 from ..integrations import matomo as mt
-from ..jobs import jobs
+from ..jobs import JobContext, JobLimitError, jobs
 from ..models import Alert, Backlink, Citation, Crawl, GscRow, Issue, Link, Monitor, Page, Site, User, utcnow
 from ..reports.exports import to_csv, to_xlsx
 from ..security.auth import admin_user, current_user, get_site_for
@@ -571,13 +575,14 @@ def _page_context(db: Session, crawl: Crawl, page_id: int) -> dict:
             "content_excerpt": text[:5000]}
 
 
-@router.post("/ai/run")
-async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict, int | None]:
     if body.task not in ai.TASKS:
         raise HTTPException(404, "Unbekannte KI-Aufgabe")
     needs = ai.TASKS[body.task]["needs"]
     crawl = get_crawl_for(db, user, body.crawl_id) if body.crawl_id else None
     site = get_site_for(db, user, body.site_id) if body.site_id else (db.get(Site, crawl.site_id) if crawl else None)
+    if site is not None and crawl is not None and crawl.site_id != site.id:
+        raise HTTPException(400, "Crawl und Projekt gehören nicht zusammen")
     if crawl is None and site is not None:
         crawl = latest_crawl(db, site.id)
     data: dict[str, Any] = {}
@@ -640,11 +645,49 @@ async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session
             urls = [d["key"] for d in ins["declining_pages"][:15]]
             found = db.execute(select(Issue.url, Issue.rule_id).where(Issue.crawl_id == crawl.id, Issue.url.in_(urls), Issue.severity.in_(("critical", "high")))).all()
             data["audit_findings_on_declining_pages"] = [{"url": u, "issue": RULES[r].title} for u, r in found if r in RULES]
+    metadata = {
+        "task": body.task,
+        **({"explanation_evidence": evidence} if evidence is not None else {}),
+        "grounding": "Aus den in der App angezeigten Daten zum gewählten Element erstellt. Vor dem Handeln prüfen; ein Sprachmodell kann sich irren.",
+    }
+    return ai.build_prompt(body.task, data, body.note), metadata, site.id if site is not None else None
+
+
+@router.post("/ai/run")
+async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Compatibility endpoint for existing synchronous API clients."""
+    prompt, metadata, _site_id = _prepare_ai_run(body, user, db)
+    cfg = get_setting(db, "ai")
     try:
-        text = await ai.complete(get_setting(db, "ai"), ai.build_prompt(body.task, data, body.note))
+        output = await ai.complete(cfg, prompt)
     except ai.AIError as exc:
         raise HTTPException(400, str(exc)) from exc
+    return {**metadata, "output": output, "provider": cfg.get("provider"), "model": cfg.get("model")}
+
+
+@router.post("/ai/jobs", status_code=202)
+async def start_ai_job(body: AITaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    prompt, metadata, site_id = _prepare_ai_run(body, user, db)
     cfg = get_setting(db, "ai")
-    return {"task": body.task, "output": text, "provider": cfg.get("provider"), "model": cfg.get("model"),
-            **({"explanation_evidence": evidence} if evidence is not None else {}),
-            "grounding": "Aus den in der App angezeigten Daten zum gewählten Element erstellt. Vor dem Handeln prüfen; ein Sprachmodell kann sich irren."}
+    if cfg.get("provider", "none") == "none":
+        raise HTTPException(400, "Kein KI-Anbieter eingerichtet (Einstellungen → KI-Anbieter).")
+    timeout = get_settings().ai_timeout_seconds
+    request_key = json.dumps([site_id, body.model_dump(mode="json")], sort_keys=True)
+    dedupe_key = hashlib.sha256(request_key.encode()).hexdigest()
+
+    async def perform(ctx: JobContext) -> dict:
+        ctx.update(message="KI-Anbieter wird gefragt", force=True)
+        try:
+            output = await asyncio.wait_for(ai.complete(cfg, prompt), timeout=timeout)
+        except TimeoutError:
+            raise RuntimeError(f"Der KI-Anbieter hat innerhalb von {timeout} Sekunden nicht geantwortet.") from None
+        except Exception:
+            # Provider failures can carry URLs, tokens or response bodies. Log only the local message.
+            raise RuntimeError("Die KI-Anfrage ist fehlgeschlagen. Prüfe Anbieter, Modell und Verbindung.") from None
+        return {**metadata, "output": output, "provider": cfg.get("provider"), "model": cfg.get("model")}
+
+    try:
+        job_id = jobs.start("ai", perform, owner_id=user.id, site_id=site_id, dedupe_key=dedupe_key)
+    except JobLimitError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    return {"job_id": job_id}
