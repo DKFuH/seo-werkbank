@@ -107,6 +107,18 @@ Env-Datei und einen externen `SEO_MASTER_KEY` separat in einer geschützten Abla
 Das Manifest enthält nur technische Kennungen und die Angabe, ob ein externer Master-Key
 konfiguriert war. SQLite und ein automatisierter Restore werden mit diesem Befehl nicht abgedeckt.
 
+### Aufbewahrung vorab prüfen
+
+```bash
+python scripts/full_stack.py backup-prune --destination /pfad/zu/backups --days 14 --keep-min 3 --dry-run
+```
+
+Der Befehl gibt einen JSON-Plan aus. Nur Sicherungen mit bestandener Dateigrößen- und
+SHA-256-Prüfung können als Kandidaten erscheinen. Kandidaten müssen älter als die
+Altersgrenze sein. Die angegebene Mindestanzahl der neuesten geprüften Sicherungen
+bleibt stets geschützt. Ungültige Sicherungen werden separat ausgewiesen und zählen
+nicht zur Mindestanzahl. `backup-prune` unterstützt zunächst ausschließlich die Vorschau.
+
 ## Internes SearXNG
 
 - JSON-Antwortformat für die SERP-Analyse ist in

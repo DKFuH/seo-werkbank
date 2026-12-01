@@ -2,6 +2,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -10,15 +11,15 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "full_stack.py"
 BACKUP_ID = "20261201T120000Z-1234abcd"
 
 
-def _published_backup(root):
-    directory = root / BACKUP_ID
+def _published_backup(root, backup_id=BACKUP_ID):
+    directory = root / backup_id
     directory.mkdir()
     artifacts = {}
     for name in ("database.dump", "app-data.tar.gz"):
         contents = f"synthetic backup {name}".encode()
         (directory / name).write_bytes(contents)
         artifacts[name] = {"size_bytes": len(contents), "sha256": hashlib.sha256(contents).hexdigest()}
-    manifest = {"schema_version": 1, "backup_id": BACKUP_ID, "artifacts": artifacts, "note": "synthetic-private-marker"}
+    manifest = {"schema_version": 1, "backup_id": backup_id, "artifacts": artifacts, "note": "synthetic-private-marker"}
     (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     return directory, manifest
 
@@ -76,3 +77,33 @@ def test_verify_rejects_linked_artifacts(tmp_path):
         pytest.skip("Synthetic symlink creation unavailable")
     result = _run(tmp_path, "backup-verify", BACKUP_ID)
     assert result.returncode == 2 and "Unexpected file type for database.dump" in result.stderr
+
+
+def test_retention_uses_both_age_and_verified_minimum(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    from backup_integrity import plan_retention
+
+    newest = "20261201T120000Z-0000aaaa"
+    corrupt = "20261129T120000Z-0000bbbb"
+    keep = "20261101T120000Z-0000cccc"
+    candidate = "20261001T120000Z-0000dddd"
+    for backup_id in (newest, corrupt, keep, candidate):
+        _published_backup(tmp_path, backup_id)
+    (tmp_path / corrupt / "database.dump").write_bytes(b"damaged")
+    plan = plan_retention(tmp_path, days=14, keep_min=2, now=datetime(2026, 12, 1, 13, tzinfo=UTC))
+    assert plan["verified"] == 3
+    assert plan["kept"] == [newest, keep]
+    assert plan["candidates"] == [candidate]
+    assert plan["skipped_unverified"] == [corrupt]
+    assert {directory.name for directory in tmp_path.iterdir()} == {newest, corrupt, keep, candidate}
+
+
+def test_retention_cli_requires_dry_run_and_keeps_most_recent_verified_backup(tmp_path):
+    old = "20200101T120000Z-0000aaaa"
+    _published_backup(tmp_path, old)
+    assert _run(tmp_path, "backup-prune").returncode == 2
+    result = _run(tmp_path, "backup-prune", "--dry-run", "--days", "1", "--keep-min", "1")
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["kept"] == [old]
+    assert json.loads(result.stdout)["candidates"] == []
+    assert _run(tmp_path, "backup-prune", "--dry-run", "--days", "0").returncode == 2

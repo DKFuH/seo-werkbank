@@ -7,6 +7,7 @@ credentials. Both the existing SQLite demo and its Compose file remain unchanged
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import secrets
@@ -115,7 +116,8 @@ def backup_command(action: str, destination: Path, backup_id: str | None) -> int
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="SEO-Werkbank Docker full-stack launcher")
-    parser.add_argument("action", choices=("init", "up", "down", "ps", "logs", "config", "backup", "backup-list", "backup-verify"),
+    parser.add_argument("action", choices=("init", "up", "down", "ps", "logs", "config", "backup", "backup-list",
+                                           "backup-verify", "backup-prune"),
                         nargs="?", default="up")
     parser.add_argument("backup_id", nargs="?", help="Backup ID for backup-verify")
     parser.add_argument("--destination", type=Path, help="Local directory for backup commands")
@@ -123,7 +125,29 @@ def main() -> int:
     parser.add_argument("-f", "--compose-file", type=Path, action="append", default=[],
                         help="Additional Compose override; repeat in merge order")
     parser.add_argument("--env-file", type=Path, help="Environment file for Compose interpolation and the app service")
+    parser.add_argument("--days", type=int, help="Age threshold for backup-prune (default 14)")
+    parser.add_argument("--keep-min", type=int, help="Minimum verified backups to retain (default 3)")
+    parser.add_argument("--dry-run", action="store_true", help="Display retention candidates without deleting anything")
     args = parser.parse_args()
+    if args.action == "backup-prune":
+        from backup_integrity import BackupError, plan_retention
+
+        if (args.destination is None or not args.dry_run or args.backup_id is not None
+                or args.project_name is not None or args.compose_file or args.env_file is not None):
+            parser.error("Use backup-prune --destination PATH --dry-run [--days DAYS] [--keep-min COUNT].")
+        try:
+            plan = plan_retention(args.destination, args.days if args.days is not None else 14,
+                                  args.keep_min if args.keep_min is not None else 3)
+        except BackupError as exc:
+            print(f"Retention planning failed: {exc}", file=sys.stderr)
+            return 2
+        except OSError:
+            print("Retention planning failed: backup destination is missing or unreadable.", file=sys.stderr)
+            return 2
+        print(json.dumps(plan, indent=2))
+        return 0
+    if args.dry_run or args.days is not None or args.keep_min is not None:
+        parser.error("Retention options require backup-prune.")
     if args.action in ("backup-list", "backup-verify"):
         if args.destination is None or (args.action == "backup-verify") != (args.backup_id is not None):
             parser.error("Use --destination and provide a backup ID only for backup-verify.")

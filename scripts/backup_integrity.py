@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 import stat
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 _BACKUP_ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}")
@@ -88,3 +88,37 @@ def verify_backup(root: Path, backup_id: str) -> int:
             raise BackupError(f"Checksum mismatch for {name}.")
         total += metadata["size_bytes"]
     return total
+
+
+def plan_retention(root: Path, days: int, keep_min: int, now: datetime | None = None) -> dict:
+    if not 1 <= days <= 3650 or not 1 <= keep_min <= 1000:
+        raise BackupError("Retention requires 1–3650 days and 1–1000 backups to retain.")
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
+    verified = []
+    skipped = []
+    # Entries are newest first. Corrupt or unreadable backups cannot count toward the minimum.
+    for backup_id, status in list_backups(root):
+        if status != "invalid manifest":
+            try:
+                verify_backup(root, backup_id)
+            except (OSError, BackupError):
+                pass
+            else:
+                verified.append(backup_id)
+                continue
+        skipped.append(backup_id)
+    candidates = []
+    for backup_id in verified[keep_min:]:
+        stamp = datetime.strptime(backup_id.split("-", 1)[0], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+        if stamp < cutoff:
+            candidates.append(backup_id)
+    candidate_set = set(candidates)
+    return {
+        "dry_run": True,
+        "verified": len(verified),
+        "keep_min": keep_min,
+        "cutoff_utc": cutoff.isoformat(),
+        "candidates": candidates,
+        "kept": [backup_id for backup_id in verified if backup_id not in candidate_set],
+        "skipped_unverified": skipped,
+    }
