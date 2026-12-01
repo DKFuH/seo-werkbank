@@ -85,6 +85,7 @@ Sämtliche Pfade in dieser Tabelle haben das Präfix `/api`, benötigen ein auth
 | Jobs | `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` |
 | Settings (admin) | `GET/PUT /settings` |
 | AI (optional) | `GET /ai/status`, `POST /ai/jobs`, synchronous compatibility endpoint `POST /ai/run` |
+| Saved AI results | `GET /sites/{id}/ai/results`, `DELETE /sites/{id}/ai/results/{job_id}` |
 | System | `GET /health` (public) |
 
 Start a long AI task with `POST /ai/jobs` using the same JSON body as `POST /ai/run`. The response is
@@ -92,6 +93,33 @@ Start a long AI task with `POST /ai/jobs` using the same JSON body as `POST /ai/
 `completed`. Use `POST /jobs/{job_id}/cancel` to cancel. Jobs are owned by the initiating account.
 Repeating an identical request from that account while the job is queued or running returns the
 same ID. The configured timeout (`SEO_AI_TIMEOUT_SECONDS`, default 300) starts when the job runs.
+
+The results endpoint lists completed AI jobs for the authenticated owner and selected project, newest first. It accepts
+`page`, `per_page` (maximum 50) and an optional `rule_id`. Each result includes the model, provider, completion time,
+crawl/page/rule references where applicable, prompt version and a digest of the supplied context. The `outdated` flag
+indicates an older crawl or prompt version. Older jobs without metadata can still be listed without the rule filter.
+Inputs and provider settings are not copied into the history. Results remain available until manually deleted. Deleting
+clears the stored response and its evidence while keeping the job status for operations.
+
+Administrators can configure task profiles using `model_summary`, `model_technical` and `model_content` in the
+existing AI settings. Empty fields use the configured standard model. Profiles share the same provider, AI job
+limits and generation budgets. A failed model request never retries with a different model. `GET /ai/status`
+reports model-catalog availability when the provider supplies usable catalog data, and completed task responses
+include the effective model and profile.
+
+Administrators can enable `stream_responses` for background jobs. The API reads
+[Ollama NDJSON](https://docs.ollama.com/api/streaming) or
+[Chat Completions events](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events).
+Keep polling the authenticated job URL. Running jobs can include an incomplete `result.partial_output`, while
+completed jobs contain the full response. Polling does not depend on a proxy flushing a streaming response.
+A compatible provider that returns ordinary JSON still returns a final result. If the provider rejects
+streaming, disable it in settings for subsequent requests. Requests are never automatically repeated.
+
+The project assistant uses `task: "project_chat"`, an explicit `site_id`, a `question` up to 800 characters,
+and up to four previous `history` entries with `question` and `answer`. Its context contains bounded local
+audit, Search Console, competitor, recorded SERP observations and SEO work data where available. It does
+not query Matomo or other live integrations. Results list the local sections supplied as context and name
+unavailable sources separately. Only the configured language model receives the prompt.
 
 Admins can set `ai.temperature` (0–1, default 0.3) and `ai.max_output_tokens` (64–4096, default 600)
 as strings through `PUT /settings`. Ollama receives `num_predict`. Chat Completions receives

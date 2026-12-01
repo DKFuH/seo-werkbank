@@ -31,6 +31,7 @@ export const NAV: NavGroup[] = [
   { section: "Übersicht", fixed: true, items: [
     { to: "/", label: "Übersicht", icon: i(LayoutDashboard) },
     { to: "/sites", label: "Websites", icon: i(Globe2) },
+    { to: "/project-assistant", label: "SEO-Assistent", icon: i(Bot) },
   ] },
   { section: "Analyse", hint: "Technischer Zustand", items: [
     { to: "/audit", label: "Website-Audit", icon: i(Bug) },

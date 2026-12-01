@@ -257,6 +257,12 @@ function IndexNowSettings({ server }: { server: Values }) {
   );
 }
 
+const aiModelProfiles = [
+  ["summary", "Zusammenfassung"],
+  ["technical", "Technische Analyse"],
+  ["content", "Content-Briefing"],
+] as const;
+
 function AiSettings({ server }: { server: Values }) {
   const s = useSection("ai", server);
   const p = s.values.provider ?? "none";
@@ -302,6 +308,21 @@ function AiSettings({ server }: { server: Values }) {
             </>
           )}
         </div>
+        {p !== "none" && <fieldset className="space-y-2">
+          <legend className="text-sm font-semibold">Modelle nach Aufgabe</legend>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Leere Felder verwenden das Standardmodell. Für jedes Profil gilt derselbe Anbieter.</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {aiModelProfiles.map(([key, label]) => <Field key={key} label={label}>
+              <Input maxLength={160} value={s.values[`model_${key}`] ?? ""} placeholder="Standardmodell"
+                onChange={(e) => s.set(`model_${key}`, e.target.value)} />
+            </Field>)}
+          </div>
+        </fieldset>}
+        {p !== "none" && <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={s.values.stream_responses === "true"}
+            onChange={(e) => s.set("stream_responses", String(e.target.checked))} />
+          Teilantworten während der KI-Generierung anzeigen, wenn der Anbieter Streaming unterstützt
+        </label>}
         <Notice>
           {p === "none" ? "Kein KI-Anbieter eingerichtet. Crawlen, Audit und Berichte funktionieren auch ohne."
             : p === "ollama" ? "Ollama betreibt Modelle auf deiner eigenen Hardware: kostenlos, privat und begrenzt durch Speicher und Tempo des Rechners. Seiteninhalte bleiben auf diesem Rechner."
@@ -330,6 +351,13 @@ function AiSettings({ server }: { server: Values }) {
                 </div>
               </div>
             )}
+            {Array.isArray(st.profiles) && <ul className="mt-2 space-y-1">
+              {aiModelProfiles.map(([key, label]) => {
+                const profile = st.profiles.find((item: { profile: string }) => item.profile === key);
+                return profile && <li key={key}>{label} · {profile.model} · {profile.available === true
+                  ? "Im Modellkatalog" : profile.available === false ? "Nicht im Modellkatalog" : "Verfügbarkeit unbekannt"}</li>;
+              })}
+            </ul>}
           </div>
         )}
       </form>

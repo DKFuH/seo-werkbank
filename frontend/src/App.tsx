@@ -39,6 +39,7 @@ const ResearchQuality = lazy(() => import("./pages/ResearchQuality"));
 const ResearchMonitoring = lazy(() => import("./pages/ResearchMonitoring"));
 const ConversionTrust = lazy(() => import("./pages/ConversionTrust"));
 const AiIntelligence = lazy(() => import("./pages/AiIntelligence"));
+const ProjectAssistant = lazy(() => import("./pages/ProjectAssistant"));
 const ContentStudio = lazy(() => import("./pages/ContentStudio"));
 const WdfIdf = lazy(() => import("./pages/WdfIdf"));
 const Geo = lazy(() => import("./pages/Geo"));
@@ -98,6 +99,7 @@ export default function App() {
             <Route path="/research-monitoring" element={<ResearchMonitoring />} />
             <Route path="/conversion-trust" element={<ConversionTrust />} />
             <Route path="/ai-intelligence" element={<AiIntelligence />} />
+            <Route path="/project-assistant" element={<ProjectAssistant />} />
             <Route path="/content-studio" element={<ContentStudio />} />
             <Route path="/wdf-idf" element={<WdfIdf />} />
             <Route path="/geo" element={<Geo />} />
