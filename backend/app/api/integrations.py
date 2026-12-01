@@ -4,14 +4,14 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from typing import Any, Literal
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import delete, func, or_, select
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..audit.explanation_evidence import explanation_evidence
@@ -784,6 +784,35 @@ def _saved_ai_result(job: Job, latest_crawl_id: int | None) -> dict:
         "id": job.id, "site_id": job.site_id, "finished_at": job.finished_at.isoformat() if job.finished_at else None,
         "outdated": outdated, "result": job.result,
     }
+
+
+@router.get("/sites/{site_id}/ai/results/expiry")
+def preview_expired_ai_results(
+    site_id: int, older_than_days: int = Query(ge=1, le=3650),
+    user: User = Depends(current_user), db: Session = Depends(get_db),
+) -> dict:
+    get_site_for(db, user, site_id)
+    cutoff = utcnow() - timedelta(days=older_than_days)
+    count = db.scalar(select(func.count()).select_from(Job).where(
+        *_saved_ai_jobs(site_id, user.id), Job.finished_at < cutoff,
+    ))
+    return {"count": count, "cutoff": cutoff.replace(tzinfo=UTC).isoformat()}
+
+
+@router.delete("/sites/{site_id}/ai/results/expiry")
+def delete_expired_ai_results(
+    site_id: int, before: AwareDatetime,
+    user: User = Depends(current_user), db: Session = Depends(get_db),
+) -> dict:
+    get_site_for(db, user, site_id)
+    cutoff = before.astimezone(UTC).replace(tzinfo=None)
+    if cutoff > utcnow() - timedelta(days=1):
+        raise HTTPException(422, "Aufbewahrung schützt Ergebnisse aus den letzten 24 Stunden.")
+    operation = db.execute(update(Job).where(
+        *_saved_ai_jobs(site_id, user.id), Job.finished_at < cutoff,
+    ).values(result={}).execution_options(synchronize_session=False))
+    db.commit()
+    return {"deleted": operation.rowcount}
 
 
 @router.delete("/sites/{site_id}/ai/results/{job_id}", status_code=204)

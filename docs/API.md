@@ -99,7 +99,10 @@ The results endpoint lists completed AI jobs for the authenticated owner and sel
 crawl/page/rule references where applicable, prompt version and a digest of the supplied context. The `outdated` flag
 indicates an older crawl or prompt version. Older jobs without metadata can still be listed without the rule filter.
 Inputs and provider settings are not copied into the history. Results remain available until manually deleted. Deleting
-clears the stored response and its evidence while keeping the job status for operations.
+clears the stored response and its evidence while keeping the job status for operations. To apply
+a retention window, preview the count with `GET /sites/{id}/ai/results/expiry?older_than_days=90`
+then send `DELETE /sites/{id}/ai/results/expiry?before=<returned cutoff>`. Both actions affect only
+the current account and project. The most recent 24 hours are protected.
 
 Administrators can configure task profiles using `model_summary`, `model_technical` and `model_content` in the
 existing AI settings. Empty fields use the configured standard model. Profiles share the same provider, AI job

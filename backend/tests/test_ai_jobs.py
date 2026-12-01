@@ -1,12 +1,16 @@
 import asyncio
 import time
+from datetime import timedelta
 from threading import Event
 from types import SimpleNamespace
 
 import pytest
 
 from app.api import integrations
+from app.db import session_scope
 from app.integrations import ai
+from app.models import Job, utcnow
+from app.security.auth import decode_token
 from tests.conftest import wait_for_job
 
 
@@ -197,3 +201,28 @@ def test_project_chat_uses_bounded_owned_evidence(client, auth, crawled, monkeyp
     foreign = {"Authorization": f"Bearer {other.json()['access_token']}"}
     assert client.post("/api/ai/jobs", headers=foreign, json=payload).status_code == 404
     assert len(seen) == 1
+
+
+def test_ai_history_retention_uses_preview_cutoff_and_preserves_other_projects(client, auth):
+    user_id = decode_token(auth["Authorization"].split()[1])
+    sites = [client.post("/api/sites", headers=auth, json={
+        "name": label, "url": f"https://{host}.example/",
+    }).json()["id"] for label, host in (("Retained answers", "retained"), ("Unaffected answers", "unaffected"))]
+    with session_scope() as db:
+        old, recent, other = (Job(owner_id=user_id, site_id=site_id, kind="ai", status="completed",
+                                  finished_at=utcnow() - timedelta(days=age), result={"output": "test answer"})
+                              for site_id, age in ((sites[0], 91), (sites[0], 5), (sites[1], 92)))
+        db.add_all([old, recent, other])
+        db.flush()
+        job_ids = [old.id, recent.id, other.id]
+
+    route = f"/api/sites/{sites[0]}/ai/results/expiry"
+    preview = client.get(route, headers=auth, params={"older_than_days": 90}).json()
+    assert preview["count"] == 1
+    unsafe = client.delete(route, headers=auth, params={"before": "2099-01-01T00:00:00Z"})
+    assert unsafe.status_code == 422
+    removed = client.delete(route, headers=auth, params={"before": preview["cutoff"]})
+    assert removed.status_code == 200 and removed.json()["deleted"] == 1
+    first, second, third = [client.get(f"/api/jobs/{job}", headers=auth).json() for job in job_ids]
+    assert first["result"] == {}
+    assert second["result"]["output"] == third["result"]["output"] == "test answer"

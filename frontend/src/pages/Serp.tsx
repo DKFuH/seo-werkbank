@@ -35,8 +35,8 @@ const termColumns: Column<any>[] = [
   { key: "avg", header: "Ø Nennungen", align: "right", tooltip: "Durchschnittliche Häufigkeit auf den Seiten, die ihn nutzen", render: (t) => t.avg_count },
 ];
 
-function AiBrief({ keyword, serp }: { keyword: string; serp: any }) {
-  const run = useAiJob(() => ({ task: "content_brief", keyword, serp }));
+function AiBrief({ keyword, serp, siteId }: { keyword: string; serp: any; siteId?: number }) {
+  const run = useAiJob(() => ({ task: "content_brief", keyword, serp, site_id: siteId }));
   return (
     <Card title="KI-Content-Briefing" description="Vom eingerichteten KI-Anbieter ausschließlich aus der Analyse dieser Seite erstellt."
       actions={<Button size="sm" variant="primary" icon={<Sparkles className="h-3.5 w-3.5" />} loading={run.isPending} onClick={() => run.mutate()}>Briefing mit KI erstellen</Button>}>
@@ -329,7 +329,7 @@ export default function Serp() {
               </Card>
             )}
 
-            <AiBrief key={r.keyword} keyword={r.keyword} serp={r} />
+            <AiBrief key={`${site?.id ?? "global"}:${r.keyword}`} keyword={r.keyword} serp={r} siteId={site?.id} />
           </>
         )}
 
