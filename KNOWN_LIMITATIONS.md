@@ -30,7 +30,8 @@ the current implementation.
 
 ## Crawler
 
-- **JavaScript rendering** requires installing Playwright and Chromium separately (about 150 MB). It is covered by three automated tests
+- **JavaScript rendering** is optional. For Linux Docker, use the [rendering overlay](docs/DOCKER_FULL.md#optional-playwright--chromium-linux-docker);
+  for a native installation, install Playwright and Chromium separately. It is covered by three automated tests
   (skipped when Chromium is absent) and is much slower than plain fetching. Each browser request is vetted and redirects are refused
   (a rendered page that redirects is not rendered), but DNS is resolved again by the browser stack after our address check, so
   rebinding protection is weaker than for plain HTTP fetching. If the Chromium sandbox cannot start (some containers), set
