@@ -19,6 +19,7 @@ ENV_FILE = ROOT / ".env"
 COMPOSE_FILE = "docker-compose.full.yml"
 SECRET_KEYS = ("POSTGRES_PASSWORD", "SEARXNG_SECRET")
 SAFE_SECRET = re.compile(r"^[A-Za-z0-9_-]{24,128}$")
+PROJECT_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
 
 def _values(lines: str) -> dict[str, str]:
@@ -33,13 +34,14 @@ def _values(lines: str) -> dict[str, str]:
     return result
 
 
-def prepare_env() -> list[str]:
+def prepare_env(env_file: Path | None = None) -> list[str]:
     """Generate missing secrets once; existing secrets are immutable."""
-    if not ENV_FILE.exists():
-        fd = os.open(ENV_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    env_file = ENV_FILE if env_file is None else env_file
+    if not env_file.exists():
+        fd = os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write("# SEO-Werkbank environment (local only; do not commit this file).\n")
-    original = ENV_FILE.read_text(encoding="utf-8")
+    original = env_file.read_text(encoding="utf-8")
     values = _values(original)
     for key in SECRET_KEYS:
         if key in values and not SAFE_SECRET.fullmatch(values[key]):
@@ -51,19 +53,39 @@ def prepare_env() -> list[str]:
     if missing:
         additions = ["", "# Random secrets for the full Docker stack; generated once."]
         additions += [f"{key}={secrets.token_hex(32)}" for key in missing]
-        with ENV_FILE.open("a", encoding="utf-8") as handle:
+        with env_file.open("a", encoding="utf-8") as handle:
             if original and not original.endswith("\n"):
                 handle.write("\n")
             handle.write("\n".join(additions) + "\n")
     if os.name == "posix":
-        ENV_FILE.chmod(0o600)
+        env_file.chmod(0o600)
     return missing
 
 
-def command(args: list[str]) -> int:
+class ComposeContext:
+    """Keep the CLI's targeted Compose project, overrides and environment together."""
+
+    def __init__(self, project_name: str | None, overrides: list[Path], env_file: Path | None) -> None:
+        self.argv = ["docker", "compose", "-f", COMPOSE_FILE]
+        self.env = os.environ.copy()
+        self.env_file = ENV_FILE if env_file is None else (ROOT / env_file).resolve()
+        if project_name is not None:
+            if PROJECT_NAME.fullmatch(project_name) is None:
+                raise ValueError("Invalid Compose project name")
+            self.argv.extend(("--project-name", project_name))
+        for override in overrides:
+            path = (ROOT / override).resolve()
+            if not path.is_file():
+                raise ValueError(f"Compose override is not a file: {override}")
+            self.argv.extend(("-f", path.as_posix()))
+        if env_file is not None:
+            self.argv.extend(("--env-file", self.env_file.as_posix()))
+            self.env["SEO_FULL_STACK_ENV_FILE"] = self.env_file.as_posix()
+
+
+def command(args: list[str], context: ComposeContext) -> int:
     try:
-        return subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, *args],
-                              cwd=ROOT, check=False).returncode
+        return subprocess.run([*context.argv, *args], cwd=ROOT, env=context.env, check=False).returncode
     except FileNotFoundError:
         print("Docker Compose is missing. Install Docker Desktop / Docker Engine with Compose.", file=sys.stderr)
         return 127
@@ -73,10 +95,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="SEO-Werkbank Docker full-stack launcher")
     parser.add_argument("action", choices=("init", "up", "down", "ps", "logs", "config"),
                         nargs="?", default="up")
+    parser.add_argument("-p", "--project-name", help="Target one Compose project explicitly")
+    parser.add_argument("-f", "--compose-file", type=Path, action="append", default=[],
+                        help="Additional Compose override; repeat in merge order")
+    parser.add_argument("--env-file", type=Path, help="Environment file for Compose interpolation and the app service")
     args = parser.parse_args()
+    try:
+        context = ComposeContext(args.project_name, args.compose_file, args.env_file)
+    except ValueError as exc:
+        parser.error(str(exc))
+
     if args.action in ("init", "up", "config"):
         try:
-            added = prepare_env()
+            added = prepare_env(context.env_file)
         except (OSError, ValueError) as exc:
             print(f"Unable to prepare local environment: {exc}", file=sys.stderr)
             return 2
@@ -85,19 +116,19 @@ def main() -> int:
     if args.action == "init":
         return 0
     if args.action == "up":
-        result = command(["up", "-d", "--build"])
+        result = command(["up", "-d", "--build"], context)
         if not result:
-            print("Open http://localhost:" + _values(ENV_FILE.read_text(encoding="utf-8")).get("SEO_PORT", "8000"))
+            print("Open http://localhost:" + _values(context.env_file.read_text(encoding="utf-8")).get("SEO_PORT", "8000"))
             print("First account becomes administrator. SearXNG is internal only.")
         return result
     if args.action == "down":
         print("Stopping without deleting data volumes.")
-        return command(["down"])
+        return command(["down"], context)
     if args.action == "ps":
-        return command(["ps"])
+        return command(["ps"], context)
     if args.action == "logs":
-        return command(["logs", "--tail=100", "-f"])
-    return command(["config", "--quiet"])
+        return command(["logs", "--tail=100", "-f"], context)
+    return command(["config", "--quiet"], context)
 
 
 if __name__ == "__main__":
