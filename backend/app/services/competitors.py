@@ -21,7 +21,9 @@ def crawl_profile(db: Session, crawl: Crawl) -> dict:
     """Measured facts about one crawl plus a term profile (document frequency of terms in titles and H1s)."""
     rows = db.execute(select(Page.url, Page.title, Page.h1, Page.meta_description, Page.word_count, Page.inlinks, Page.outlinks,
                              Page.depth, Page.pagerank, Page.data)
-                      .where(Page.crawl_id == crawl.id, Page.indexable.is_(True)).limit(5000)).all()
+                      .where(Page.crawl_id == crawl.id, Page.indexable.is_(True)).order_by(Page.id).limit(5001)).all()
+    sample_limited = len(rows) > 5000
+    rows = rows[:5000]
     terms: Counter = Counter()
     page_terms = []
     h2_total = img_total = 0
@@ -39,7 +41,8 @@ def crawl_profile(db: Session, crawl: Crawl) -> dict:
     return {
         "crawl_id": crawl.id, "crawled_at": crawl.finished_at.isoformat() if crawl.finished_at else None,
         "score": crawl.score, "urls_crawled": stats.get("total_urls", crawl.pages_crawled), "limit_reached": stats.get("limit_reached", False),
-        "indexable_pages": n, "sitemap_urls": (stats.get("sitemap") or {}).get("url_count", 0),
+        "indexable_pages": stats.get("indexable_pages", n), "profile_sample_pages": n, "profile_sample_limited": sample_limited,
+        "sitemap_urls": (stats.get("sitemap") or {}).get("url_count", 0),
         "sitemap_files": len((stats.get("sitemap") or {}).get("files", [])),
         "avg_word_count": round(sum(r[4] for r in rows) / n) if n else 0,
         "avg_title_length": round(sum(titles) / len(titles)) if titles else 0,
@@ -57,15 +60,19 @@ def crawl_profile(db: Session, crawl: Crawl) -> dict:
 
 
 def compare(db: Session, site: Site) -> dict:
-    own_crawl = latest_crawl(db, site.id)
     competitors = db.scalars(select(Competitor).where(Competitor.site_id == site.id).order_by(Competitor.id)).all()
+    latest = select(func.max(Crawl.id)).where(Crawl.site_id == site.id, Crawl.status == "completed").group_by(Crawl.competitor_id)
+    completed = {crawl.competitor_id: crawl for crawl in db.scalars(select(Crawl).where(Crawl.id.in_(latest)))}
+    running = set(db.scalars(select(Crawl.competitor_id).where(
+        Crawl.site_id == site.id, Crawl.competitor_id.is_not(None), Crawl.status.in_(("queued", "running")),
+    ).distinct()))
+    own_crawl = completed.get(None)
     own = crawl_profile(db, own_crawl) if own_crawl else None
     own_terms: Counter = own["_terms"] if own else Counter()
     out_comp = []
     for c in competitors:
-        crawl = latest_crawl(db, site.id, c.id)
-        running = db.scalar(select(func.count()).select_from(Crawl).where(Crawl.competitor_id == c.id, Crawl.status.in_(("queued", "running"))))
-        entry = {"id": c.id, "name": c.name, "url": c.url, "domain": c.domain, "crawl_running": bool(running), "profile": None}
+        crawl = completed.get(c.id)
+        entry = {"id": c.id, "name": c.name, "url": c.url, "domain": c.domain, "crawl_running": c.id in running, "profile": None}
         if crawl:
             prof = crawl_profile(db, crawl)
             their: Counter = prof.pop("_terms")
@@ -100,7 +107,32 @@ def compare(db: Session, site: Site) -> dict:
         "competitors": out_comp,
         "notes": [
             "Alle Zahlen stammen aus eigenen Crawls dieses Tools und sind durch deren URL-Limit begrenzt.",
+            "Text- und Seitenmerkmale beruhen auf höchstens 5.000 indexierbaren Seiten je Crawl; Crawl-Kennzahlen behalten ihren erfassten Umfang.",
             "Indexierte Seiten lassen sich ohne Suchmaschinendaten nicht prüfen; stattdessen Sitemap-Größe und indexierbare gecrawlte Seiten.",
             "Ranking-Keywords, Traffic und Backlink-Summen der Wettbewerber gibt es nur mit kommerziellen Datensätzen.",
         ],
+    }
+
+
+def compact_ai_comparison(comparison: dict) -> dict:
+    """Keep the supplied evidence within a predictable prompt budget."""
+    measured = [entry for entry in comparison["competitors"] if entry.get("profile")]
+    sampled = measured[:8]
+    metrics = ("score", "urls_crawled", "indexable_pages", "avg_word_count", "avg_title_length",
+               "pages_missing_description", "issues_by_severity", "crawled_at", "profile_sample_limited")
+    rivals = []
+    for competitor in sampled:
+        profile = competitor["profile"]
+        overlap = profile.get("keyword_overlap") or {}
+        rivals.append({
+            "name": competitor["name"][:100], "domain": competitor["domain"],
+            "profile": {key: profile.get(key) for key in metrics},
+            "gaps": [{"term": entry["term"][:70], "competitor_pages": entry["competitor_pages"]}
+                     for entry in (overlap.get("gaps") or [])[:10]],
+        })
+    own = comparison["site"].get("profile") or {}
+    return {
+        "portfolio_coverage": {"included": len(sampled), "measured": len(measured), "total": len(comparison["competitors"])},
+        "site": {"name": comparison["site"]["name"][:100], "profile": {key: own.get(key) for key in metrics}},
+        "competitors": rivals,
     }
