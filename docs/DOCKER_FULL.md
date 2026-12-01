@@ -86,3 +86,29 @@ Proxy vorgesehen. Datenbankzugriff bleibt im Docker-Netzwerk.
 5. Wenn eine bestehende `.env` ein schwaches Beispielpasswort enthält,
    wird der Start absichtlich verweigert. Bei vorhandenen Datenbank-Volumes
    Passwörter nicht blind austauschen.
+
+
+## Optional: Playwright / Chromium (Linux Docker)
+
+For JavaScript crawls and Tracking & Rendering diagnostics, add the rendering overlay to the **same** full stack:
+
+```bash
+docker compose -f docker-compose.full.yml -f docker-compose.render.yml up -d --build
+```
+
+Use both Compose files for subsequent builds and updates. Existing PostgreSQL and application volumes are retained; never use `down -v` for this upgrade. Back up the database and application data before upgrading. The normal full stack remains browser-free.
+
+The build installs libatomic1 before invoking the Playwright driver, then installs the pinned Playwright version and matching Chromium with system dependencies in a shared browser directory. The runtime remains the non-root seo user, with all container capabilities dropped, no-new-privileges, init, 512 MiB shared memory and Chromium sandbox enabled. The overlay uses a checked-in seccomp profile derived from [Playwright's Docker profile](https://github.com/microsoft/playwright/blob/main/utils/docker/seccomp_profile.json), upstream Git blob fddc05fb520affb145404e6f6f647ca96af8087d. The profile additionally permits the chroot syscall, without granting CAP_SYS_CHROOT, for Chromium's nested namespace sandbox. This broadens the default Docker syscall policy; review it before deployment. Do not disable AppArmor or the browser sandbox, use privileged mode or add SYS_ADMIN to resolve launch errors. Host policies can still prevent sandbox startup.
+
+Smoke test (no external network, no production data):
+
+```bash
+docker run --rm --pull=never --init --network none --shm-size=512m \
+  --cap-drop=ALL --security-opt=no-new-privileges:true \
+  --security-opt="seccomp=$(pwd)/deploy/chromium/seccomp.json" \
+  --entrypoint python seo-werkbank:full -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(chromium_sandbox=True); page=b.new_page(); page.set_content("<script>document.title=123</script>"); assert page.title()=="123"; print(b.version); b.close(); p.stop()'
+```
+
+The version pin must be reviewed regularly for browser security updates. The browser shares the application container and its network access; the existing renderer's DNS-rebinding limitations remain. Do not treat this configuration as a hardened hostile multi-tenant browser service.
+
+For existing custom VPS overrides, keep the same Compose project and volumes, back up configuration, and remove custom Dockerfile, seccomp and rendering build settings from the local override before using the repository overlay. Retain independent resource limits and localhost port binding. Update any local build/backup scripts to include the rendering overlay and stop regenerating custom Dockerfiles. Check the merged Compose configuration without exposing credentials. To disable rendering, rebuild and recreate only the app using the original full stack and applicable non-rendering local overrides.
