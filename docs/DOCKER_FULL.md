@@ -59,6 +59,54 @@ Compose-Interpolation und die App-Umgebung aus. Die Standardinstallation nutzt w
 das Projekt `seo-werkbank-full` und die `.env` im Repository. Die Optionen selbst führen
 keine Migration zwischen Compose-Projekten durch.
 
+### Integrität vorhandener Sicherungen prüfen
+
+```bash
+python scripts/full_stack.py backup-list --destination /pfad/zu/backups
+python scripts/full_stack.py backup-verify 20261201T120000Z-1234abcd --destination /pfad/zu/backups
+```
+
+Diese Befehle lesen ein lokales, vertrauenswürdiges Backup-Verzeichnis. Sie starten keine
+Container, schreiben keine Daten und geben keine Inhalte aus. `backup-list` liest nur
+Manifeste. `backup-verify` vergleicht Dateigröße und SHA-256 aller darin registrierten
+Dateien. Eine erfolgreiche Prüfung erkennt Übertragungs- oder Speicherfehler, bietet aber
+keinen Echtheitsnachweis und ersetzt keinen isolierten Restore-Test.
+
+Das Prüfwerkzeug erwartet pro Sicherung ein Unterverzeichnis mit UTC-Zeit und acht
+Hex-Zeichen als ID, ein `manifest.json` mit `schema_version: 1` und passender `backup_id`.
+Unter `artifacts` stehen `database.dump` und `app-data.tar.gz` sowie optional
+`compose.tar.gz`, jeweils mit `size_bytes` und `sha256`. Dies ist das native Prüfformat.
+Vorhandene Betreiber-Sicherungen mit anderem Layout werden nicht automatisch konvertiert.
+App-Daten können Schlüssel enthalten. Das Sicherungsverzeichnis muss vertraulich bleiben.
+Wiederherstellung und automatische Aufbewahrung sind separate Arbeitsschritte.
+
+### PostgreSQL und App-Volume sichern
+
+Plane ein Wartungsfenster, lass laufende Jobs abschließen und beende den App-Service
+mit der tatsächlich verwendeten Compose-Konfiguration. PostgreSQL bleibt erreichbar.
+Das Ziel muss existieren, außerhalb des Repositorys liegen und vertrauliche Dateien
+aufnehmen dürfen. Für den Standardstack:
+
+```bash
+docker compose -f docker-compose.full.yml stop app
+python scripts/full_stack.py backup --destination /pfad/zu/backups
+docker compose -f docker-compose.full.yml start app
+```
+
+Gib bei Overrides für den Backup-Befehl denselben Projektnamen, dieselben Overrides und
+dieselbe Env-Datei an wie beim Betrieb. Der Befehl erzeugt keine neuen Zugangsdaten und
+ändert den Betriebszustand der Dienste nicht. Verhindere während der Sicherung manuelle
+DB-Schreibzugriffe und parallele Wartungsvorgänge. Mit laufender App, externer Datenbank
+oder einem anderen Datenpfad verweigert der Befehl die Sicherung.
+
+Der Befehl prüft den PostgreSQL-Dumpkatalog, liest das vorhandene App-Volume über
+einen isolierten Container und veröffentlicht beide Artefakte erst nach der
+Integritätsprüfung. Der Backup-Ordner enthält Zugangsdaten, sofern diese in den
+gesicherten App-Daten liegen. Hinterlege Compose-Dateien, Bind-Mount-Konfiguration,
+Env-Datei und einen externen `SEO_MASTER_KEY` separat in einer geschützten Ablage.
+Das Manifest enthält nur technische Kennungen und die Angabe, ob ein externer Master-Key
+konfiguriert war. SQLite und ein automatisierter Restore werden mit diesem Befehl nicht abgedeckt.
+
 ## Internes SearXNG
 
 - JSON-Antwortformat für die SERP-Analyse ist in

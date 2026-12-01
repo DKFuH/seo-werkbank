@@ -147,6 +147,12 @@ jobs:
           $C exec -T app python -c "from app.db import session_scope; from app.services.settings_store import get_setting; s=session_scope(); db=s.__enter__(); cfg=get_setting(db,'serp'); assert cfg['provider']=='searxng' and cfg['searxng_url']=='http://searxng:8080', cfg; s.__exit__(None,None,None)"
           # Check JSON endpoint, without requiring a particular live engine result.
           $C exec -T app python -c "import json, urllib.request; r=urllib.request.urlopen('http://searxng:8080/search?q=searxng&format=json', timeout=65); d=json.load(r); assert isinstance(d.get('results'),list), d"
+          # Capture the actual test stack. No restore is implied by the archive check.
+          backup_dir="$(mktemp -d)"
+          $C stop app
+          python scripts/full_stack.py backup --destination "$backup_dir"
+          backup_id="$(python scripts/full_stack.py backup-list --destination "$backup_dir" | cut -f1)"
+          python scripts/full_stack.py backup-verify "$backup_id" --destination "$backup_dir"
           $C down -v
           rm -f .env
 
