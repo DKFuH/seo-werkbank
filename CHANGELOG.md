@@ -5,6 +5,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] - SEO-Werkbank
 
+- Optional Linux Docker overlay for JavaScript rendering with Playwright and sandboxed Chromium.
+
 ### Added (Bing Webmaster intelligence)
 - Site-scoped, allowlisted Bing read operations for traffic, pages, query/URL mappings, URL information, sitemaps,
   backlinks, crawl settings and submission quota, always labelled separately from Google data.

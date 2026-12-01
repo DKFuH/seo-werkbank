@@ -29,6 +29,12 @@ a bundle, and keep each package's licence/NOTICE file where its licence requires
 | psycopg (optional) | LGPL-3.0 | PostgreSQL driver, dynamically linked optional dependency |
 | pytest, pytest-asyncio, ruff (development) | MIT / Apache-2.0 | Testing and linting |
 
+The optional Docker rendering overlay vendors a modified
+[Playwright seccomp profile](https://github.com/microsoft/playwright/blob/main/utils/docker/seccomp_profile.json)
+in `deploy/chromium/seccomp.json`. The upstream blob is `fddc05fb520affb145404e6f6f647ca96af8087d`
+under the [Apache-2.0 licence](../deploy/chromium/LICENSE).
+The local profile adds a `chroot` rule for the Chromium sandbox.
+
 ## Frontend (JavaScript)
 
 | Package | Licence | Use |

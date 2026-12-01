@@ -100,13 +100,12 @@ Use both Compose files for subsequent builds and updates. Existing PostgreSQL an
 
 The build installs libatomic1 before invoking the Playwright driver, then installs the pinned Playwright version and matching Chromium with system dependencies in a shared browser directory. The runtime remains the non-root seo user, with all container capabilities dropped, no-new-privileges, init, 512 MiB shared memory and Chromium sandbox enabled. The overlay uses a checked-in seccomp profile derived from [Playwright's Docker profile](https://github.com/microsoft/playwright/blob/main/utils/docker/seccomp_profile.json), upstream Git blob fddc05fb520affb145404e6f6f647ca96af8087d. The profile additionally permits the chroot syscall, without granting CAP_SYS_CHROOT, for Chromium's nested namespace sandbox. This broadens the default Docker syscall policy; review it before deployment. Do not disable AppArmor or the browser sandbox, use privileged mode or add SYS_ADMIN to resolve launch errors. Host policies can still prevent sandbox startup.
 
-Smoke test (no external network, no production data):
+Smoke test using the merged Compose configuration and an HTTP fixture on loopback. It starts no database
+or SearXNG service and uses no production data. Run it from the repository root after building the rendering image:
 
 ```bash
-docker run --rm --pull=never --init --network none --shm-size=512m \
-  --cap-drop=ALL --security-opt=no-new-privileges:true \
-  --security-opt="seccomp=$(pwd)/deploy/chromium/seccomp.json" \
-  --entrypoint python seo-werkbank:full -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(chromium_sandbox=True); page=b.new_page(); page.set_content("<script>document.title=123</script>"); assert page.title()=="123"; print(b.version); b.close(); p.stop()'
+docker compose -f docker-compose.full.yml -f docker-compose.render.yml \
+  run --rm --no-deps -T --entrypoint python app - < scripts/render_smoke.py
 ```
 
 The version pin must be reviewed regularly for browser security updates. The browser shares the application container and its network access; the existing renderer's DNS-rebinding limitations remain. Do not treat this configuration as a hardened hostile multi-tenant browser service.
