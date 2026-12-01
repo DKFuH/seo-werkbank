@@ -6,7 +6,7 @@ import {
   Badge, Button, Card, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, ScoreRing, Spinner, Stat, Textarea, Url,
 } from "../components/ui";
 import { SerpOverlapCard } from "../components/AdvancedSeoPanels";
-import { AiJobProgress, AiOutputLimitNotice, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
 import { api, ApiError } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtInt, fmtPct, titleCase } from "../lib/format";
@@ -35,8 +35,8 @@ const termColumns: Column<any>[] = [
   { key: "avg", header: "Ø Nennungen", align: "right", tooltip: "Durchschnittliche Häufigkeit auf den Seiten, die ihn nutzen", render: (t) => t.avg_count },
 ];
 
-function AiBrief({ keyword, serp }: { keyword: string; serp: any }) {
-  const run = useAiJob(() => ({ task: "content_brief", keyword, serp }));
+function AiBrief({ keyword, serp, siteId }: { keyword: string; serp: any; siteId?: number }) {
+  const run = useAiJob(() => ({ task: "content_brief", keyword, serp, site_id: siteId }));
   return (
     <Card title="KI-Content-Briefing" description="Vom eingerichteten KI-Anbieter ausschließlich aus der Analyse dieser Seite erstellt."
       actions={<Button size="sm" variant="primary" icon={<Sparkles className="h-3.5 w-3.5" />} loading={run.isPending} onClick={() => run.mutate()}>Briefing mit KI erstellen</Button>}>
@@ -52,7 +52,7 @@ function AiBrief({ keyword, serp }: { keyword: string; serp: any }) {
           {run.data.truncated && <AiOutputLimitNotice />}
           <div className="prose-ai whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">{run.data.output}</div>
           <p className="border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            {run.data.provider}{run.data.model ? ` · ${run.data.model}` : ""}. {run.data.grounding}
+            {aiResultLabel(run.data)}. {run.data.grounding}
           </p>
         </div>
       ) : (
@@ -329,7 +329,7 @@ export default function Serp() {
               </Card>
             )}
 
-            <AiBrief key={r.keyword} keyword={r.keyword} serp={r} />
+            <AiBrief key={`${site?.id ?? "global"}:${r.keyword}`} keyword={r.keyword} serp={r} siteId={site?.id} />
           </>
         )}
 
