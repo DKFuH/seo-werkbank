@@ -183,6 +183,57 @@ async def get_bing_snapshot(site_id: int, snapshot_id: int) -> dict:
     return await api_get(f"/api/sites/{_id(site_id)}/bing/snapshots/{_id(snapshot_id)}")
 
 
+async def list_competitor_portfolio(site_id: int, page: int = 1, limit: int = 25) -> dict[str, Any]:
+    """List stored competitor names and domains. No crawl, traffic estimate, or live provider request."""
+    data = await api_get(f"/api/sites/{_id(site_id)}/competitors/portfolio",
+                         params={"page": _page(page), "per_page": _limit(limit)})
+    return {
+        **{key: data[key] for key in ("page", "per_page", "total", "used", "limit")},
+        "items": [{key: item[key] for key in ("id", "name", "domain", "created_at")} for item in data["items"]],
+    }
+
+
+async def get_sitemap_history(site_id: int, limit: int = 10) -> dict[str, Any]:
+    """Read sitemap changes inferred from saved crawls. This does not establish search-engine indexing."""
+    if not 2 <= _limit(limit) <= 20:
+        raise ValueError("Sitemap history limit must be 2..20")
+    return await api_get(f"/api/sites/{_id(site_id)}/index-intelligence/sitemap-history", params={"limit": limit})
+
+
+async def get_saved_pagespeed_summary(site_id: int) -> dict[str, Any]:
+    """Read stored mobile PSI measurements. No fresh PageSpeed calls or estimates."""
+    return await api_get(f"/api/sites/{_id(site_id)}/pagespeed/summary")
+
+
+async def list_report_snapshots(site_id: int, limit: int = 25) -> dict[str, Any]:
+    """List stored report metadata without rendering, exporting, or generating reports."""
+    limit = _limit(limit)
+    data = await api_get(f"/api/sites/{_id(site_id)}/reports/snapshots")
+    items = data["items"]
+    return {"items": items[:limit], "truncated": len(items) > limit, "source_limit_reached": len(items) == 200,
+            "method": data.get("method")}
+
+
+async def list_seo_work_status(site_id: int, limit: int = 25) -> dict[str, Any]:
+    """Read saved project work status. Manually entered titles are untrusted; notes and URLs are omitted."""
+    limit = _limit(limit)
+    data = await api_get(f"/api/sites/{_id(site_id)}/seo-work")
+    items = data["items"]
+    return {
+        "items": [{key: item[key] for key in ("id", "kind", "title", "status", "updated_at")} for item in items[:limit]],
+        "truncated": len(items) > limit, "source_limit_reached": len(items) == 1000, "method": data.get("note"),
+    }
+
+
+async def get_log_status_totals(site_id: int, import_id: int | None = None) -> dict[str, Any]:
+    """Read aggregate status and claimed-agent counts from a saved log import. No request lines, URLs or filenames."""
+    params = {"import_id": _id(import_id)} if import_id is not None else None
+    data = await api_get(f"/api/sites/{_id(site_id)}/logs/summary", params=params)
+    active_id = data.get("import_id")
+    return {"import_id": active_id, "has_data": active_id is not None, "status_counts": data.get("status_counts", {}),
+            "claimed_agent_counts": data.get("agent_counts", {}), "privacy": data.get("privacy")}
+
+
 def build_server():
     """Create the optional MCP v2 server only when explicitly started."""
     try:
@@ -194,7 +245,9 @@ def build_server():
     for tool in (list_owned_sites, get_site_overview, get_crawl_issues, get_crawl_pages,
                  get_gsc_insights, get_backlinks, get_keywords, get_bing_snapshots, get_bing_snapshot):
         server.tool()(tool)
-    for tool in (list_crawl_history, compare_crawl_history, get_crawled_page_metadata, get_crawl_rule, get_crawl_links):
+    for tool in (list_crawl_history, compare_crawl_history, get_crawled_page_metadata, get_crawl_rule, get_crawl_links,
+                 list_competitor_portfolio, get_sitemap_history, get_saved_pagespeed_summary, list_report_snapshots,
+                 list_seo_work_status, get_log_status_totals):
         server.tool(structured_output=True)(tool)
     return server
 

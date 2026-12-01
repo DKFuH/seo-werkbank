@@ -292,23 +292,26 @@ def competitor_pdf(comparison: dict) -> bytes:
         ("H2 je Seite (Ø)", "avg_h2_per_page"),
         ("Antwortzeit (Ø, ms)", "avg_response_ms"),
     ]
-    entities = [("Eigene Website", site.get("profile"))] + [
-        (competitor["name"], competitor.get("profile")) for competitor in comparison["competitors"]
-    ]
-    entities = [(name, profile) for name, profile in entities if profile][:5]
-    if len(entities) < 2:
+    own = site.get("profile")
+    measured = [(entry["name"], entry["profile"]) for entry in comparison["competitors"] if entry.get("profile")]
+    if not own or not measured:
         story.append(_p("Für den Vergleich müssen die eigene Website und mindestens ein Wettbewerber gecrawlt werden."))
         return _build(story, "SEO-Wettbewerbervergleich")
-    rows = [["Kennzahl (gemessen / berechnet)"] + [_p(name, _CELL) for name, _ in entities]]
-    for label, key in cols:
-        rows.append([_p(label, _CELL)] + [str(profile.get(key, "-")) for _, profile in entities])
-    rows.append([_p("Kritische / hohe Befunde", _CELL)] + [
-        f"{(profile.get('issues_by_severity') or {}).get('critical', 0)} / "
-        f"{(profile.get('issues_by_severity') or {}).get('high', 0)}"
-        for _, profile in entities
-    ])
-    cw = (W - W * 0.28) / len(entities)
-    story.append(_table(rows, [W * 0.28] + [cw] * len(entities)))
+    story.append(_p(f"{len(measured)} von {len(comparison['competitors'])} Wettbewerbern mit Crawl-Daten", _SMALL))
+    for offset in range(0, len(measured), 4):
+        batch = measured[offset:offset + 4]
+        entities = [("Eigene Website", own), *batch]
+        story.append(_p(f"Wettbewerber {offset + 1}–{offset + len(batch)}", _H2))
+        rows = [["Kennzahl (gemessen / berechnet)"] + [_p(name, _CELL) for name, _ in entities]]
+        for label, key in cols:
+            rows.append([_p(label, _CELL)] + [str(profile.get(key, "-")) for _, profile in entities])
+        rows.append([_p("Kritische / hohe Befunde", _CELL)] + [
+            f"{(profile.get('issues_by_severity') or {}).get('critical', 0)} / "
+            f"{(profile.get('issues_by_severity') or {}).get('high', 0)}"
+            for _, profile in entities
+        ])
+        cw = (W - W * 0.28) / len(entities)
+        story.extend((_table(rows, [W * 0.28] + [cw] * len(entities)), Spacer(1, 8)))
     for competitor in comparison["competitors"]:
         profile = competitor.get("profile") or {}
         overlap = profile.get("keyword_overlap")
