@@ -1,0 +1,15 @@
+# Opt-in overlay for docker-compose.full.yml; retain the same project and volumes.
+services:
+  app:
+    build:
+      args:
+        SEO_INSTALL_RENDER: "true"
+    init: true
+    shm_size: 512m
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./deploy/chromium/seccomp.json
+    cap_drop:
+      - ALL
+    environment:
+      SEO_RENDER_SANDBOX: "true"
