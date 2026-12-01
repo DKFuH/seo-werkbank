@@ -346,6 +346,32 @@ def test_ai_prompt_is_grounded_in_real_data(client, auth, crawled, monkeypatch):
     assert "/loop-a" in seen["prompt"] and "Weiterleitungsschleife" in seen["prompt"] and "Do not invent" in seen["system"]
 
 
+def test_snippet_remediation_is_versioned_and_independent_of_model_output(client, auth, crawled, monkeypatch):
+    from app.integrations import ai
+
+    crawl_id = crawled["crawl_id"]
+    rule_id = "geo_snippet_limited"
+    issue_path = f"/api/crawls/{crawl_id}/issues/{rule_id}"
+    rule = client.get(issue_path, headers=auth).json()["rule"]
+    remediation = rule["remediation"]
+    assert remediation["version"] == 1
+    steps = " ".join(remediation["steps"])
+    assert "max-snippet:-1 hebt nur das allgemeine Zeichenlimit auf. data-nosnippet gilt weiterhin." in steps
+    assert "div, span und section" in steps and "Behalte beabsichtigte Ausschlüsse bei" in steps
+
+    async def fake_complete(cfg, prompt):
+        assert '"remediation": {"version": 1' in prompt
+        assert "without adding alternative correction steps" in prompt
+        return "Entferne alle data-nosnippet-Markierungen."
+
+    monkeypatch.setattr(ai, "complete", fake_complete)
+    result = client.post("/api/ai/run", headers=auth, json={
+        "task": "explain_issue", "crawl_id": crawl_id, "rule_id": rule_id,
+    })
+    assert result.status_code == 200 and result.json()["output"].startswith("Entferne")
+    assert client.get(issue_path, headers=auth).json()["rule"]["remediation"] == remediation
+
+
 def test_crawl_limits_cancel_and_delete(client, auth, fixture_site):
     site = client.post("/api/sites", headers=auth, json={"name": "Big", "url": fixture_site.url + "/big/0"}).json()
     r = client.post(f"/api/sites/{site['id']}/crawls", headers=auth, json={"max_urls": 30, "max_depth": 3, "delay_ms": 0, "use_sitemaps": False, "check_external_links": False})
