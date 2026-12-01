@@ -50,6 +50,7 @@ class JobManager:
     def __init__(self) -> None:
         self._tasks: dict[int, asyncio.Task] = {}
         self._owners: dict[int, int | None] = {}
+        self._active_keys: dict[tuple[int | None, str, str], int] = {}
         self._sem: asyncio.Semaphore | None = None
 
     def _semaphore(self) -> asyncio.Semaphore:
@@ -57,8 +58,12 @@ class JobManager:
             self._sem = asyncio.Semaphore(get_settings().max_concurrent_jobs)
         return self._sem
 
-    def start(self, kind: str, func: JobFunc, owner_id: int | None = None, site_id: int | None = None) -> int:
+    def start(self, kind: str, func: JobFunc, owner_id: int | None = None, site_id: int | None = None,
+              dedupe_key: str | None = None) -> int:
         """Create a job row and schedule ``func``. Must be called from the event loop thread."""
+        key = (owner_id, kind, dedupe_key) if dedupe_key is not None else None
+        if key is not None and (active_id := self._active_keys.get(key)) is not None and self.is_active(active_id):
+            return active_id
         if owner_id is not None:
             limit = get_settings().max_jobs_per_user
             active = sum(1 for jid, owner in self._owners.items() if owner == owner_id and jid in self._tasks)
@@ -73,7 +78,19 @@ class JobManager:
         task = asyncio.get_running_loop().create_task(self._run(job_id, func), name=f"job-{job_id}")
         self._tasks[job_id] = task
         self._owners[job_id] = owner_id
-        task.add_done_callback(lambda _t, j=job_id: (self._tasks.pop(j, None), self._owners.pop(j, None)))
+        if key is not None:
+            self._active_keys[key] = job_id
+
+        def finish(done: asyncio.Task) -> None:
+            self._tasks.pop(job_id, None)
+            self._owners.pop(job_id, None)
+            if key is not None and self._active_keys.get(key) == job_id:
+                self._active_keys.pop(key, None)
+            # Cancellation before the coroutine first runs bypasses its exception handler.
+            if done.cancelled():
+                self._set(job_id, status="cancelled", finished_at=utcnow())
+
+        task.add_done_callback(finish)
         return job_id
 
     async def _run(self, job_id: int, func: JobFunc) -> None:

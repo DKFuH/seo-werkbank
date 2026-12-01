@@ -1,9 +1,10 @@
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, PageHeader, Pagination, SeverityBadge, Spinner, StatusCode, Url } from "../components/ui";
 import { ClassificationBadge, ProvenanceCard } from "../components/AuditProvenance";
+import { AiJobProgress, useAiJob } from "../components/AiJob";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtBytes, fmtInt, fmtMs, shortUrl, titleCase } from "../lib/format";
@@ -135,8 +136,8 @@ function ExplanationSources({ evidence }: { evidence: ExplanationEvidence }) {
   );
 }
 
-export function AiResult({ run, title = "AI suggestion" }: { run: { data?: any; error: unknown; isPending: boolean }; title?: string }) {
-  if (run.isPending) return <Card title={title}><Spinner label="KI-Anbieter wird gefragt…" /></Card>;
+export function AiResult({ run, title = "AI suggestion" }: { run: { data?: any; error: unknown; isPending: boolean; progress?: ReturnType<typeof useAiJob>["progress"] }; title?: string }) {
+  if (run.isPending) return <Card title={title}>{run.progress ? <AiJobProgress progress={run.progress} /> : <Spinner label="KI-Anbieter wird gefragt…" />}</Card>;
   if (run.error) return <ErrorBox error={run.error} />;
   if (!run.data) return null;
   return (
@@ -171,7 +172,7 @@ export default function IssueDetail() {
     enabled: crawlId !== null,
     placeholderData: keepPreviousData,
   });
-  const ai = useMutation({ mutationFn: () => api.post("/ai/run", { task: "explain_issue", crawl_id: crawlId, rule_id: ruleId }) });
+  const ai = useAiJob(() => ({ task: "explain_issue", crawl_id: crawlId, rule_id: ruleId }));
 
   if (loading) return <Spinner />;
   if (crawlId === null) return <>{backLink}<PageHeader title="Befund" /><NeedsCrawl hasSite={!!site} running={!!site?.active_crawl} /></>;

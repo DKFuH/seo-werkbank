@@ -9,6 +9,8 @@ import json
 
 import httpx
 
+from ..config import get_settings
+
 SYSTEM_PROMPT = (
     "You are an SEO analyst inside an open-source SEO toolkit. Ground every statement in the DATA block the "
     "user message contains. Do not invent search volumes, rankings, traffic numbers, backlink counts or "
@@ -78,7 +80,7 @@ async def complete(cfg: dict, prompt: str, system: str = SYSTEM_PROMPT) -> str:
     base = (cfg.get("base_url") or "").rstrip("/")
     messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
     try:
-        async with httpx.AsyncClient(timeout=300) as client:
+        async with httpx.AsyncClient(timeout=get_settings().ai_timeout_seconds) as client:
             if provider == "ollama":
                 r = await client.post(f"{base}/api/chat", json={"model": cfg.get("model"), "messages": messages, "stream": False,
                                                                  "options": {"temperature": 0.3}})

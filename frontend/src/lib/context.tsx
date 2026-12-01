@@ -168,14 +168,18 @@ export interface Job {
   result: Record<string, any>;
 }
 
-/** Poll a background job until it finishes. Pass null to disable. */
-export function useJob(jobId: number | null | undefined, onDone?: (job: Job) => void) {
-  const q = useQuery<Job>({
+export function useJobQuery(jobId: number | null | undefined) {
+  return useQuery<Job>({
     queryKey: ["job", jobId],
     queryFn: () => api.get(`/jobs/${jobId}`),
     enabled: !!jobId,
     refetchInterval: (query) => (["completed", "failed", "cancelled"].includes(query.state.data?.status ?? "") ? false : 1200),
   });
+}
+
+/** Poll a background job until it finishes. Pass null to disable. */
+export function useJob(jobId: number | null | undefined, onDone?: (job: Job) => void) {
+  const q = useJobQuery(jobId);
   const status = q.data?.status;
   useEffect(() => {
     if (q.data && status && ["completed", "failed", "cancelled"].includes(status)) onDone?.(q.data);
