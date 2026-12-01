@@ -105,7 +105,27 @@ Integritätsprüfung. Der Backup-Ordner enthält Zugangsdaten, sofern diese in d
 gesicherten App-Daten liegen. Hinterlege Compose-Dateien, Bind-Mount-Konfiguration,
 Env-Datei und einen externen `SEO_MASTER_KEY` separat in einer geschützten Ablage.
 Das Manifest enthält nur technische Kennungen und die Angabe, ob ein externer Master-Key
-konfiguriert war. SQLite und ein automatisierter Restore werden mit diesem Befehl nicht abgedeckt.
+konfiguriert war. SQLite erfordert einen getrennten Sicherungsweg.
+
+### Isolierten Restore testen
+
+```bash
+python scripts/full_stack.py restore 20261201T120000Z-1234abcd --destination /pfad/zu/backups \
+  --target-project seo-restore-probe --env-file /geschuetzter/pfad/restore.env
+```
+
+Lege vorab eine vertrauliche Restore-Env-Datei mit eigenem `POSTGRES_PASSWORD` an.
+Wenn die Quelle einen externen `SEO_MASTER_KEY` verwendet hat, muss die Datei auch
+genau diesen Schlüssel enthalten. Bei einem im Volume gespeicherten Schlüssel wird
+`SEO_MASTER_KEY` leer gelassen. Die beiden gesicherten Image-IDs müssen lokal verfügbar sein.
+
+Restore akzeptiert ein unbenutztes Zielprojekt mit dem Präfix `seo-restore-`. Es prüft
+die Prüfsummen und Archivstruktur, spielt PostgreSQL in eine neue Datenbank ein und
+startet danach die App ohne freigegebene Ports, mit internem Netzwerk und ohne Scheduler.
+Erfolg setzt einen gesunden App-Container voraus. Nutze `docker compose ls` und die
+Docker-Projektlabels zur Zuordnung der Testressourcen. Nach Fehlern können Teile dieses
+Zielprojekts zur Diagnose erhalten bleiben. Verwende für einen erneuten Test ein neues Ziel.
+In-place-Restore und automatische Aufbewahrung sind weiterhin separate Schritte.
 
 ## Internes SearXNG
 
