@@ -22,6 +22,14 @@ def test_portfolio_accepts_50_competitors_and_preserves_existing_after_lowering_
     monkeypatch.setattr(settings, "max_competitors_per_site", 10)
     result = client.get(path, headers=auth).json()
     assert result["competitor_limit"] == 10 and len(result["competitors"]) == 50
+    first = client.get(f"{path}/portfolio", headers=auth, params={"per_page": 17}).json()
+    last = client.get(f"{path}/portfolio", headers=auth, params={"per_page": 17, "page": 3}).json()
+    assert first["used"] == first["total"] == 50 and first["limit"] == 10
+    assert len(first["items"]) == 17 and len(last["items"]) == 16
+    assert not {row["id"] for row in first["items"]} & {row["id"] for row in last["items"]}
+    filtered = client.get(f"{path}/portfolio", headers=auth, params={"q": "/company/49", "order": "name"}).json()
+    assert filtered["total"] == 1 and filtered["used"] == 50
+    assert client.get(f"{path}/portfolio", headers=auth, params={"q": "%"}).json()["total"] == 0
 
 
 def test_parallel_requests_cannot_overfill_last_portfolio_slot(client, auth, monkeypatch):

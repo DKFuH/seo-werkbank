@@ -44,6 +44,12 @@ replaced by the user.
 - `get_crawled_page_metadata`: saved metadata for one page, without raw page data
 - `get_crawl_rule`: rule provenance and paginated findings
 - `get_crawl_links`: paginated stored links filtered by link kind
+- `list_competitor_portfolio`: paginated saved competitor names and domains
+- `get_sitemap_history`: sitemap changes from 2–20 completed crawls
+- `get_saved_pagespeed_summary`: aggregate mobile PSI field coverage from saved measurements
+- `list_report_snapshots`: metadata for stored report snapshots
+- `list_seo_work_status`: stored work state with notes and URLs omitted
+- `get_log_status_totals`: aggregate status and claimed-agent counts for one stored import
 
 ### Crawl and audit capability mapping
 
@@ -59,6 +65,20 @@ Crawl creation, cancellation, live URL requests and exports are outside the MCP 
 The history REST response covers at most 100 crawls. The comparison returns bounded samples
 with complete added/removed counts. Rule findings and links expose pagination.
 The five crawl and audit tools publish structured MCP results.
+
+### Coverage outside the crawl and audit
+
+| Area | MCP coverage | Remaining REST-only or excluded |
+|---|---|---|
+| Search engines and index | GSC insights, saved Bing snapshots, sitemap history | Live provider calls, submission and stored index-state detail |
+| Keywords, ranks and competitors | Bounded keyword list, paginated competitor portfolio | Ranking observation history, topic radar, deep competitor comparisons |
+| Internal linking and technical SEO | Stored link rows, crawl metadata and audit rules | Link opportunities, redirects, hreflang, schema manager, technical/local reports |
+| Content, research and AI | Work item state | Content analyses, research views, AI samples and content approval records |
+| Analytics and operations | Saved PSI field summary, report snapshot metadata, log status totals | Live Matomo, conversion views, jobs, monitoring details, raw logs, 404 path samples and exports |
+
+The new tools use fixed GET endpoints. Ports, tokens, arbitrary URLs and REST paths cannot be supplied
+through tool arguments. A successful response with no observations means the project has no stored
+evidence within that endpoint’s scope. HTTP errors and responses above the transport cap fail explicitly.
 
 No write tools, crawls, exports, arbitrary URLs, passwords, admin settings,
 or secret retrieval. Redirects are forbidden, payloads limited to 512 KiB.
