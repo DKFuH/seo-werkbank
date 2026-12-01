@@ -142,9 +142,10 @@ def analyse_geo(page_url: str, html: bytes, parsed, *, robots_text: str = "", ro
     limit_issues = [p for p in snippet_problems(limits) if not p.startswith("nosnippet")]
     if limits["max_image_preview"] == "none":
         limit_issues.append("max-image-preview:none (keine Bildvorschau)")
-    snippet_check = _check("snippet_limits", "Zugang", "Snippet-Beschränkungen", "warn" if limit_issues else "pass",
+    snippet_status = "warn" if limit_issues else "info" if limits["data_nosnippet_share"] is None else "pass"
+    snippet_check = _check("snippet_limits", "Zugang", "Snippet-Beschränkungen", snippet_status,
                            "; ".join(limit_issues + [_snippet_measurement_detail(limits)]),
-                           _snippet_recommendation(limits), 4 if limits["data_nosnippet_share"] is not None or limit_issues else 0)
+                           _snippet_recommendation(limits), 4)
     snippet_check["evidence"] = limits
     checks.append(snippet_check)
     words = parsed.word_count
