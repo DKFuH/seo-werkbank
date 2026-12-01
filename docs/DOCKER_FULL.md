@@ -78,7 +78,34 @@ Unter `artifacts` stehen `database.dump` und `app-data.tar.gz` sowie optional
 `compose.tar.gz`, jeweils mit `size_bytes` und `sha256`. Dies ist das native Prüfformat.
 Vorhandene Betreiber-Sicherungen mit anderem Layout werden nicht automatisch konvertiert.
 App-Daten können Schlüssel enthalten. Das Sicherungsverzeichnis muss vertraulich bleiben.
-Erstellung, Wiederherstellung und automatische Aufbewahrung sind separate Arbeitsschritte.
+Wiederherstellung und automatische Aufbewahrung sind separate Arbeitsschritte.
+
+### PostgreSQL und App-Volume sichern
+
+Plane ein Wartungsfenster, lass laufende Jobs abschließen und beende den App-Service
+mit der tatsächlich verwendeten Compose-Konfiguration. PostgreSQL bleibt erreichbar.
+Das Ziel muss existieren, außerhalb des Repositorys liegen und vertrauliche Dateien
+aufnehmen dürfen. Für den Standardstack:
+
+```bash
+docker compose -f docker-compose.full.yml stop app
+python scripts/full_stack.py backup --destination /pfad/zu/backups
+docker compose -f docker-compose.full.yml start app
+```
+
+Gib bei Overrides für den Backup-Befehl denselben Projektnamen, dieselben Overrides und
+dieselbe Env-Datei an wie beim Betrieb. Der Befehl erzeugt keine neuen Zugangsdaten und
+ändert den Betriebszustand der Dienste nicht. Verhindere während der Sicherung manuelle
+DB-Schreibzugriffe und parallele Wartungsvorgänge. Mit laufender App, externer Datenbank
+oder einem anderen Datenpfad verweigert der Befehl die Sicherung.
+
+Der Befehl prüft den PostgreSQL-Dumpkatalog, liest das vorhandene App-Volume über
+einen isolierten Container und veröffentlicht beide Artefakte erst nach der
+Integritätsprüfung. Der Backup-Ordner enthält Zugangsdaten, sofern diese in den
+gesicherten App-Daten liegen. Hinterlege Compose-Dateien, Bind-Mount-Konfiguration,
+Env-Datei und einen externen `SEO_MASTER_KEY` separat in einer geschützten Ablage.
+Das Manifest enthält nur technische Kennungen und die Angabe, ob ein externer Master-Key
+konfiguriert war. SQLite und ein automatisierter Restore werden mit diesem Befehl nicht abgedeckt.
 
 ## Internes SearXNG
 
