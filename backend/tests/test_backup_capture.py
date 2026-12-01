@@ -1,7 +1,10 @@
 import copy
+import errno
 import json
+import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -28,7 +31,7 @@ def capture(monkeypatch, tmp_path):
     return module, repository, destination, {"app": app, "postgres": db}
 
 
-def _fake_docker(monkeypatch, module, services, *, fail_archive=False, restart_app=False):
+def _fake_docker(monkeypatch, module, services, *, fail_archive=False, restart_app=False, disk_full=False):
     sequence = []
     app = services["app"]
 
@@ -50,6 +53,8 @@ def _fake_docker(monkeypatch, module, services, *, fail_archive=False, restart_a
             stdout.write(b"PGDMP synthetic backup")
         if "--entrypoint" in argv and argv[argv.index("--entrypoint") + 1] == "tar":
             stdout.write(b"synthetic volume archive")
+            if disk_full:
+                raise OSError(errno.ENOSPC, "disk full")
             if fail_archive:
                 raise subprocess.CalledProcessError(1, argv, stderr=b"private-marker")
             if restart_app:
@@ -92,3 +97,21 @@ def test_capture_rejects_running_app_and_destination_inside_repository(monkeypat
     assert not any("exec" in argv or "run" in argv for argv in sequence)
     with pytest.raises(module.BackupError, match="outside the repository"):
         module.capture_backup(repository, repository, ["docker", "compose"], {})
+
+
+def test_capture_checks_space_before_creating_a_dump(monkeypatch, capture):
+    module, repository, destination, services = capture
+    sequence = _fake_docker(monkeypatch, module, services)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(free=0))
+    with pytest.raises(module.BackupError, match="Not enough free space"):
+        module.capture_backup(repository, destination, ["docker", "compose"], {})
+    assert not any("pg_dump" in argv[-1] for argv in sequence)
+    assert not list(destination.iterdir())
+
+
+def test_space_exhausted_during_capture_cleans_staging(monkeypatch, capture):
+    module, repository, destination, services = capture
+    _fake_docker(monkeypatch, module, services, disk_full=True)
+    with pytest.raises(module.BackupError, match="Archive app volume failed"):
+        module.capture_backup(repository, destination, ["docker", "compose"], {})
+    assert not list(destination.iterdir())
