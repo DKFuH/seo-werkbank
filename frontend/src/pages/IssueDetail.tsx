@@ -93,12 +93,60 @@ export function IssueDetails({ details, base }: { details: Record<string, any> |
 }
 
 /* ------------------------------------------------------------------ AI helper (shared with the page detail view) */
+type ExplanationEvidence = {
+  sources: {
+    engine: string;
+    url: string;
+    section: string;
+    checked_on: string;
+    evidence_class: "documented_directive" | "documented_guidance" | "related_topic";
+    summary: string | null;
+  }[];
+  audit_rule: string;
+  audit_method: string | null;
+  missing_source_note: string | null;
+};
+
+const EVIDENCE_LABELS = {
+  documented_directive: "Dokumentierte Direktive",
+  documented_guidance: "Dokumentierter Leitlinienhinweis",
+  related_topic: "Themenbezug",
+};
+
+function ExplanationSources({ evidence }: { evidence: ExplanationEvidence }) {
+  return (
+    <div className="space-y-2 border-b border-slate-100 pb-3 text-sm dark:border-slate-800">
+      <h3 className="font-medium">Dokumentation der Suchmaschinen</h3>
+      {evidence.missing_source_note && <p>{evidence.missing_source_note}</p>}
+      {evidence.sources.length > 0 && (
+        <ul className="space-y-2">
+          {evidence.sources.map((source) => (
+            <li key={`${source.engine}:${source.section}`}>
+              <Url href={source.url} label={`${source.engine} – ${source.section}`} />
+              <p className="text-xs text-slate-500">{EVIDENCE_LABELS[source.evidence_class]} · Geprüft am {source.checked_on}</p>
+              {source.summary && <p>{source.summary}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3 className="font-medium">Einordnung der Prüfregel</h3>
+      <p>{evidence.audit_rule}{evidence.audit_method ? ` · ${evidence.audit_method}` : ""}</p>
+    </div>
+  );
+}
+
 export function AiResult({ run, title = "AI suggestion" }: { run: { data?: any; error: unknown; isPending: boolean }; title?: string }) {
   if (run.isPending) return <Card title={title}><Spinner label="KI-Anbieter wird gefragt…" /></Card>;
   if (run.error) return <ErrorBox error={run.error} />;
   if (!run.data) return null;
   return (
     <Card title={title} description={[run.data.provider, run.data.model].filter(Boolean).join(" · ") || undefined}>
+      {run.data.explanation_evidence && (
+        <>
+          <ExplanationSources evidence={run.data.explanation_evidence} />
+          <h3 className="mb-1 mt-3 text-sm font-medium">Einordnung des KI-Modells</h3>
+        </>
+      )}
       <div className="prose-ai whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-300">{run.data.output}</div>
       {run.data.grounding && <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">{run.data.grounding}</p>}
     </Card>
