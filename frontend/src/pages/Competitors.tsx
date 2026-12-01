@@ -55,6 +55,10 @@ function AiPanel({ siteId }: { siteId: number }) {
       ) : run.data ? (
         <div className="space-y-3">
           {run.data.truncated && <AiOutputLimitNotice />}
+          {run.data.portfolio_coverage && <Notice>
+            Die Antwort berücksichtigt {run.data.portfolio_coverage.included} von {run.data.portfolio_coverage.measured} gecrawlten Wettbewerbern
+            ({run.data.portfolio_coverage.total} im Portfolio).
+          </Notice>}
           <div className="prose-ai whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">{run.data.output}</div>
           <p className="border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">{run.data.provider}{run.data.model ? ` · ${run.data.model}` : ""}. {run.data.grounding}</p>
         </div>
@@ -177,6 +181,7 @@ export default function Competitors() {
   const [portfolioQuery, setPortfolioQuery] = useState("");
   const [portfolioOrder, setPortfolioOrder] = useState<"added" | "name">("added");
   const [portfolioPage, setPortfolioPage] = useState(1);
+  const [comparisonSelection, setComparisonSelection] = useState<{ siteId: number; ids: number[] } | null>(null);
 
   const q = useQuery({
     queryKey: ["competitors", siteId],
@@ -203,9 +208,18 @@ export default function Competitors() {
   const activePortfolioPage = Math.min(portfolioPage, Math.max(1, Math.ceil(portfolio.length / portfolioPageSize)));
   const visibleCompetitors = portfolio.slice((activePortfolioPage - 1) * portfolioPageSize, activePortfolioPage * portfolioPageSize);
   const profiled = competitors.filter((c) => c.profile);
+  const comparisonLimit = 4;
+  const profiledIds = new Set<number>(profiled.map((c) => c.id));
+  const selectedIds: number[] = comparisonSelection?.siteId === site.id
+    ? comparisonSelection.ids.filter((id) => profiledIds.has(id))
+    : profiled.slice(0, comparisonLimit).map((c) => c.id);
+  const toggleCompared = (id: number) => {
+    const ids = selectedIds.includes(id) ? selectedIds.filter((current) => current !== id) : [...selectedIds, id].slice(0, comparisonLimit);
+    setComparisonSelection({ siteId: site.id, ids });
+  };
   const columnsData: { name: string; profile: any; own?: boolean }[] = [
     ...(own ? [{ name: data.site.name, profile: own, own: true }] : []),
-    ...profiled.map((c) => ({ name: c.name, profile: c.profile })),
+    ...profiled.filter((c) => selectedIds.includes(c.id)).map((c) => ({ name: c.name, profile: c.profile })),
   ];
   const chartData = CHART_METRICS.map(([key, label]) => {
     const row: Record<string, any> = { metric: label };
@@ -229,7 +243,7 @@ export default function Competitors() {
     <div>
       <PageHeader title="Wettbewerber"
         description="Wettbewerber mit demselben Crawler wie die eigene Website crawlen und Messbares vergleichen: Struktur, Inhaltstiefe, Metadaten und Themenabdeckung."
-        actions={<Button icon={<FileDown className="h-4 w-4" />} loading={pdfBusy} disabled={!data || (!own && !profiled.length)} onClick={downloadPdf}>PDF herunterladen</Button>} />
+        actions={<Button icon={<FileDown className="h-4 w-4" />} loading={pdfBusy} disabled={!own || !profiled.length} onClick={downloadPdf}>Portfolio als PDF</Button>} />
 
       <div className="space-y-4">
         {pdfError && <ErrorBox error={pdfError} />}
@@ -280,6 +294,21 @@ export default function Competitors() {
                 </>
               ) : <EmptyState icon={<Users className="h-6 w-6" />} title="Noch keine Wettbewerber" description="URL eines Wettbewerbers hinzufügen und crawlen, um sein Profil aufzubauen." />}
             </Card>
+
+            {!!profiled.length && <Card title="Wettbewerber für den Vergleich"
+              description={`${selectedIds.length} von ${profiled.length} gecrawlten Wettbewerbern ausgewählt. Bis zu ${comparisonLimit} passen nebeneinander.`}>
+              <details>
+                <summary className="cursor-pointer rounded-lg px-2 py-1 text-sm font-medium text-brand-700 dark:text-brand-300">Vergleichsauswahl bearbeiten</summary>
+                <div className="mt-2 grid max-h-56 gap-2 overflow-auto p-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {profiled.map((competitor) => <label key={competitor.id} className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-0.5" checked={selectedIds.includes(competitor.id)}
+                      disabled={selectedIds.length >= comparisonLimit && !selectedIds.includes(competitor.id)}
+                      onChange={() => toggleCompared(competitor.id)} />
+                    <span className="min-w-0 break-words">{competitor.name}</span>
+                  </label>)}
+                </div>
+              </details>
+            </Card>}
 
             {columnsData.length > 0 && (
               <Card padded={false} title={<span className="inline-flex items-center gap-2">Vergleich <DataBadge kind="measured" /></span>}

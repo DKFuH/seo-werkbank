@@ -2,6 +2,9 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 from app.config import get_settings
+from app.db import session_scope
+from app.models import Crawl, Page
+from app.services.competitors import compact_ai_comparison
 
 
 def _project(client, auth, name):
@@ -30,6 +33,19 @@ def test_portfolio_accepts_50_competitors_and_preserves_existing_after_lowering_
     filtered = client.get(f"{path}/portfolio", headers=auth, params={"q": "/company/49", "order": "name"}).json()
     assert filtered["total"] == 1 and filtered["used"] == 50
     assert client.get(f"{path}/portfolio", headers=auth, params={"q": "%"}).json()["total"] == 0
+    site_id = int(path.split("/")[3])
+    with session_scope() as db:
+        for competitor in result["competitors"]:
+            crawl = Crawl(site_id=site_id, competitor_id=competitor["id"], start_url=competitor["url"], status="completed", score=75)
+            db.add(crawl)
+            db.flush()
+            db.add(Page(crawl_id=crawl.id, url=competitor["url"], title="Fixture page", indexable=True))
+    comparison = client.get(path, headers=auth).json()
+    assert len(comparison["competitors"]) == 50
+    assert all(competitor["profile"]["profile_sample_pages"] == 1 for competitor in comparison["competitors"])
+    ai_context = compact_ai_comparison(comparison)
+    assert ai_context["portfolio_coverage"] == {"included": 8, "measured": 50, "total": 50}
+    assert len(ai_context["competitors"]) == 8
 
 
 def test_parallel_requests_cannot_overfill_last_portfolio_slot(client, auth, monkeypatch):
