@@ -110,8 +110,9 @@ async def test_crawl_tools_use_saved_data_and_enforce_rest_ownership(client, aut
     monkeypatch.setenv("SEO_MCP_API_TOKEN", auth["Authorization"].split()[1])
     crawl_id = crawled["crawl_id"]
     site_id = crawled["site"]["id"]
+    stored = client.get(f"/api/sites/{site_id}/crawls", headers=auth).json()
     history = await m.list_crawl_history(site_id, limit=1)
-    assert history["items"][0]["id"] == crawl_id and not history["source_limit_reached"]
+    assert history == {"items": stored[:1], "truncated": len(stored) > 1, "source_limit_reached": False}
     compared = await m.compare_crawl_history(crawl_id, crawl_id, url_limit=1)
     assert compared["current"]["id"] == crawl_id and compared["added_count"] == 0
     pages = await m.get_crawl_pages(crawl_id, limit=1)
@@ -148,6 +149,8 @@ def test_mcp_tool_registration_if_installed():
 @pytest.mark.asyncio
 async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled):
     sdk = pytest.importorskip("mcp")
+    site_id = crawled["site"]["id"]
+    stored = client.get(f"/api/sites/{site_id}/crawls", headers=auth).json()
     server = uvicorn.Server(uvicorn.Config(client.app, lifespan="off", log_level="error", access_log=False))
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -168,8 +171,8 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
                     await session.initialize()
                     tools = {tool.name for tool in (await session.list_tools()).tools}
                     assert {"list_crawl_history", "get_crawl_rule", "get_crawl_links", "get_bing_snapshot"} <= tools
-                    history = await session.call_tool("list_crawl_history", {"site_id": crawled["site"]["id"], "limit": 1})
-                    assert not history.is_error and history.structured_content["items"][0]["id"] == crawled["crawl_id"]
+                    history = await session.call_tool("list_crawl_history", {"site_id": site_id, "limit": 1})
+                    assert not history.is_error and history.structured_content["items"] == stored[:1]
                     result = await session.call_tool(
                         "get_crawl_rule", {"crawl_id": crawled["crawl_id"], "rule_id": "redirect_loop", "limit": 1},
                     )
