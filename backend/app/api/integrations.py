@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
+from ..audit.explanation_evidence import explanation_evidence
 from ..audit.rules import RULES, rule_dict
 from ..db import get_db, session_scope
 from ..integrations import ai, bing, gsc
@@ -580,6 +581,7 @@ async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session
     if crawl is None and site is not None:
         crawl = latest_crawl(db, site.id)
     data: dict[str, Any] = {}
+    evidence = None
     if needs in ("audit", "issue", "page", "page_links", "gsc") and crawl is None and needs != "gsc":
         raise HTTPException(400, "Diese Aufgabe braucht einen abgeschlossenen Crawl")
     if needs == "audit":
@@ -593,7 +595,11 @@ async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session
             raise HTTPException(400, "rule_id is required")
         rows = db.execute(select(Issue.url, Issue.details).where(Issue.crawl_id == crawl.id, Issue.rule_id == body.rule_id).limit(10)).all()
         total = db.scalar(select(func.count()).select_from(Issue).where(Issue.crawl_id == crawl.id, Issue.rule_id == body.rule_id))
-        data = {"rule": rule_dict(body.rule_id), "affected_url_count": total, "examples": [{"url": u, "details": d} for u, d in rows]}
+        rule = rule_dict(body.rule_id)
+        evidence = explanation_evidence(rule)
+        # Keep the curated source block before the potentially long crawl examples in the bounded prompt.
+        data = {"explanation_evidence": evidence, "rule": rule, "affected_url_count": total,
+                "examples": [{"url": u, "details": d} for u, d in rows]}
     elif needs == "page":
         if not body.page_id:
             raise HTTPException(400, "page_id is required")
@@ -640,4 +646,5 @@ async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session
         raise HTTPException(400, str(exc)) from exc
     cfg = get_setting(db, "ai")
     return {"task": body.task, "output": text, "provider": cfg.get("provider"), "model": cfg.get("model"),
+            **({"explanation_evidence": evidence} if evidence is not None else {}),
             "grounding": "Aus den in der App angezeigten Daten zum gewählten Element erstellt. Vor dem Handeln prüfen; ein Sprachmodell kann sich irren."}
