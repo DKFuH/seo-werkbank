@@ -115,10 +115,10 @@ def backup_command(action: str, destination: Path, backup_id: str | None) -> int
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="SEO-Werkbank Docker full-stack launcher")
-    parser.add_argument("action", choices=("init", "up", "down", "ps", "logs", "config", "backup-list", "backup-verify"),
+    parser.add_argument("action", choices=("init", "up", "down", "ps", "logs", "config", "backup", "backup-list", "backup-verify"),
                         nargs="?", default="up")
     parser.add_argument("backup_id", nargs="?", help="Backup ID for backup-verify")
-    parser.add_argument("--destination", type=Path, help="Local backup directory for backup-list and backup-verify")
+    parser.add_argument("--destination", type=Path, help="Local directory for backup commands")
     parser.add_argument("-p", "--project-name", help="Target one Compose project explicitly")
     parser.add_argument("-f", "--compose-file", type=Path, action="append", default=[],
                         help="Additional Compose override; repeat in merge order")
@@ -130,12 +130,27 @@ def main() -> int:
         if args.project_name is not None or args.compose_file or args.env_file is not None:
             parser.error("Backup checks use the destination instead of Compose options.")
         return backup_command(args.action, args.destination, args.backup_id)
-    if args.backup_id is not None or args.destination is not None:
-        parser.error("Backup options require backup-list or backup-verify.")
+    if args.backup_id is not None or (args.destination is not None) != (args.action == "backup"):
+        parser.error("Use --destination for backup and provide a backup ID only for backup-verify.")
     try:
         context = ComposeContext(args.project_name, args.compose_file, args.env_file)
     except ValueError as exc:
         parser.error(str(exc))
+
+    if args.action == "backup":
+        from backup_capture import capture_backup
+        from backup_integrity import BackupError
+
+        try:
+            backup_id = capture_backup(ROOT, args.destination, context.argv, context.env)
+        except BackupError as exc:
+            print(f"Backup failed: {exc}", file=sys.stderr)
+            return 2
+        except OSError:
+            print("Backup failed: destination is missing, unwritable or full.", file=sys.stderr)
+            return 2
+        print(f"{backup_id}: published after SHA-256 verification. Keep this backup private. Restore was not tested.")
+        return 0
 
     if args.action in ("init", "up", "config"):
         try:
