@@ -1,0 +1,21 @@
+name: Docker rendering smoke test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build rendering image
+        run: docker build --build-arg PIP_EXTRAS="[postgres]" --build-arg SEO_INSTALL_RENDER=true -t seo-render-ci .
+      - name: Sandbox and JavaScript smoke test
+        run: |
+          docker run --rm --init --network none --shm-size=512m \
+            --cap-drop=ALL --security-opt=no-new-privileges:true \
+            --security-opt="seccomp=$PWD/deploy/chromium/seccomp.json" \
+            --entrypoint python seo-render-ci -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(chromium_sandbox=True); page=b.new_page(); page.set_content("<script>document.title=123</script>"); assert page.title()=="123"; print(b.version); b.close(); p.stop()'
