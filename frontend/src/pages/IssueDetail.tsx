@@ -200,7 +200,13 @@ export default function IssueDetail() {
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card title="Warum es wichtig ist"><p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{rule.description}</p></Card>
-          <Card title="So behebst du es"><p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{rule.fix}</p></Card>
+          <Card title="So behebst du es" description={rule.remediation ? `Regelbasierte Anleitung · Version ${rule.remediation.version}` : undefined}>
+            {rule.remediation ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                {rule.remediation.steps.map((step: string) => <li key={step}>{step}</li>)}
+              </ol>
+            ) : <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{rule.fix}</p>}
+          </Card>
         </div>
         <ProvenanceCard rule={rule} />
         <AiResult run={ai} title="KI-Erklärung" />

@@ -509,11 +509,26 @@ PROFILE_RULE_IDS = {
 
 CATEGORIES = sorted({r.category for r in RULES.values()})
 
+_REMEDIATION = {
+    "geo_snippet_limited": {
+        "version": 1,
+        "steps": [
+            "Prüfe zuerst den aktuellen Befund und die beabsichtigte Vorschau. Bei einem älteren Befund ohne Messdetails starte einen neuen Crawl.",
+            "Prüfe nosnippet und max-snippet im Robots-Meta-Tag und X-Robots-Tag. nosnippet unterbindet Textauszüge. max-snippet:-1 hebt nur das allgemeine Zeichenlimit auf. data-nosnippet gilt weiterhin.",
+            "Google unterstützt data-nosnippet als boolesches Attribut auf div, span und section. Auch data-nosnippet=\"false\" markiert den Inhalt. Prüfe Fundstelle und Geltungsbereich vor einer Änderung.",
+            "Behalte beabsichtigte Ausschlüsse bei, etwa Download- und Bestätigungstexte. Prüfe markierten Hauptinhalt manuell und ändere nur unbeabsichtigt betroffene Bereiche.",
+            "Kontrolliere die betroffenen URLs nach einer manuellen Änderung erneut. Ein freigegebener Textauszug garantiert keine Aufnahme in ein Suchergebnis oder eine KI-Antwort.",
+        ],
+    },
+}
+
 
 def rule_dict(rule_id: str) -> dict:
     r = RULES[rule_id]
+    remediation = _REMEDIATION.get(rule_id)
     return {"id": r.id, "title": r.title, "severity": r.severity, "category": r.category,
             "description": r.description, "fix": r.fix, "scope": r.scope,
             **rule_provenance(rule_id),
             "search_engines": engine_guidance(rule_id),
+            **({"remediation": remediation} if remediation else {}),
             "profiles": list(rule_profiles(rule_id))}
