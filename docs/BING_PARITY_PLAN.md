@@ -12,6 +12,11 @@ Sources: https://learn.microsoft.com/en-us/bingwebmaster/ and https://learn.micr
 - Bounded content analysis from real page-query observations. Incomplete weekly series cannot produce temporal signals.
 - Mock transport, signature, normalization, migration, API tenant-boundary, persistence, MCP and frontend regression tests.
 - Provider error bodies are not exposed because they can echo credential-bearing URLs.
+- The shared Search Performance view compares stored Google observations with the latest saved Bing
+  traffic snapshot over user-selected dates. It preserves provider date marks and displays absent
+  observations separately. Identical Bing rows are deduplicated and conflicted dates are flagged.
+  Microsoft's documented Bing traffic scope includes multiple search verticals, while this Google
+  series contains locally available Search Console query/page data. The view therefore has no combined total.
 
 ## Capability matrix for #77
 

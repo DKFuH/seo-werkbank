@@ -46,6 +46,7 @@ export const NAV: NavGroup[] = [
   ] },
   { section: "Sichtbarkeit", hint: "Google, Bing, KI-Antworten, Wettbewerb", items: [
     { to: "/search-console", label: "Search Console", icon: i(LineChart) },
+    { to: "/search-performance", label: "Suchmaschinen-Performance", icon: i(BarChart3) },
     { to: "/bing", label: "Bing & IndexNow", icon: i(Send) },
     { to: "/logs", label: "Logfile & 404", icon: i(FileText) },
     { to: "/rank-tracking", label: "Ranktracker", icon: i(TrendingUp) },

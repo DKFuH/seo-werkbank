@@ -47,6 +47,7 @@ const ExternalAnalytics = lazy(() => import("./pages/ExternalAnalytics"));
 const Competitors = lazy(() => import("./pages/Competitors"));
 const Backlinks = lazy(() => import("./pages/Backlinks"));
 const SearchConsole = lazy(() => import("./pages/SearchConsole"));
+const SearchPerformance = lazy(() => import("./pages/SearchPerformance"));
 const Bing = lazy(() => import("./pages/Bing"));
 const Monitoring = lazy(() => import("./pages/Monitoring"));
 const Health = lazy(() => import("./pages/Health"));
@@ -106,6 +107,7 @@ export default function App() {
             <Route path="/competitors" element={<Competitors />} />
             <Route path="/backlinks" element={<Backlinks />} />
             <Route path="/search-console" element={<SearchConsole />} />
+            <Route path="/search-performance" element={<SearchPerformance />} />
             <Route path="/bing" element={<Bing />} />
             <Route path="/monitoring" element={<Monitoring />} />
             <Route path="/health" element={<Health />} />
