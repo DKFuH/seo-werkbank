@@ -115,15 +115,35 @@ def backup_command(action: str, destination: Path, backup_id: str | None) -> int
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="SEO-Werkbank Docker full-stack launcher")
-    parser.add_argument("action", choices=("init", "up", "down", "ps", "logs", "config", "backup", "backup-list", "backup-verify"),
+    parser.add_argument("action", choices=("init", "up", "down", "ps", "logs", "config", "backup", "backup-list", "backup-verify", "restore"),
                         nargs="?", default="up")
-    parser.add_argument("backup_id", nargs="?", help="Backup ID for backup-verify")
+    parser.add_argument("backup_id", nargs="?", help="Backup ID for backup-verify or restore")
     parser.add_argument("--destination", type=Path, help="Local directory for backup commands")
     parser.add_argument("-p", "--project-name", help="Target one Compose project explicitly")
     parser.add_argument("-f", "--compose-file", type=Path, action="append", default=[],
                         help="Additional Compose override; repeat in merge order")
     parser.add_argument("--env-file", type=Path, help="Environment file for Compose interpolation and the app service")
+    parser.add_argument("--target-project", help="New isolated Compose project for restore")
     args = parser.parse_args()
+    if args.action == "restore":
+        from backup_integrity import BackupError
+        from backup_restore import restore_backup
+
+        if not (args.backup_id and args.destination and args.target_project and args.env_file) or args.project_name or args.compose_file:
+            parser.error("Restore requires BACKUP_ID, --destination, --target-project and --env-file. Overrides are unavailable.")
+        try:
+            values = _values((ROOT / args.env_file).read_text(encoding="utf-8"))
+            restore_backup(ROOT, args.destination, args.backup_id, args.target_project, values)
+        except BackupError as exc:
+            print(f"Restore failed: {exc}", file=sys.stderr)
+            return 2
+        except (OSError, ValueError):
+            print("Restore failed: backup or credentials file could not be read.", file=sys.stderr)
+            return 2
+        print(f"Restore completed and the isolated app passed its healthcheck in {args.target_project}.")
+        return 0
+    if args.target_project is not None:
+        parser.error("--target-project is only available for restore.")
     if args.action in ("backup-list", "backup-verify"):
         if args.destination is None or (args.action == "backup-verify") != (args.backup_id is not None):
             parser.error("Use --destination and provide a backup ID only for backup-verify.")
