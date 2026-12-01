@@ -110,6 +110,26 @@ def test_competitor_pdf_labels_are_german(monkeypatch):
     assert "Competitor Comparison Report" not in captured["text"]
 
 
+def test_large_competitor_pdf_contains_all_measured_profiles(monkeypatch):
+    data = {
+        "site": {"name": "Atelier", "url": "https://example.de", "profile": {"score": 70}},
+        "competitors": [{"name": f"Wettbewerber {number:02}", "profile": {"score": number}}
+                        for number in range(1, 51)],
+    }
+    real_build = exports._build
+    captured = {}
+
+    def intercept(story, title):
+        captured["text"] = _story_text(story)
+        return real_build(story, title)
+
+    monkeypatch.setattr(exports, "_build", intercept)
+    pdf = exports.competitor_pdf(data)
+    assert pdf.startswith(b"%PDF-")
+    assert all(f"Wettbewerber {number:02}" in captured["text"] for number in range(1, 51))
+    assert "Wettbewerber 49–50" in captured["text"]
+
+
 def test_audit_pdf_endpoint_returns_pdf_for_completed_crawl(client, auth, crawled):
     response = client.get(f"/api/crawls/{crawled['crawl_id']}/report.pdf", headers=auth)
     assert response.status_code == 200, response.text[:200] if response.status_code != 200 else ""

@@ -625,11 +625,7 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
     elif needs == "competitors":
         if site is None:
             raise HTTPException(400, "site_id is required")
-        cmp = comp_service.compare(db, site)
-        for c in cmp["competitors"]:
-            if c.get("profile"):
-                c["profile"].get("keyword_overlap", {}).pop("top_shared", None)
-        data = cmp
+        data = comp_service.compact_ai_comparison(comp_service.compare(db, site))
     elif needs == "serp":
         if not body.serp or not body.keyword:
             raise HTTPException(400, "Zuerst eine SERP-Analyse ausführen, dann das Briefing anfordern")
@@ -655,6 +651,8 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
         **({"explanation_evidence": evidence} if evidence is not None else {}),
         "grounding": "Aus den in der App angezeigten Daten zum gewählten Element erstellt. Vor dem Handeln prüfen; ein Sprachmodell kann sich irren.",
     }
+    if "portfolio_coverage" in data:
+        metadata["portfolio_coverage"] = data["portfolio_coverage"]
     return ai.build_prompt(body.task, data, body.note), metadata, site.id if site is not None else None
 
 

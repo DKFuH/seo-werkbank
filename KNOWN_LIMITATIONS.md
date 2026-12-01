@@ -10,6 +10,11 @@ the current implementation.
 - **No search-volume database.** Volumes appear only when you import a Google Ads Keyword Planner file. Search Console impressions are
   shown as the measured alternative for queries your site already appears for.
 - **No competitor traffic or ranking-keyword data.** Competitor analysis is limited to what crawling their public site reveals.
+- **Competitor capacity:** 50 competitors per project by default, configurable up to 100. Detailed comparisons use
+  at most 5,000 indexable pages per completed crawl and continue to use normal job and URL budgets. The screen compares
+  up to four selected rivals at a time; the portfolio PDF includes every rival with a finished crawl in groups of four.
+  AI comparisons disclose the sample of at most eight crawled rivals. Profile and topic calculations are more expensive
+  than the paginated portfolio metadata endpoint. No production throughput target is claimed for 50 concurrent crawls.
 - **Rank tracking** is limited to Search Console's average position for your own verified site. There is no per-location, per-device
   daily tracking of arbitrary keywords.
 - **Indexed-page counts** cannot be verified without Search Console; sitemap size and indexable crawled pages are shown instead.

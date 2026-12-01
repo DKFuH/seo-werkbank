@@ -1,11 +1,12 @@
 """Sites, dashboard, competitors and jobs."""
 from __future__ import annotations
 
+from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, object_session
 
 from ..config import get_settings
@@ -177,6 +178,34 @@ def competitor_comparison(site_id: int, user: User = Depends(current_user), db: 
     comparison = comp_service.compare(db, get_site_for(db, user, site_id))
     comparison["competitor_limit"] = get_settings().max_competitors_per_site
     return comparison
+
+
+@router.get("/sites/{site_id}/competitors/portfolio")
+def competitor_portfolio(
+    site_id: int,
+    q: str = Query("", max_length=200),
+    order: Literal["added", "name"] = "added",
+    page: int = Query(1, ge=1, le=1000),
+    per_page: int = Query(25, ge=1, le=100),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    site = get_site_for(db, user, site_id)
+    scope = Competitor.site_id == site.id
+    used = db.scalar(select(func.count()).select_from(Competitor).where(scope))
+    stmt = select(Competitor).where(scope)
+    term = q.strip()
+    if term:
+        stmt = stmt.where(or_(*(column.icontains(term, autoescape=True) for column in (Competitor.name, Competitor.domain, Competitor.url))))
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) if term else used
+    order_by = (func.lower(Competitor.name), Competitor.id) if order == "name" else (Competitor.id.desc(),)
+    rows = db.scalars(stmt.order_by(*order_by).offset((page - 1) * per_page).limit(per_page))
+    return {
+        "page": page, "per_page": per_page, "total": total, "used": used,
+        "limit": get_settings().max_competitors_per_site,
+        "items": [{"id": row.id, "name": row.name, "domain": row.domain, "url": row.url,
+                   "created_at": row.created_at.isoformat()} for row in rows],
+    }
 
 
 @router.post("/sites/{site_id}/competitors", status_code=201)
