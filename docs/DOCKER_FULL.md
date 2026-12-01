@@ -151,15 +151,28 @@ python scripts/full_stack.py update --dry-run
 python scripts/full_stack.py rollback --plan
 ```
 
-`check-update` fragt nur den konfigurierten `origin/main`-Stand ab und vergleicht ihn mit
-HEAD. `update --dry-run` zeigt zusätzlich einen schmutzigen Arbeitsbaum an, führt aber
-keine Git-, Docker- oder Datenbankänderung aus. Ein echter Update-Lauf verlangt eine
-vorher prüfbare Backup-ID und einen sauberen Arbeitsbaum:
+`check-update` liest den Stand von `origin/main` und vergleicht ihn mit HEAD und dem
+zuletzt aufgezeichneten Deployment. `update --dry-run` zeigt zusätzlich einen schmutzigen
+Arbeitsbaum an. Beide lesen den Remote-Stand via `git ls-remote`, ohne lokale Git-Referenzen,
+Container oder Daten zu verändern. Ein echter Update-Lauf verlangt eine prüfbare Backup-ID
+für dasselbe Compose-Projekt und dasselbe bisherige App-Image sowie einen sauberen Arbeitsbaum:
 
 ```bash
 python scripts/full_stack.py update --backup-id 20261201T120000Z-1234abcd \
   --destination /pfad/zu/backups
 ```
+
+Gib bei Backup und Update denselben Projektnamen, dieselben Compose-Overrides und dieselbe
+Env-Datei an. Der Update-Lauf erstellt nur den App-Service neu und prüft das tatsächlich
+laufende Image, den Container-Healthcheck und die Datenbankverbindung. Bei einer Unterbrechung
+kannst du `update --resume --destination /pfad/zu/backups` mit denselben Compose-Optionen
+aufrufen. Der gespeicherte Ziel-Commit und das Backup müssen weiterhin gültig sein.
+`rollback --plan -p PROJEKT` zeigt die zuvor aufgezeichnete Image-ID. Ein Datenbank-Rollback
+ist ein eigener, manueller Wiederherstellungsschritt.
+
+Backup, Restore und Update teilen sich eine Sperre in `data/maintenance.lock`. Nach einem
+hart beendeten Prozess kann sie bestehen bleiben. Prüfe in diesem Fall zuerst, dass keine
+Wartung mehr läuft, und entferne erst dann die Sperrdatei.
 
 Der Lauf verwendet ausschließlich `origin` mit `main`, führt einen Fast-Forward durch,
 baut das App-Image und ersetzt nur den App-Service. Ein Phasenstand wird in

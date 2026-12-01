@@ -139,36 +139,40 @@ def deployment_status(root: Path) -> dict:
         return {"error": str(exc)}
 
 
-def check_update(root: Path) -> dict:
+def check_update(root: Path, deployment_file: Path | None = None) -> dict:
     from deployment_state import DeploymentError, git_output, read_state
+    from stack_update import inspect_update_target
 
     try:
-        remote = git_output(root, ("remote", "get-url", "origin"))
-        if "github.com" not in remote.lower():
-            raise DeploymentError("Only an origin GitHub remote is accepted for updates.")
-        git_output(root, ("fetch", "--prune", "origin", "main"))
-        head = git_output(root, ("rev-parse", "--short=12", "HEAD"))
-        target = git_output(root, ("rev-parse", "--short=12", "origin/main"))
-        state = read_state(STATE_FILE)
+        head = git_output(root, ("rev-parse", "HEAD"))
+        target = inspect_update_target(root)
+        state = read_state(deployment_file or STATE_FILE)
+        pending = state is not None and (state.phase != "healthy" or state.deployed_commit != target)
         return {
             "head_commit": head,
             "target_commit": target,
-            "update_available": head != target,
-            "phase": "healthy" if state is None else state.phase,
+            "checkout_update_available": head != target,
+            "update_available": True if head != target or pending else False if state is not None else None,
+            "phase": "unknown" if state is None else state.phase,
         }
     except DeploymentError as exc:
         return {"error": str(exc)}
 
 
-def update_plan(root: Path) -> dict:
-    status = check_update(root)
+def update_plan(root: Path, deployment_file: Path | None = None) -> dict:
+    status = check_update(root, deployment_file)
     if "error" in status:
         return status
     from deployment_state import git_output
 
     dirty = bool(git_output(root, ("status", "--porcelain")))
     status["dirty_worktree"] = dirty
-    status["plan"] = "no action" if status["head_commit"] == status["target_commit"] else "fast-forward + build + deploy"
+    if status["phase"] not in {"unknown", "healthy"}:
+        status["plan"] = "review interrupted deployment; use update --resume when the target is unchanged"
+    elif status["update_available"]:
+        status["plan"] = "fast-forward if needed, build, deploy and verify"
+    else:
+        status["plan"] = "verify the running app and image before assuming the deployment is current"
     return status
 
 
@@ -205,116 +209,55 @@ def main() -> int:
         print(json.dumps(result, indent=2))
         return 2 if "error" in result else 0
     if args.action == "update":
-        if args.project_name or args.compose_file or args.env_file:
-            parser.error("Update uses the current repository configuration; do not pass Compose overrides.")
-        if args.plan:
-            parser.error("--plan is only available for rollback.")
+        if args.plan or args.target_project or args.days is not None or args.keep_min is not None:
+            parser.error("Use rollback --plan, restore or backup-prune for these options.")
         if args.dry_run:
-            if args.backup_id is not None:
-                parser.error("--backup-id is not used in update --dry-run.")
-            print(json.dumps(update_plan(ROOT), indent=2))
-            return 0
-        if args.resume:
-            if args.backup_id is not None:
-                parser.error("--backup-id is not used with --resume.")
-            from deployment_state import read_state
+            if args.backup_id is not None or args.resume:
+                parser.error("Use update --dry-run without a backup or resume option.")
+            if args.compose_file or args.env_file:
+                parser.error("Pass --project-name for a project-specific dry-run. No Compose files are evaluated.")
+            if args.project_name and PROJECT_NAME.fullmatch(args.project_name) is None:
+                parser.error("Invalid Compose project name.")
+            from stack_update import state_path
 
-            state = read_state(STATE_FILE)
-            if state is None:
-                parser.error("No resumable deployment state exists.")
-            print(json.dumps({
-                "action": "update-resume",
-                "phase": state.phase,
-                "target_commit": state.target_commit,
-                "backup_id": state.backup_id,
-                "automatic_action": "none",
-                "guidance": "Resume safe idempotent verification or rerun update after resolving the recorded failure.",
-            }, indent=2))
-            return 0
-        if args.backup_id is None:
-            parser.error("A verified --backup-id is required for update.")
-        from backup_integrity import BackupError, verify_backup
-        from deployment_state import DeploymentError, DeploymentState, git_output, read_state, write_state
+            result = update_plan(ROOT, state_path(ROOT, args.project_name) if args.project_name else None)
+            print(json.dumps(result, indent=2))
+            return 2 if "error" in result else 0
+        if args.resume == bool(args.backup_id):
+            parser.error("Supply either --backup-id for a new update or --resume for an interrupted update.")
+        from backup_integrity import BackupError
+        from deployment_state import DeploymentError
+        from stack_update import UpdateStack, run_update
 
-        if git_output(ROOT, ("status", "--porcelain")):
-            parser.error("Refuse update with a dirty Git worktree.")
-        backup_destination = args.destination or (ROOT / "backups")
-        if not backup_destination.is_dir():
-            parser.error("The local backups directory is not available.")
         try:
-            verify_backup(backup_destination, args.backup_id)
-            git_output(ROOT, ("fetch", "--prune", "origin", "main"))
-            target = git_output(ROOT, ("rev-parse", "origin/main"))
-            old_commit = git_output(ROOT, ("rev-parse", "HEAD"))
-            git_output(ROOT, ("merge", "--ff-only", "origin/main"))
-            context = ComposeContext(None, [], None)
-            previous = read_state(STATE_FILE)
-            candidate = DeploymentState(
-                deployed_commit=previous.deployed_commit if previous else old_commit,
-                deployed_image_id=previous.deployed_image_id if previous else "unknown",
-                target_commit=target,
-                backup_id=args.backup_id,
-                phase="backed_up",
-            )
-            write_state(STATE_FILE, candidate)
-            build = subprocess.run([*context.argv, "build", "app"], cwd=ROOT, env=context.env, check=False)
-            if build.returncode:
-                candidate.phase = "failed"
-                write_state(STATE_FILE, candidate)
-                print("Update build failed. Existing containers were not replaced.", file=sys.stderr)
-                return 2
-            candidate.phase = "built"
-            write_state(STATE_FILE, candidate)
-            deploy = subprocess.run([*context.argv, "up", "-d", "--no-build", "app"], cwd=ROOT, env=context.env, check=False)
-            if deploy.returncode:
-                candidate.phase = "failed"
-                write_state(STATE_FILE, candidate)
-                print("Update deployment failed. Run rollback --plan.", file=sys.stderr)
-                return 2
-            candidate.phase = "verifying"
-            write_state(STATE_FILE, candidate)
-            image_result = subprocess.run(
-                [*context.argv, "images", "-q", "app"],
-                cwd=ROOT,
-                env=context.env,
-                check=False,
-                stdout=subprocess.PIPE,
-                text=True,
-            )
-            candidate.deployed_image_id = image_result.stdout.strip() or "unknown"
-            import urllib.request
-            from urllib.error import URLError
-
-            try:
-                with urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=20) as response:
-                    if response.status != 200:
-                        raise OSError("Health endpoint did not return 200.")
-            except (OSError, URLError) as exc:
-                candidate.phase = "failed"
-                write_state(STATE_FILE, candidate)
-                print(f"Update healthcheck failed: {exc}. Run rollback --plan.", file=sys.stderr)
-                return 2
-            candidate.phase = "healthy"
-            candidate.deployed_commit = target
-            write_state(STATE_FILE, candidate)
-        except (BackupError, DeploymentError, OSError) as exc:
-            print(f"Update failed: {exc}", file=sys.stderr)
+            context = ComposeContext(args.project_name, args.compose_file, args.env_file)
+            result = run_update(UpdateStack(ROOT, context.argv, context.env), args.destination or (ROOT / "backups"),
+                                args.backup_id, resume=args.resume)
+        except (BackupError, DeploymentError) as exc:
+            print(f"Update failed: {exc} Inspect status or rollback --plan.", file=sys.stderr)
             return 2
-        print(json.dumps({"target_commit": target, "backup_id": args.backup_id, "phase": "healthy"}, indent=2))
+        except (OSError, ValueError):
+            print("Update failed: check local backup, configuration and deployment state files.", file=sys.stderr)
+            return 2
+        print(json.dumps({"target_commit": result.target_commit, "backup_id": result.backup_id, "phase": result.phase}, indent=2))
         return 0
     if args.action == "rollback":
         if not args.plan:
             parser.error("Use rollback --plan to display the recovery plan.")
-        if args.destination is not None or args.project_name or args.compose_file or args.env_file or args.backup_id or args.resume:
-            parser.error("rollback accepts no deployment options.")
+        if args.destination is not None or args.compose_file or args.env_file or args.backup_id or args.resume:
+            parser.error("rollback --plan only accepts a Compose project name.")
         from deployment_state import read_state
+        from stack_update import state_path
 
-        state = read_state(STATE_FILE)
+        if args.project_name and PROJECT_NAME.fullmatch(args.project_name) is None:
+            parser.error("Invalid Compose project name.")
+        state = read_state(state_path(ROOT, args.project_name) if args.project_name else STATE_FILE)
         plan = {
             "action": "rollback-plan",
             "automatic_rollback": False,
             "backup_id": None if state is None else state.backup_id,
             "deployed_commit": None if state is None else state.deployed_commit,
+            "previous_image": None if state is None else state.deployed_image_id,
             "candidate_commit": None if state is None else state.target_commit,
             "guidance": "Verify schema/configuration compatibility before image rollback or isolated restore.",
         }
@@ -323,6 +266,8 @@ def main() -> int:
     if args.action == "restore":
         from backup_integrity import BackupError
         from backup_restore import restore_backup
+        from deployment_state import DeploymentError
+        from stack_update import maintenance_lock
 
         if not (args.backup_id and args.destination and args.target_project and args.env_file) or args.project_name or args.compose_file:
             parser.error("Restore requires BACKUP_ID, --destination, --target-project and --env-file. Overrides are unavailable.")
@@ -330,8 +275,9 @@ def main() -> int:
             parser.error("Retention options require backup-prune.")
         try:
             values = _values((ROOT / args.env_file).read_text(encoding="utf-8"))
-            restore_backup(ROOT, args.destination, args.backup_id, args.target_project, values)
-        except BackupError as exc:
+            with maintenance_lock(ROOT / "data" / "maintenance.lock"):
+                restore_backup(ROOT, args.destination, args.backup_id, args.target_project, values)
+        except (BackupError, DeploymentError) as exc:
             print(f"Restore failed: {exc}", file=sys.stderr)
             return 2
         except (OSError, ValueError):
@@ -376,10 +322,13 @@ def main() -> int:
     if args.action == "backup":
         from backup_capture import capture_backup
         from backup_integrity import BackupError
+        from deployment_state import DeploymentError
+        from stack_update import maintenance_lock
 
         try:
-            backup_id = capture_backup(ROOT, args.destination, context.argv, context.env)
-        except BackupError as exc:
+            with maintenance_lock(ROOT / "data" / "maintenance.lock"):
+                backup_id = capture_backup(ROOT, args.destination, context.argv, context.env)
+        except (BackupError, DeploymentError) as exc:
             print(f"Backup failed: {exc}", file=sys.stderr)
             return 2
         except OSError:
