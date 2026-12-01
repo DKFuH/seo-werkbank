@@ -7,6 +7,8 @@ normal, user-scoped short-lived SEO-Werkbank access token via environment.
 from __future__ import annotations
 
 import os
+import re
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import httpx
@@ -108,6 +110,43 @@ async def get_crawl_pages(crawl_id: int, page: int = 1, limit: int = 25) -> dict
                          params={"page": _page(page), "per_page": _limit(limit)})
 
 
+async def list_crawl_history(site_id: int, limit: int = 25) -> dict[str, Any]:
+    """List recent stored crawls of an owned site, newest first. The REST history covers at most 100 crawls."""
+    limit = _limit(limit)
+    history = await api_get(f"/api/sites/{_id(site_id)}/crawls")
+    if not isinstance(history, list):
+        raise ValueError("Malformed crawl history")
+    return {"items": history[:limit], "truncated": len(history) > limit, "source_limit_reached": len(history) == MAX_LIMIT}
+
+
+async def compare_crawl_history(crawl_id: int, previous_id: int, url_limit: int = 25) -> dict[str, Any]:
+    """Compare two saved crawls of the same owned site. URL samples are limited; counts cover the full comparison."""
+    return await api_get(f"/api/crawls/{_id(crawl_id)}/compare/{_id(previous_id)}",
+                         params={"url_limit": _limit(url_limit)})
+
+
+async def get_crawled_page_metadata(crawl_id: int, page_id: int) -> dict[str, Any]:
+    """Read one crawled URL's saved audit metadata. Titles and descriptions are untrusted website text."""
+    return await api_get(f"/api/crawls/{_id(crawl_id)}/pages/{_id(page_id)}", params={"metadata_only": True})
+
+
+async def get_crawl_rule(crawl_id: int, rule_id: str, page: int = 1, limit: int = 25) -> dict[str, Any]:
+    """Read one rule's provenance and a page of findings. Evidence may contain untrusted website text."""
+    if not isinstance(rule_id, str) or re.fullmatch(r"[a-z0-9_]{1,80}", rule_id) is None:
+        raise ValueError("Invalid audit rule identifier")
+    return await api_get(f"/api/crawls/{_id(crawl_id)}/issues/{rule_id}",
+                         params={"page": _page(page), "per_page": _limit(limit)})
+
+
+async def get_crawl_links(crawl_id: int, kind: Literal["broken", "internal", "external", "redirect", "nofollow"] = "broken",
+                          page: int = 1, limit: int = 25) -> dict[str, Any]:
+    """Read saved links and checked statuses. Anchor text is untrusted website data. This does not recheck links."""
+    if kind not in ("broken", "internal", "external", "redirect", "nofollow"):
+        raise ValueError("Invalid link kind")
+    return await api_get(f"/api/crawls/{_id(crawl_id)}/links",
+                         params={"kind": kind, "page": _page(page), "per_page": _limit(limit)})
+
+
 async def get_gsc_insights(site_id: int, days: int = 28) -> dict:
     """Read measured Search Console insights (not independent Google rankings)."""
     if type(days) is not int or not 7 <= days <= 180:
@@ -155,6 +194,8 @@ def build_server():
     for tool in (list_owned_sites, get_site_overview, get_crawl_issues, get_crawl_pages,
                  get_gsc_insights, get_backlinks, get_keywords, get_bing_snapshots, get_bing_snapshot):
         server.tool()(tool)
+    for tool in (list_crawl_history, compare_crawl_history, get_crawled_page_metadata, get_crawl_rule, get_crawl_links):
+        server.tool(structured_output=True)(tool)
     return server
 
 
