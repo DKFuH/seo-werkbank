@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime, timedelta
 
 from app.config import get_settings
 
@@ -7,7 +8,7 @@ VALID_STATUS = {
     "generated_at": "2099-12-01T12:00:00Z",
     "deployment": {
         "deployed_commit": "69efee6",
-        "deployed_image_id": "sha256:test",
+        "deployed_image_id": "sha256:" + "a" * 64,
         "phase": "healthy",
         "update_available": False,
     },
@@ -45,6 +46,7 @@ def test_maintenance_status_is_admin_only_and_allowlisted(client, auth, monkeypa
     assert response.status_code == 200
     payload = response.json()
     assert payload["available"] is True
+    assert payload["fresh"] is False and payload["reason"] == "future"
     assert payload["status"]["deployment"]["phase"] == "healthy"
     assert payload["status"]["components"]["postgres"] == "healthy"
 
@@ -62,3 +64,25 @@ def test_maintenance_status_rejects_corrupt_and_too_large_files(client, auth, mo
     large = client.get("/api/admin/maintenance/status", headers=auth)
     assert large.status_code == 200
     assert large.json()["reason"] == "too_large"
+
+
+def test_maintenance_status_flags_staleness_and_rejects_sensitive_strings(client, auth, monkeypatch, tmp_path):
+    path = tmp_path / "maintenance-status.json"
+    monkeypatch.setattr(get_settings(), "maintenance_status_file", str(path))
+    route = "/api/admin/maintenance/status"
+    assert client.get(route, headers=auth).json()["reason"] == "missing"
+
+    for hours, expected in ((1, "ok"), (25, "stale")):
+        payload = {**VALID_STATUS, "generated_at": (datetime.now(UTC) - timedelta(hours=hours)).isoformat()}
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        status = client.get(route, headers=auth).json()
+        assert status["reason"] == expected
+
+    for deployment in (
+        {**VALID_STATUS["deployment"], "deployed_commit": "private-token-marker"},
+        {**VALID_STATUS["deployment"], "secret": "private-token-marker"},
+        {**VALID_STATUS["deployment"], "checked_at": "private-token-marker"},
+    ):
+        path.write_text(json.dumps({**VALID_STATUS, "deployment": deployment}), encoding="utf-8")
+        response = client.get(route, headers=auth)
+        assert response.json()["reason"] == "invalid" and "private-token-marker" not in response.text

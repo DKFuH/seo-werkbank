@@ -15,7 +15,7 @@ _IMAGE = re.compile(r"sha256:[a-f0-9]{64}")
 _PASSWORD = re.compile(r"[A-Za-z0-9_-]{24,128}")
 
 # Runs only in the networkless extractor, against the new project volume.
-_EXTRACT = """+import os, sys, tarfile
+_EXTRACT = """import os, sys, tarfile
 from pathlib import Path
 
 root = Path('/data')

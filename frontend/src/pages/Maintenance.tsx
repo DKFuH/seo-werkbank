@@ -1,8 +1,38 @@
 import { useQuery } from "@tanstack/react-query";
-import { Wrench } from "lucide-react";
-import { Card, ErrorBox, KeyValue, PageHeader, Spinner, Stat } from "../components/ui";
+import { useState } from "react";
+import { Button, Card, ErrorBox, KeyValue, Notice, PageHeader, Spinner, Stat } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/context";
+import { fmtBytes, fmtDateTime } from "../lib/format";
+
+const STATUS: Record<string, string> = {
+  unknown: "Unbekannt", healthy: "Funktionsfähig", available: "Erreichbar", unavailable: "Nicht erreichbar",
+  verified: "Integrität geprüft", failed: "Fehlgeschlagen", smoke_test_passed: "Funktionstest bestanden",
+  planned: "Geplant", backed_up: "Backup geprüft", built: "Image gebaut", deploying: "Wird bereitgestellt", verifying: "Wird geprüft",
+};
+const COMMANDS = [
+  "python scripts/full_stack.py update --dry-run",
+  "python scripts/full_stack.py backup --destination /pfad/zu/backups",
+  "python scripts/full_stack.py backup-verify BACKUP_ID --destination /pfad/zu/backups",
+  "python scripts/full_stack.py rollback --plan",
+];
+const label = (value: string | null | undefined) => STATUS[value ?? "unknown"] ?? STATUS.unknown;
+
+function MaintenanceCommands() {
+  const [message, setMessage] = useState("");
+  return <Card title="Befehle für den Docker-Full-Stack" description="Ersetze Platzhalter durch die Werte deiner Installation.">
+    <ul className="space-y-2">
+      {COMMANDS.map((command) => <li key={command} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800">
+        <code className="break-all text-xs">{command}</code>
+        <Button size="sm" onClick={async () => {
+          try { await navigator.clipboard.writeText(command); setMessage("Befehl kopiert."); }
+          catch { setMessage("Kopieren nicht verfügbar. Markiere den Befehl und kopiere ihn manuell."); }
+        }}>Kopieren</Button>
+      </li>)}
+    </ul>
+    <p role="status" className="mt-2 text-sm">{message}</p>
+  </Card>;
+}
 
 export default function Maintenance() {
   const { user } = useAuth();
@@ -23,32 +53,45 @@ export default function Maintenance() {
   const components = status?.components ?? {};
 
   return (
-    <div>
-      <PageHeader title="System & Wartung" description="Read-only-Status aus einer vom Host verwalteten, allowlist-basierten Datei." />
+    <div className="space-y-4">
+      <PageHeader title="System & Wartung" description={data?.app_version ? `Laufende App-Version · ${data.app_version}` : undefined} />
       {!data?.available ? (
         <Card title="Status nicht verfügbar">
           <ErrorBox error={data?.reason === "missing" ? "Der Host hat noch keine Statusdatei erzeugt." : `Statusdatei ist ${data?.reason ?? "unbekannt"}.`} />
         </Card>
       ) : (
         <div className="space-y-4">
-          {!data.fresh && <ErrorBox error="Die Statusdatei ist älter als 24 Stunden oder trägt einen ungültigen Zeitstempel." />}
+          {!data.fresh && <Notice tone="warn">{data.reason === "future"
+            ? "Die Statusdatei trägt einen Zeitpunkt in der Zukunft." : "Die Statusdatei ist älter als 24 Stunden."} Die Werte sind nicht aktuell bestätigt.</Notice>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Deployment" value={deployment.phase ?? "unknown"} tone={deployment.phase === "healthy" ? "good" : deployment.phase === "failed" ? "bad" : "warn"} />
-            <Stat label="Update" value={deployment.update_available ? "verfügbar" : "nicht verfügbar"} />
-            <Stat label="Backup" value={backup.integrity ?? "unknown"} tone={backup.integrity === "verified" ? "good" : backup.integrity === "failed" ? "bad" : "warn"} />
-            <Stat label="Restore-Test" value={backup.restore_test_at ?? "nicht verzeichnet"} />
+            <Stat label="Deployment" value={label(deployment.phase)} tone={deployment.phase === "healthy" && data.fresh ? "good" : deployment.phase === "failed" ? "bad" : "warn"} />
+            <Stat label="Update" value={deployment.update_available == null ? "Unbekannt" : deployment.update_available ? "Verfügbar" : "Keines gemeldet"} />
+            <Stat label="Backup" value={label(backup.integrity)} tone={backup.integrity === "verified" && data.fresh ? "good" : backup.integrity === "failed" ? "bad" : "warn"} />
+            <Stat label="Restore-Test" value={backup.restore_test_at ? fmtDateTime(backup.restore_test_at) : "Nicht verzeichnet"} />
           </div>
-          <Card title="Komponenten" actions={<Wrench className="h-4 w-4 text-slate-400" />}>
+          <Card title="Deployment und Sicherung">
             <KeyValue items={[
-              ["PostgreSQL", components.postgres ?? "unknown"],
-              ["SearXNG", components.searxng ?? "unknown"],
-              ["Chromium", components.chromium ?? "unknown"],
-              ["Ollama", components.ollama ?? "unknown"],
+              ["Bereitgestellter Commit", deployment.deployed_commit],
+              ["Ziel-Commit", deployment.target_commit],
+              ["Bereitgestelltes Image", deployment.deployed_image_id],
+              ["Letzter Update-Check", fmtDateTime(deployment.checked_at)],
+              ["Letztes geprüftes Backup", fmtDateTime(backup.last_success_at)],
+              ["Größe des Backups", fmtBytes(backup.size_bytes)],
+              ["Letzte fehlgeschlagene Prüfung", fmtDateTime(backup.last_failed_at)],
             ]} />
           </Card>
-          {status?.generated_at && <p className="text-xs text-slate-500">Erzeugt: {status.generated_at}</p>}
+          <Card title="Komponenten">
+            <KeyValue items={[
+              ["PostgreSQL", label(components.postgres)],
+              ["SearXNG", label(components.searxng)],
+              ["Chromium", label(components.chromium)],
+              ["Ollama", label(components.ollama)],
+            ]} />
+          </Card>
+          {status?.generated_at && <p className="text-xs text-slate-500">Erzeugt · {fmtDateTime(status.generated_at)}</p>}
         </div>
       )}
+      <MaintenanceCommands />
     </div>
   );
 }
