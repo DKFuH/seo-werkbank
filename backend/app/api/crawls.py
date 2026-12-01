@@ -135,11 +135,14 @@ def list_pages(crawl_id: int, q: str | None = Query(None, max_length=200), statu
 
 
 @router.get("/crawls/{crawl_id}/pages/{page_id}")
-def page_detail(crawl_id: int, page_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def page_detail(crawl_id: int, page_id: int, metadata_only: bool = False,
+                user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     crawl = get_crawl_for(db, user, crawl_id)
     p = db.get(Page, page_id)
     if p is None or p.crawl_id != crawl.id:
         raise HTTPException(404, "Seite nicht gefunden")
+    if metadata_only:
+        return page_row(p)
     issues = db.scalars(select(Issue).where(Issue.crawl_id == crawl.id, Issue.page_id == p.id).order_by(_SEV_ORDER)).all()
     inlinks = db.execute(select(Link.source_url, Link.anchor, Link.nofollow).where(Link.crawl_id == crawl.id, Link.target_url == p.url).limit(200)).all()
     outlinks = db.execute(select(Link.target_url, Link.anchor, Link.nofollow, Link.is_internal, Link.target_status, Link.target_error)
@@ -379,7 +382,8 @@ def generated_sitemap(crawl_id: int, part: int = 1, user: User = Depends(current
 
 
 @router.get("/crawls/{crawl_id}/compare/{other_id}")
-def compare_crawls(crawl_id: int, other_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def compare_crawls(crawl_id: int, other_id: int, url_limit: int = Query(500, ge=1, le=500),
+                   user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     """What changed between two crawls of the same site (URLs added/removed, issues fixed/new)."""
     a, b = get_crawl_for(db, user, crawl_id), get_crawl_for(db, user, other_id)
     if a.site_id != b.site_id:
@@ -389,7 +393,8 @@ def compare_crawls(crawl_id: int, other_id: int, user: User = Depends(current_us
     ra, rb = (a.stats or {}).get("issues_by_rule", {}), (b.stats or {}).get("issues_by_rule", {})
     rules = sorted(set(ra) | set(rb), key=lambda r: SEVERITIES.index(RULES[r].severity) if r in RULES else 9)
     return {"current": crawl_out(a), "previous": crawl_out(b), "score_change": None if a.score is None or b.score is None else round(a.score - b.score, 1),
-            "urls_added": sorted(ua - ub)[:500], "urls_removed": sorted(ub - ua)[:500], "added_count": len(ua - ub), "removed_count": len(ub - ua),
+            "urls_added": sorted(ua - ub)[:url_limit], "urls_removed": sorted(ub - ua)[:url_limit],
+            "added_count": len(ua - ub), "removed_count": len(ub - ua),
             "issues": [{**rule_dict(r), "current": ra.get(r, 0), "previous": rb.get(r, 0), "change": ra.get(r, 0) - rb.get(r, 0)} for r in rules if r in RULES]}
 
 

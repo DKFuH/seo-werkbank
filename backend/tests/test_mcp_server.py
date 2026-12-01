@@ -1,8 +1,16 @@
 """The MCP entrypoint is strictly read-only and cannot leak credentials on redirects."""
 from __future__ import annotations
 
+import asyncio
+import os
+import socket
+import sys
+from pathlib import Path
+from threading import Thread
+
 import httpx
 import pytest
+import uvicorn
 
 from app import mcp_server as m
 
@@ -75,9 +83,100 @@ async def test_wrong_type_and_limits_without_http(monkeypatch):
         await m.get_crawl_issues(-1)
     with pytest.raises(ValueError):
         await m.get_gsc_insights(1, days=181)
+    with pytest.raises(ValueError):
+        await m.get_crawl_rule(1, "../sites")
+    with pytest.raises(ValueError):
+        await m.get_crawl_rule(1, "geo_snippet_limited", page=0)
+    with pytest.raises(ValueError):
+        await m.get_crawl_links(1, kind="live")
+    with pytest.raises(ValueError):
+        await m.compare_crawl_history(1, 2, url_limit=101)
+
+
+@pytest.mark.asyncio
+async def test_crawl_tools_use_saved_data_and_enforce_rest_ownership(client, auth, crawled, monkeypatch):
+    seen = []
+    real_client = httpx.AsyncClient
+    app_transport = httpx.ASGITransport(app=client.app)
+
+    async def record(request):
+        seen.append((request.method, request.url.path))
+        return await app_transport.handle_async_request(request)
+
+    def local_client(*args, **kwargs):
+        return real_client(*args, transport=httpx.MockTransport(record), **kwargs)
+
+    monkeypatch.setattr(m.httpx, "AsyncClient", local_client)
+    monkeypatch.setenv("SEO_MCP_API_TOKEN", auth["Authorization"].split()[1])
+    crawl_id = crawled["crawl_id"]
+    site_id = crawled["site"]["id"]
+    stored = client.get(f"/api/sites/{site_id}/crawls", headers=auth).json()
+    history = await m.list_crawl_history(site_id, limit=1)
+    assert history == {"items": stored[:1], "truncated": len(stored) > 1, "source_limit_reached": False}
+    compared = await m.compare_crawl_history(crawl_id, crawl_id, url_limit=1)
+    assert compared["current"]["id"] == crawl_id and compared["added_count"] == 0
+    pages = await m.get_crawl_pages(crawl_id, limit=1)
+    page_id = pages["items"][0]["id"]
+    metadata = await m.get_crawled_page_metadata(crawl_id, page_id)
+    assert metadata == pages["items"][0] and "data" not in metadata
+    rule = await m.get_crawl_rule(crawl_id, "redirect_loop", limit=1)
+    assert rule["rule"]["id"] == "redirect_loop" and rule["rule"]["classification"]
+    assert rule["total"] >= 1 and len(rule["items"]) == 1
+    links = await m.get_crawl_links(crawl_id, kind="internal", limit=1)
+    assert len(links["items"]) == 1 and links["items"][0]["internal"]
+
+    foreign = client.post("/api/auth/register", json={"email": "mcp-other@example.com", "password": "other mcp password"})
+    assert foreign.status_code == 201
+    monkeypatch.setenv("SEO_MCP_API_TOKEN", foreign.json()["access_token"])
+    for tool, args in (
+        (m.list_crawl_history, (site_id,)),
+        (m.compare_crawl_history, (crawl_id, crawl_id)),
+        (m.get_crawled_page_metadata, (crawl_id, page_id)),
+        (m.get_crawl_rule, (crawl_id, "redirect_loop")),
+        (m.get_crawl_links, (crawl_id,)),
+    ):
+        with pytest.raises(ValueError, match="resource not accessible"):
+            await tool(*args)
+    assert all(method == "GET" for method, _ in seen)
 
 
 def test_mcp_tool_registration_if_installed():
     pytest.importorskip("mcp")
     server = m.build_server()
     assert server is not None
+
+
+@pytest.mark.asyncio
+async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled):
+    sdk = pytest.importorskip("mcp")
+    site_id = crawled["site"]["id"]
+    stored = client.get(f"/api/sites/{site_id}/crawls", headers=auth).json()
+    server = uvicorn.Server(uvicorn.Config(client.app, lifespan="off", log_level="error", access_log=False))
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        try:
+            async with asyncio.timeout(15):
+                while not server.started:
+                    await asyncio.sleep(0.01)
+                env = {key: os.environ[key] for key in ("PATH", "PYTHONPATH") if key in os.environ}
+                env.update(SEO_MCP_API_URL=f"http://127.0.0.1:{port}", SEO_MCP_API_TOKEN=auth["Authorization"].split()[1])
+                params = sdk.StdioServerParameters(
+                    command=sys.executable, args=["-m", "app.mcp_server"],
+                    cwd=Path(__file__).resolve().parents[1], env=env,
+                )
+                async with sdk.stdio_client(params) as streams, sdk.ClientSession(streams[0], streams[1]) as session:
+                    await session.initialize()
+                    tools = {tool.name for tool in (await session.list_tools()).tools}
+                    assert {"list_crawl_history", "get_crawl_rule", "get_crawl_links", "get_bing_snapshot"} <= tools
+                    history = await session.call_tool("list_crawl_history", {"site_id": site_id, "limit": 1})
+                    assert not history.is_error and history.structured_content["items"] == stored[:1]
+                    result = await session.call_tool(
+                        "get_crawl_rule", {"crawl_id": crawled["crawl_id"], "rule_id": "redirect_loop", "limit": 1},
+                    )
+                    assert not result.is_error and result.structured_content["total"] >= 1
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
