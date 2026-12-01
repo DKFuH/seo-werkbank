@@ -114,7 +114,7 @@ die Datei im bereits eingebundenen Verzeichnis atomar.
 
 ```bash
 python scripts/maintenance_status.py
-python scripts/maintenance_status.py --backup-dir /pfad/zu/backups --backup-id BACKUP_ID
+python scripts/maintenance_status.py --inspect-compose --backup-dir /pfad/zu/backups --backup-id BACKUP_ID
 ```
 
 In der App lesen Administratoren den Status unter **System & Wartung**. Das eingebundene
@@ -122,6 +122,15 @@ Verzeichnis enthält ausschließlich den Status. Die Datei enthält ausschließl
 Metadaten und ist für die unprivilegierte App lesbar. Speichere dort keine Sicherungen oder
 Schlüssel. Eine erfolgreiche SHA-256-Prüfung bestätigt die Integrität der Dateien. Einen
 Restore-Test weist die Oberfläche nur mit einem eigenen Testzeitpunkt aus.
+
+`--inspect-compose` erfasst im ausgewählten Compose-Projekt App, PostgreSQL und SearXNG.
+Die Oberfläche zeigt den ausgecheckten Commit, das tatsächlich laufende App-Image, die Startzeit
+und den letzten Docker-Healthcheck. Der Container-Commit ist verfügbar, wenn das Image das
+OCI-Label `org.opencontainers.image.revision` trägt. Bei einem Dienst ohne Docker-Healthcheck
+meldet die Ansicht nur, ob der Container läuft. Die Option führt lokale Abfragen aus.
+Für eine abweichende Installation gib dieselben Optionen `--project-name`, `--env-file`
+und `-f` wie beim Start an und setze `--status-dir` auf das für diese Installation
+eingebundene Verzeichnis. Verwende pro Installation ein eigenes Verzeichnis.
 
 ### Isolierten Restore testen
 
