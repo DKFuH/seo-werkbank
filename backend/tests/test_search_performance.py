@@ -49,3 +49,38 @@ def test_comparison_keeps_provider_buckets_sparse_and_project_scoped(client, aut
     })
     foreign = {"Authorization": f"Bearer {other.json()['access_token']}"}
     assert client.get(route, headers=foreign).status_code == 404
+
+
+def test_query_and_page_drilldown_preserves_snapshot_scope_and_safe_csv(client, auth):
+    site = client.post("/api/sites", headers=auth, json={
+        "name": "Search dimensions", "url": "https://dimensions.example/",
+    }).json()
+    site_id = site["id"]
+    route = f"/api/sites/{site_id}/search-performance/dimensions"
+    with session_scope() as db:
+        db.add(GscRow(site_id=site_id, dataset="query_page", query="=Example", page=site["url"],
+                      day=date(2026, 11, 23), clicks=0, impressions=20, position=2))
+        db.add(SearchProviderSnapshot(site_id=site_id, provider="bing", operation="queries",
+                                      property_url=site["url"], parameters={}, payload={"data": [
+            {"Query": "=Example", "Date": "2026-11-23", "Clicks": 1, "Impressions": 10, "AvgImpressionPosition": 5},
+            {"Query": "=Example", "Date": "2026-11-23", "Clicks": 1, "Impressions": 10, "AvgImpressionPosition": 5},
+            {"Query": "=Example", "Date": "2026-11-30", "Clicks": 2, "Impressions": 30, "AvgImpressionPosition": 9},
+            {"Query": "=Example", "Date": "2026-12-01", "Clicks": 999, "Impressions": 1000},
+            {"Query": "Other", "Date": "2026-11-30", "Impressions": 10, "AvgImpressionPosition": 9},
+        ]}))
+        db.add(SearchProviderSnapshot(site_id=site_id, provider="bing", operation="pages",
+                                      property_url=site["url"], parameters={}, payload={"data": [
+            {"Query": site["url"], "Date": "2026-11-23", "Clicks": 2, "Impressions": 20},
+            {"Query": "unsupported:invalid", "Date": "2026-11-23", "Clicks": 30, "Impressions": 40},
+        ]}))
+    params = {"q": "=Example", "start": "2026-11-23", "end": "2026-11-30"}
+    result = client.get(route, headers=auth, params=params).json()
+    assert result["google"]["items"][0]["clicks"] == 0
+    bing = result["bing"]["items"]
+    assert len(bing) == 1 and bing[0]["clicks"] == 3 and bing[0]["position"] == 8
+    assert bing[0]["from"] == "2026-11-23" and bing[0]["to"] == "2026-11-30"
+    pages = client.get(route, headers=auth, params={"dimension": "page"}).json()
+    assert pages["bing"]["items"][0]["key"] == site["url"] and len(pages["bing"]["items"]) == 1
+    report = client.get(route, headers=auth, params={**params, "export_provider": "bing"})
+    assert report.status_code == 200 and report.headers["content-type"].startswith("text/csv")
+    assert "bing,'=Example," in report.text and "google," not in report.text

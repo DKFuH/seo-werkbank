@@ -17,6 +17,11 @@ Sources: https://learn.microsoft.com/en-us/bingwebmaster/ and https://learn.micr
   observations separately. Identical Bing rows are deduplicated and conflicted dates are flagged.
   Microsoft's documented Bing traffic scope includes multiple search verticals, while this Google
   series contains locally available Search Console query/page data. The view therefore has no combined total.
+- Queries and URLs can be filtered and compared side by side, with provider-specific coverage,
+  position and CSV exports. Bing uses explicitly saved, bounded top-result snapshots
+  ([GetQueryStats](https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi.getquerystats?view=bing-webmaster-dotnet),
+  [GetPageStats](https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi.getpagestats?view=bing-webmaster-dotnet)).
+  Missing rows in a provider’s selection do not establish absence from that search engine.
 
 ## Capability matrix for #77
 

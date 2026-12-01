@@ -18,7 +18,7 @@ from ..services.bing_content import analyze_sample, normalize_page_queries
 from ..services.settings_store import get_setting
 
 BingOperation = Literal[
-    "traffic", "pages", "query_pages", "url_info", "sitemaps",
+    "traffic", "queries", "pages", "query_pages", "url_info", "sitemaps",
     "backlink_counts", "backlinks", "crawl_settings", "submission_quota", "page_queries",
 ]
 

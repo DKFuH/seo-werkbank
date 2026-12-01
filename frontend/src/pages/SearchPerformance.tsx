@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { type Column, Card, DataTable, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, Pagination, Spinner, Tabs } from "../components/ui";
+import { type Column, Card, DataTable, EmptyState, ErrorBox, ExportMenu, Field, Input, Notice, PageHeader, Pagination, SearchInput, Select, Spinner, Tabs } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtDate, fmtDateTime, fmtInt, fmtNum, fmtPct } from "../lib/format";
@@ -19,6 +19,9 @@ type Evidence = {
   conflicting_dates?: number;
 };
 type Performance = Record<Provider, Evidence> & { comparison_note: string };
+type Entity = Omit<Point, "date"> & { key: string; from: string; to: string };
+type DimensionEvidence = { items: Entity[]; truncated: boolean; snapshot_at?: string | null; conflicts?: number };
+type EntityRow = { key: string; google?: Entity; bing?: Entity };
 const COLORS = { google: "#167dd5", bing: "#0f8b80" };
 const NAMES = { google: "Google", bing: "Bing" };
 const COLUMNS: Column<Point>[] = [
@@ -78,6 +81,77 @@ function PerformanceChart({ data, providers }: { data: Performance; providers: P
   </Card>;
 }
 
+function DimensionTable({ siteId, start, end, providers }: { siteId: number; start: string; end: string; providers: Provider[] }) {
+  const [dimension, setDimension] = useState<"query" | "page">("query");
+  const [term, setTerm] = useState("");
+  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<Provider | "key">("key");
+  const path = `/sites/${siteId}/search-performance/dimensions`;
+  const params = { start: start || null, end: end || null, dimension, q: term, limit: 100 };
+  const q = useQuery({
+    queryKey: ["search-performance-dimensions", siteId, start, end, dimension, term],
+    queryFn: () => api.get<Record<Provider, DimensionEvidence>>(path, params),
+  });
+  const merged = new Map<string, EntityRow>();
+  for (const provider of providers) {
+    for (const item of q.data?.[provider].items ?? []) {
+      merged.set(item.key, { key: item.key, ...merged.get(item.key), [provider]: item });
+    }
+  }
+  const rows = [...merged.values()].sort((a, b) => {
+    const metric = sort === "key" ? 0 : (b[sort]?.clicks ?? -1) - (a[sort]?.clicks ?? -1);
+    return metric || a.key.localeCompare(b.key, "de");
+  });
+  const columns: Column<EntityRow>[] = [
+    { key: "key", header: dimension === "query" ? "Suchanfrage" : "URL", render: (row) => <span className="block max-w-xs whitespace-normal break-all">{row.key}</span> },
+    ...providers.map((provider): Column<EntityRow> => ({
+      key: provider, header: NAMES[provider], render: (row) => {
+        const item = row[provider];
+        if (!item) return <span className="text-xs text-slate-500">Ohne Eintrag in dieser Auswahl</span>;
+        return <div className="whitespace-nowrap">
+          <div>{fmtInt(item.clicks)} Klicks · {fmtInt(item.impressions)} Impressionen</div>
+          <div className="text-xs text-slate-600 dark:text-slate-300">CTR {fmtPct(item.ctr)} · Position {fmtNum(item.position)}</div>
+          <div className="text-xs text-slate-600 dark:text-slate-300">{item.from} bis {item.to}</div>
+        </div>;
+      },
+    })),
+  ];
+  const formats = providers.filter((provider) => q.data?.[provider].items.length).map((provider) => ({
+    label: `${NAMES[provider]} · CSV`, path, query: { ...params, export_provider: provider },
+  }));
+  return <Card title="Suchanfragen und URLs" description="Je Anbieter bis zu 100 gespeicherte Einträge nach Klicks. Fehlende Zeilen können außerhalb dieser Auswahl liegen."
+    actions={formats.length ? <ExportMenu formats={formats} label={formats.length === 1 ? formats[0].label : "CSV exportieren"} /> : undefined}>
+    <div className="mb-3 flex flex-wrap items-end gap-3">
+      <Field label="Dimension">
+        <Select value={dimension} onChange={(event) => {
+          setDimension(event.target.value === "page" ? "page" : "query");
+          setPage(1);
+        }}><option value="query">Suchanfragen</option><option value="page">URLs</option></Select>
+      </Field>
+      <Field label="Sortierung">
+        <Select value={sort === "key" || providers.includes(sort) ? sort : "key"} onChange={(event) => {
+          const value = event.target.value;
+          setSort(value === "google" || value === "bing" ? value : "key");
+          setPage(1);
+        }}>
+          <option value="key">Name</option>
+          {providers.map((provider) => <option key={provider} value={provider}>Klicks bei {NAMES[provider]}</option>)}
+        </Select>
+      </Field>
+      <SearchInput value={term} onChange={(next) => { setTerm(next.slice(0, 200)); setPage(1); }} placeholder="Suchanfrage oder URL filtern" />
+    </div>
+    {providers.includes("bing") && <p className="mb-2 text-xs text-slate-600 dark:text-slate-300">
+      {q.data?.bing.snapshot_at ? `Bing-Snapshot · ${fmtDateTime(q.data.bing.snapshot_at)}` : "Unter Bing & IndexNow lässt sich ein Snapshot für Suchanfragen oder Seiten speichern."}
+      {!!q.data?.bing.conflicts && ` · ${q.data.bing.conflicts} widersprüchliche Datumsmarken ausgeblendet`}
+    </p>}
+    {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : <>
+      <DataTable columns={columns} rows={rows.slice((page - 1) * 10, page * 10)} rowKey={(row) => row.key} dense
+        empty={<EmptyState title="Keine gespeicherten Werte für diese Auswahl" />} />
+      <Pagination page={page} perPage={10} total={rows.length} onPage={setPage} />
+    </>}
+  </Card>;
+}
+
 export default function SearchPerformance() {
   const { site } = useSite();
   const [view, setView] = useState<Provider | "compare">("compare");
@@ -105,6 +179,7 @@ export default function SearchPerformance() {
           <div className={`grid gap-4 ${view === "compare" ? "xl:grid-cols-2" : ""}`}>
             {providers.map((provider) => <ProviderPanel key={`${site.id}:${provider}:${start}:${end}`} provider={provider} evidence={q.data[provider]} />)}
           </div>
+          <DimensionTable key={`${site.id}:${start}:${end}:${view}`} siteId={site.id} start={start} end={end} providers={providers} />
         </>}
     </div>}
   </>;
