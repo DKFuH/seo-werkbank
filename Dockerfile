@@ -20,6 +20,20 @@ COPY backend/alembic ./alembic
 COPY backend/alembic.ini ./
 COPY --from=frontend /build/dist /app/frontend/dist
 RUN useradd --create-home --uid 1000 seo && mkdir -p /data && chown -R seo:seo /data /app
+ARG SEO_INSTALL_RENDER=false
+ARG PLAYWRIGHT_VERSION=1.65.2
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers
+RUN if [ "$SEO_INSTALL_RENDER" = "true" ]; then \
+      apt-get update && \
+      apt-get install -y --no-install-recommends libatomic1 && \
+      pip install "playwright==${PLAYWRIGHT_VERSION}" && \
+      python -m playwright install --with-deps chromium && \
+      chmod -R a+rX /opt/playwright-browsers && \
+      rm -rf /var/lib/apt/lists/*; \
+    elif [ "$SEO_INSTALL_RENDER" != "false" ]; then \
+      echo "SEO_INSTALL_RENDER must be true or false" >&2; exit 1; \
+    fi
+
 USER seo
 VOLUME ["/data"]
 EXPOSE 8000

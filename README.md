@@ -48,6 +48,7 @@ python scripts/full_stack.py up
 
 Danach <http://localhost:8000> öffnen und den ersten Administrator anlegen. Passwörter werden beim ersten Start
 zufällig erzeugt und in der ignorierten `.env` gespeichert. Details, Updates und Backups: [Docker-Gesamtausgabe](docs/DOCKER_FULL.md).
+Für JavaScript-Rendering unter Linux gibt es ein [optionales Docker-Overlay mit Chromium](docs/DOCKER_FULL.md#optional-playwright--chromium-linux-docker).
 
 **Ohne Docker (Windows):**
 

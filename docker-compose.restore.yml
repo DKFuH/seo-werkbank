@@ -1,0 +1,49 @@
+# Dedicated test-restore stack. The CLI supplies the project and pinned local images.
+services:
+  postgres:
+    image: "${SEO_RESTORE_POSTGRES_IMAGE:?Use the full-stack restore command}"
+    pull_policy: never
+    environment:
+      POSTGRES_DB: seotoolkit
+      POSTGRES_USER: seotoolkit
+      POSTGRES_PASSWORD: "${SEO_RESTORE_DB_PASSWORD:?A restore password is required}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [restore]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "seotoolkit", "-d", "seotoolkit"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    image: "${SEO_RESTORE_APP_IMAGE:?Use the full-stack restore command}"
+    pull_policy: never
+    environment:
+      SEO_DATA_DIR: /data
+      SEO_DATABASE_URL: "postgresql+psycopg://seotoolkit:${SEO_RESTORE_DB_PASSWORD}@postgres:5432/seotoolkit"
+      SEO_MASTER_KEY: "${SEO_RESTORE_MASTER_KEY:-}"
+      SEO_SCHEDULER_ENABLED: "false"
+      SEO_ALLOW_PRIVATE_NETWORKS: "false"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - app-data:/data
+    networks: [restore]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  extract:
+    image: "${SEO_RESTORE_APP_IMAGE:?Use the full-stack restore command}"
+    pull_policy: never
+    profiles: [restore-tools]
+    network_mode: none
+    read_only: true
+    user: "0:0"
+    volumes:
+      - app-data:/data
+networks:
+  restore:
+    internal: true
+volumes:
+  postgres-data:
+  app-data:

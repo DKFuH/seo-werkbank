@@ -1,0 +1,22 @@
+name: Docker rendering smoke test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      POSTGRES_PASSWORD: ci-unused
+      SEARXNG_SECRET: ci-unused
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build rendering image
+        run: docker compose -f docker-compose.full.yml -f docker-compose.render.yml build app
+      - name: Sandbox and JavaScript smoke test
+        run: |
+          docker compose -f docker-compose.full.yml -f docker-compose.render.yml \
+            run --rm --no-deps -T --entrypoint python app - < scripts/render_smoke.py

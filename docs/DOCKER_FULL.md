@@ -59,6 +59,112 @@ Compose-Interpolation und die App-Umgebung aus. Die Standardinstallation nutzt w
 das Projekt `seo-werkbank-full` und die `.env` im Repository. Die Optionen selbst führen
 keine Migration zwischen Compose-Projekten durch.
 
+### Integrität vorhandener Sicherungen prüfen
+
+```bash
+python scripts/full_stack.py backup-list --destination /pfad/zu/backups
+python scripts/full_stack.py backup-verify 20261201T120000Z-1234abcd --destination /pfad/zu/backups
+```
+
+Diese Befehle lesen ein lokales, vertrauenswürdiges Backup-Verzeichnis. Sie starten keine
+Container, schreiben keine Daten und geben keine Inhalte aus. `backup-list` liest nur
+Manifeste. `backup-verify` vergleicht Dateigröße und SHA-256 aller darin registrierten
+Dateien. Eine erfolgreiche Prüfung erkennt Übertragungs- oder Speicherfehler, bietet aber
+keinen Echtheitsnachweis und ersetzt keinen isolierten Restore-Test.
+
+Das Prüfwerkzeug erwartet pro Sicherung ein Unterverzeichnis mit UTC-Zeit und acht
+Hex-Zeichen als ID, ein `manifest.json` mit `schema_version: 1` und passender `backup_id`.
+Unter `artifacts` stehen `database.dump` und `app-data.tar.gz` sowie optional
+`compose.tar.gz`, jeweils mit `size_bytes` und `sha256`. Dies ist das native Prüfformat.
+Vorhandene Betreiber-Sicherungen mit anderem Layout werden nicht automatisch konvertiert.
+App-Daten können Schlüssel enthalten. Das Sicherungsverzeichnis muss vertraulich bleiben.
+Wiederherstellung und automatische Aufbewahrung sind separate Arbeitsschritte.
+
+### PostgreSQL und App-Volume sichern
+
+Plane ein Wartungsfenster, lass laufende Jobs abschließen und beende den App-Service
+mit der tatsächlich verwendeten Compose-Konfiguration. PostgreSQL bleibt erreichbar.
+Das Ziel muss existieren, außerhalb des Repositorys liegen und vertrauliche Dateien
+aufnehmen dürfen. Für den Standardstack:
+
+```bash
+docker compose -f docker-compose.full.yml stop app
+python scripts/full_stack.py backup --destination /pfad/zu/backups
+docker compose -f docker-compose.full.yml start app
+```
+
+Gib bei Overrides für den Backup-Befehl denselben Projektnamen, dieselben Overrides und
+dieselbe Env-Datei an wie beim Betrieb. Der Befehl erzeugt keine neuen Zugangsdaten und
+ändert den Betriebszustand der Dienste nicht. Verhindere während der Sicherung manuelle
+DB-Schreibzugriffe und parallele Wartungsvorgänge. Mit laufender App, externer Datenbank
+oder einem anderen Datenpfad verweigert der Befehl die Sicherung.
+
+Der Befehl prüft den PostgreSQL-Dumpkatalog, liest das vorhandene App-Volume über
+einen isolierten Container und veröffentlicht beide Artefakte erst nach der
+Integritätsprüfung. Der Backup-Ordner enthält Zugangsdaten, sofern diese in den
+gesicherten App-Daten liegen. Hinterlege Compose-Dateien, Bind-Mount-Konfiguration,
+Env-Datei und einen externen `SEO_MASTER_KEY` separat in einer geschützten Ablage.
+Das Manifest enthält nur technische Kennungen und die Angabe, ob ein externer Master-Key
+konfiguriert war. SQLite erfordert einen getrennten Sicherungsweg.
+
+### Isolierten Restore testen
+
+```bash
+python scripts/full_stack.py restore 20261201T120000Z-1234abcd --destination /pfad/zu/backups \
+  --target-project seo-restore-probe --env-file /geschuetzter/pfad/restore.env
+```
+
+Lege vorab eine vertrauliche Restore-Env-Datei mit eigenem `POSTGRES_PASSWORD` an.
+Wenn die Quelle einen externen `SEO_MASTER_KEY` verwendet hat, muss die Datei auch
+genau diesen Schlüssel enthalten. Bei einem im Volume gespeicherten Schlüssel wird
+`SEO_MASTER_KEY` leer gelassen. Die beiden gesicherten Image-IDs müssen lokal verfügbar sein.
+
+Restore akzeptiert ein unbenutztes Zielprojekt mit dem Präfix `seo-restore-`. Es prüft
+die Prüfsummen und Archivstruktur, spielt PostgreSQL in eine neue Datenbank ein und
+startet danach die App ohne freigegebene Ports, mit internem Netzwerk und ohne Scheduler.
+Erfolg setzt einen gesunden App-Container voraus. Nutze `docker compose ls` und die
+Docker-Projektlabels zur Zuordnung der Testressourcen. Nach Fehlern können Teile dieses
+Zielprojekts zur Diagnose erhalten bleiben. Verwende für einen erneuten Test ein neues Ziel.
+In-place-Restore und automatische Aufbewahrung sind weiterhin separate Schritte.
+
+### Sicheren Update-Plan prüfen
+
+```bash
+python scripts/full_stack.py check-update
+python scripts/full_stack.py update --dry-run
+python scripts/full_stack.py rollback --plan
+```
+
+`check-update` fragt nur den konfigurierten `origin/main`-Stand ab und vergleicht ihn mit
+HEAD. `update --dry-run` zeigt zusätzlich einen schmutzigen Arbeitsbaum an, führt aber
+keine Git-, Docker- oder Datenbankänderung aus. Ein echter Update-Lauf verlangt eine
+vorher prüfbare Backup-ID und einen sauberen Arbeitsbaum:
+
+```bash
+python scripts/full_stack.py update --backup-id 20261201T120000Z-1234abcd \
+  --destination /pfad/zu/backups
+```
+
+Der Lauf verwendet ausschließlich `origin` mit `main`, führt einen Fast-Forward durch,
+baut das App-Image und ersetzt nur den App-Service. Ein Phasenstand wird in
+`data/deployment-state.json` gespeichert. Bei Build-, Deploy- oder Healthcheckfehlern
+nimmt die Anwendung den aktuellen Fehlerstatus an und ersetzt keine Datenbank.
+`rollback --plan` zeigt einen Wiederherstellungsplan, führt aber keinen automatischen
+DB- oder Image-Rollback aus. Dieser muss nach Prüfung von Schema- und
+Konfigurationskompatibilität manuell bestätigt werden.
+
+### Aufbewahrung vorab prüfen
+
+```bash
+python scripts/full_stack.py backup-prune --destination /pfad/zu/backups --days 14 --keep-min 3 --dry-run
+```
+
+Der Befehl gibt einen JSON-Plan aus. Nur Sicherungen mit bestandener Dateigrößen- und
+SHA-256-Prüfung können als Kandidaten erscheinen. Kandidaten müssen älter als die
+Altersgrenze sein. Die angegebene Mindestanzahl der neuesten geprüften Sicherungen
+bleibt stets geschützt. Ungültige Sicherungen werden separat ausgewiesen und zählen
+nicht zur Mindestanzahl. `backup-prune` unterstützt zunächst ausschließlich die Vorschau.
+
 ## Internes SearXNG
 
 - JSON-Antwortformat für die SERP-Analyse ist in
@@ -100,3 +206,28 @@ Proxy vorgesehen. Datenbankzugriff bleibt im Docker-Netzwerk.
 5. Wenn eine bestehende `.env` ein schwaches Beispielpasswort enthält,
    wird der Start absichtlich verweigert. Bei vorhandenen Datenbank-Volumes
    Passwörter nicht blind austauschen.
+
+
+## Optional: Playwright / Chromium (Linux Docker)
+
+For JavaScript crawls and Tracking & Rendering diagnostics, add the rendering overlay to the **same** full stack:
+
+```bash
+docker compose -f docker-compose.full.yml -f docker-compose.render.yml up -d --build
+```
+
+Use both Compose files for subsequent builds and updates. Existing PostgreSQL and application volumes are retained; never use `down -v` for this upgrade. Back up the database and application data before upgrading. The normal full stack remains browser-free.
+
+The build installs libatomic1 before invoking the Playwright driver, then installs the pinned Playwright version and matching Chromium with system dependencies in a shared browser directory. The runtime remains the non-root seo user, with all container capabilities dropped, no-new-privileges, init, 512 MiB shared memory and Chromium sandbox enabled. The overlay uses a checked-in seccomp profile derived from [Playwright's Docker profile](https://github.com/microsoft/playwright/blob/main/utils/docker/seccomp_profile.json), upstream Git blob fddc05fb520affb145404e6f6f647ca96af8087d. The profile additionally permits the chroot syscall, without granting CAP_SYS_CHROOT, for Chromium's nested namespace sandbox. This broadens the default Docker syscall policy; review it before deployment. Do not disable AppArmor or the browser sandbox, use privileged mode or add SYS_ADMIN to resolve launch errors. Host policies can still prevent sandbox startup.
+
+Smoke test using the merged Compose configuration and an HTTP fixture on loopback. It starts no database
+or SearXNG service and uses no production data. Run it from the repository root after building the rendering image:
+
+```bash
+docker compose -f docker-compose.full.yml -f docker-compose.render.yml \
+  run --rm --no-deps -T --entrypoint python app - < scripts/render_smoke.py
+```
+
+The version pin must be reviewed regularly for browser security updates. The browser shares the application container and its network access; the existing renderer's DNS-rebinding limitations remain. Do not treat this configuration as a hardened hostile multi-tenant browser service.
+
+For existing custom VPS overrides, keep the same Compose project and volumes, back up configuration, and remove custom Dockerfile, seccomp and rendering build settings from the local override before using the repository overlay. Retain independent resource limits and localhost port binding. Update any local build/backup scripts to include the rendering overlay and stop regenerating custom Dockerfiles. Check the merged Compose configuration without exposing credentials. To disable rendering, rebuild and recreate only the app using the original full stack and applicable non-rendering local overrides.

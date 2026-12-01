@@ -22,6 +22,7 @@ services:
         required: false
     environment:
       SEO_DATA_DIR: /data
+      SEO_MAINTENANCE_STATUS_FILE: /maintenance-status/maintenance-status.json
       # Compose provides the DB URL explicitly so an old .env database setting
       # cannot accidentally redirect this stack to another database.
       SEO_DATABASE_URL: "postgresql+psycopg://seotoolkit:${POSTGRES_PASSWORD:?Run python scripts/full_stack.py init}@postgres:5432/seotoolkit"
@@ -33,6 +34,7 @@ services:
         condition: service_started
     volumes:
       - seo-data:/data
+      - ./data/maintenance-status:/maintenance-status:ro
 
   postgres:
     image: postgres:16-alpine

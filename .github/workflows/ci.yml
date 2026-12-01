@@ -147,6 +147,26 @@ jobs:
           $C exec -T app python -c "from app.db import session_scope; from app.services.settings_store import get_setting; s=session_scope(); db=s.__enter__(); cfg=get_setting(db,'serp'); assert cfg['provider']=='searxng' and cfg['searxng_url']=='http://searxng:8080', cfg; s.__exit__(None,None,None)"
           # Check JSON endpoint, without requiring a particular live engine result.
           $C exec -T app python -c "import json, urllib.request; r=urllib.request.urlopen('http://searxng:8080/search?q=searxng&format=json', timeout=65); d=json.load(r); assert isinstance(d.get('results'),list), d"
+          # Capture and restore the actual test stack, including an encrypted setting and app-volume file.
+          $C exec -T app python -c "from pathlib import Path; from app.db import session_scope; from app.services.settings_store import set_setting; s=session_scope(); db=s.__enter__(); set_setting(db, 'ai', {'api_key':'restore-test-marker'}); s.__exit__(None,None,None); Path('/data/restore-marker').write_text('volume evidence')"
+          backup_dir="$(mktemp -d)"
+          $C stop app
+          python scripts/full_stack.py backup --destination "$backup_dir"
+          backup_id="$(python scripts/full_stack.py backup-list --destination "$backup_dir" | cut -f1)"
+          python scripts/full_stack.py backup-verify "$backup_id" --destination "$backup_dir"
+          restore_env="$(mktemp)"
+          restore_password="$(openssl rand -hex 32)"
+          printf 'POSTGRES_PASSWORD=%s\n' "$restore_password" > "$restore_env"
+          python scripts/full_stack.py restore "$backup_id" --destination "$backup_dir" \
+            --target-project seo-restore-ci --env-file "$restore_env"
+          restored_app="$(docker ps -q --filter label=com.docker.compose.project=seo-restore-ci --filter label=com.docker.compose.service=app)"
+          test -n "$restored_app"
+          docker exec "$restored_app" python -c "from pathlib import Path; from app.db import session_scope; from app.services.settings_store import get_setting; s=session_scope(); db=s.__enter__(); assert get_setting(db,'ai')['api_key']=='restore-test-marker'; s.__exit__(None,None,None); assert Path('/data/restore-marker').read_text()=='volume evidence'"
+          export SEO_RESTORE_DB_PASSWORD="$restore_password"
+          export SEO_RESTORE_APP_IMAGE="$(docker inspect --format '{{.Image}}' "$restored_app")"
+          restored_db="$(docker ps -q --filter label=com.docker.compose.project=seo-restore-ci --filter label=com.docker.compose.service=postgres)"
+          export SEO_RESTORE_POSTGRES_IMAGE="$(docker inspect --format '{{.Image}}' "$restored_db")"
+          docker compose -f docker-compose.restore.yml -p seo-restore-ci down -v
           $C down -v
           rm -f .env
 
