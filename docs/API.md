@@ -106,9 +106,14 @@ the current account and project. The most recent 24 hours are protected.
 
 Administrators can configure task profiles using `model_summary`, `model_technical` and `model_content` in the
 existing AI settings. Empty fields use the configured standard model. Profiles share the same provider, AI job
-limits and generation budgets. A failed model request never retries with a different model. `GET /ai/status`
+limits and standard generation budgets. A failed model request never retries with a different model. `GET /ai/status`
 reports model-catalog availability when the provider supplies usable catalog data, and completed task responses
 include the effective model and profile.
+
+`technical_temperature` and `technical_max_output_tokens` optionally override generation settings for
+technical tasks. The UI offers 0.15 and 500 tokens as a starting point. The provider payload is tested
+automatically. Confirm answer quality for the actual model and representative audit cases before adopting
+that budget as an operational default.
 
 Administrators can enable `stream_responses` for background jobs. The API reads
 [Ollama NDJSON](https://docs.ollama.com/api/streaming) or

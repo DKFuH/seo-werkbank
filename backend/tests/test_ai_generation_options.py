@@ -35,6 +35,7 @@ async def test_generation_controls_and_truncation(monkeypatch, provider, base_ur
 @pytest.mark.parametrize("options", [
     {"temperature": "NaN"}, {"temperature": "-0.1"}, {"temperature": "1.01"},
     {"max_output_tokens": "63"}, {"max_output_tokens": "4097"}, {"max_output_tokens": "600.5"},
+    {"technical_temperature": "-0.1"}, {"technical_max_output_tokens": "4097"},
 ])
 def test_admin_settings_reject_invalid_generation_options(client, auth, options):
     response = client.put("/api/settings", headers=auth, json={"ai": options})
@@ -67,6 +68,19 @@ def test_model_catalog_respects_exact_ollama_tags_and_unknown_availability():
     assert profiles["summary"]["available"] is True and profiles["summary"]["uses_default"]
     assert profiles["technical"]["available"] is False
     assert all(item["available"] is None for item in ai.profile_availability(cfg, None))
+
+
+def test_technical_budget_only_overrides_technical_tasks():
+    cfg = {
+        "provider": "ollama", "model": "existing-model", "temperature": "0.35", "max_output_tokens": "800",
+        "technical_temperature": "0.15", "technical_max_output_tokens": "500",
+    }
+    technical, profile = ai.task_configuration(cfg, "explain_issue")
+    default, other_profile = ai.task_configuration(cfg, "content_brief")
+    _, _, request = ai._chat_request(technical, "technical fixture", "system", stream=False)
+    assert profile == "technical" and technical["model"] == cfg["model"]
+    assert request["options"] == {"temperature": 0.15, "num_predict": 500}
+    assert other_profile == "default" and default["max_output_tokens"] == "800"
 
 
 def test_profile_settings_are_validated_and_saved(client, auth):

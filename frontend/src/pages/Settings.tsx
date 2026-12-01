@@ -318,6 +318,23 @@ function AiSettings({ server }: { server: Values }) {
             </Field>)}
           </div>
         </fieldset>}
+        {p !== "none" && <fieldset className="space-y-2">
+          <legend className="text-sm font-semibold">Antwortbudget für technische Analysen</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Technische Temperatur" hint="Leer übernimmt die allgemeine Temperatur.">
+              <Input type="number" min={0} max={1} step="any" value={s.values.technical_temperature ?? ""}
+                onChange={(e) => s.set("technical_temperature", e.target.value)} />
+            </Field>
+            <Field label="Technisches Tokenlimit" hint="Leer übernimmt das allgemeine Limit.">
+              <Input type="number" min={64} max={4096} step={1} value={s.values.technical_max_output_tokens ?? ""}
+                onChange={(e) => s.set("technical_max_output_tokens", e.target.value)} />
+            </Field>
+          </div>
+          <Button type="button" size="sm" onClick={() => {
+            s.set("technical_temperature", "0.15");
+            s.set("technical_max_output_tokens", "500");
+          }}>Richtwert 0,15 und 500 Token übernehmen</Button>
+        </fieldset>}
         {p !== "none" && <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={s.values.stream_responses === "true"}
             onChange={(e) => s.set("stream_responses", String(e.target.checked))} />

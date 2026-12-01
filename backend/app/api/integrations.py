@@ -471,6 +471,8 @@ def write_settings(body: SettingsIn, user: User = Depends(admin_user), db: Sessi
     if "ai" in data:
         try:
             ai.GenerationOptions.model_validate(data["ai"])
+            technical, _ = ai.task_configuration(data["ai"], "explain_issue")
+            ai.GenerationOptions.model_validate(technical)
         except ValidationError as exc:
             raise HTTPException(422, "KI-Temperatur: 0 bis 1. Maximale Ausgabetoken: ganze Zahl zwischen 64 und 4096.") from exc
         for profile in ai.PROFILE_TASKS:
@@ -712,7 +714,8 @@ async def start_ai_job(body: AITaskIn, user: User = Depends(current_user), db: S
     if cfg.get("provider", "none") == "none":
         raise HTTPException(400, "Kein KI-Anbieter eingerichtet (Einstellungen → KI-Anbieter).")
     timeout = get_settings().ai_timeout_seconds
-    request_key = json.dumps([site_id, body.model_dump(mode="json"), cfg.get("provider"), cfg.get("model")], sort_keys=True)
+    controls = {key: cfg.get(key) for key in ("provider", "model", "temperature", "max_output_tokens", "stream_responses")}
+    request_key = json.dumps([site_id, body.model_dump(mode="json"), controls], sort_keys=True)
     dedupe_key = hashlib.sha256(request_key.encode()).hexdigest()
 
     async def perform(ctx: JobContext) -> dict:

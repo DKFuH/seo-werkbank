@@ -26,9 +26,14 @@ PROFILE_TASKS = {
 def task_configuration(cfg: dict, task: str) -> tuple[dict, str]:
     profile = next((name for name, tasks in PROFILE_TASKS.items() if task in tasks), "default")
     configured = cfg.get(f"model_{profile}", "").strip()
-    if not configured:
+    overrides = {"model": configured} if configured else {}
+    if profile == "technical":
+        for key in ("temperature", "max_output_tokens"):
+            if value := cfg.get(f"technical_{key}", "").strip():
+                overrides[key] = value
+    if not overrides:
         return cfg, "default"
-    return {**cfg, "model": configured}, profile
+    return {**cfg, **overrides}, profile
 
 
 def _ollama_tag(model: str) -> str:
