@@ -124,6 +124,24 @@ async def test_crawl_tools_use_saved_data_and_enforce_rest_ownership(client, aut
     assert rule["total"] >= 1 and len(rule["items"]) == 1
     links = await m.get_crawl_links(crawl_id, kind="internal", limit=1)
     assert len(links["items"]) == 1 and links["items"][0]["internal"]
+    added = client.post(f"/api/sites/{site_id}/competitors", headers=auth, json={
+        "name": "MCP portfolio fixture", "url": "https://example.net/company/",
+    })
+    assert added.status_code == 201
+    portfolio = await m.list_competitor_portfolio(site_id, limit=1)
+    assert portfolio["page"] == 1 and portfolio["per_page"] == 1
+    assert portfolio["items"][0]["name"] == "MCP portfolio fixture" and "url" not in portfolio["items"][0]
+    assert await m.get_sitemap_history(site_id)
+    assert "field_coverage" in await m.get_saved_pagespeed_summary(site_id)
+    assert "items" in await m.list_report_snapshots(site_id)
+    created = client.post(f"/api/sites/{site_id}/seo-work", headers=auth, json={
+        "kind": "content", "title": "MCP work fixture", "notes": "private memo", "target_url": f"{crawled['base']}/",
+    })
+    assert created.status_code == 201
+    work = await m.list_seo_work_status(site_id, limit=1)
+    assert work["items"][0]["title"] == "MCP work fixture" and "notes" not in work["items"][0]
+    log_data = await m.get_log_status_totals(site_id)
+    assert "status_counts" in log_data and "top_404" not in log_data
 
     foreign = client.post("/api/auth/register", json={"email": "mcp-other@example.com", "password": "other mcp password"})
     assert foreign.status_code == 201
@@ -134,6 +152,12 @@ async def test_crawl_tools_use_saved_data_and_enforce_rest_ownership(client, aut
         (m.get_crawled_page_metadata, (crawl_id, page_id)),
         (m.get_crawl_rule, (crawl_id, "redirect_loop")),
         (m.get_crawl_links, (crawl_id,)),
+        (m.list_competitor_portfolio, (site_id,)),
+        (m.get_sitemap_history, (site_id,)),
+        (m.get_saved_pagespeed_summary, (site_id,)),
+        (m.list_report_snapshots, (site_id,)),
+        (m.list_seo_work_status, (site_id,)),
+        (m.get_log_status_totals, (site_id,)),
     ):
         with pytest.raises(ValueError, match="resource not accessible"):
             await tool(*args)
@@ -177,6 +201,8 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
                         "get_crawl_rule", {"crawl_id": crawled["crawl_id"], "rule_id": "redirect_loop", "limit": 1},
                     )
                     assert not result.is_error and result.structured_content["total"] >= 1
+                    portfolio = await session.call_tool("list_competitor_portfolio", {"site_id": site_id, "limit": 1})
+                    assert not portfolio.is_error and portfolio.structured_content["per_page"] == 1
         finally:
             server.should_exit = True
             thread.join(timeout=5)
