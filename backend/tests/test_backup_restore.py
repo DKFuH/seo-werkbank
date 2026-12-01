@@ -94,6 +94,23 @@ def test_restore_extractor_executes_against_empty_target(snapshot, monkeypatch):
     assert (marker, 1000, 1000) in ownership_changes and (root, 1000, 1000) in ownership_changes
 
 
+def test_status_export_verifies_backup_without_claiming_restore(snapshot, monkeypatch):
+    _, prepare, _, source = snapshot
+    import maintenance_status
+
+    prepare()
+    status_dir = source / "status"
+    monkeypatch.setattr(sys, "argv", ["maintenance_status.py", "--status-dir", str(status_dir),
+                                    "--backup-dir", str(source), "--backup-id", BACKUP_ID])
+    assert maintenance_status.main() == 0
+    path = status_dir / "maintenance-status.json"
+    status = json.loads(path.read_text(encoding="utf-8"))
+    assert status["backup"]["integrity"] == "verified"
+    assert status["backup"]["size_bytes"] > 0
+    assert "restore_test_at" not in status["backup"]
+    assert str(source) not in path.read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize(("path", "member_type"), [
     ("/unexpected", tarfile.REGTYPE), ("parent/../unexpected", tarfile.REGTYPE),
     ("unexpected-link", tarfile.SYMTYPE), ("unexpected-device", tarfile.CHRTYPE),

@@ -125,6 +125,7 @@ jobs:
           set -e
           # Full stack has its own Compose project and persistent volumes.
           python scripts/full_stack.py init
+          python scripts/maintenance_status.py
           C="docker compose -f docker-compose.full.yml"
           if ! $C config --quiet; then
             echo "::error::Full-stack Compose configuration is invalid"
@@ -154,6 +155,11 @@ jobs:
           python scripts/full_stack.py backup --destination "$backup_dir"
           backup_id="$(python scripts/full_stack.py backup-list --destination "$backup_dir" | cut -f1)"
           python scripts/full_stack.py backup-verify "$backup_id" --destination "$backup_dir"
+          python scripts/maintenance_status.py --backup-dir "$backup_dir" --backup-id "$backup_id"
+          $C up -d --wait --wait-timeout 90 app
+          admin_token="$(curl -fsS -X POST http://127.0.0.1:8000/api/auth/register +            -H 'Content-Type: application/json' +            -d '{"email":"maintenance-ci@example.com","password":"restore status fixture password"}' +            | python -c "import json, sys; print(json.load(sys.stdin)['access_token'])")"
+          curl -fsS http://127.0.0.1:8000/api/admin/maintenance/status -H "Authorization: Bearer $admin_token" +            | python -c "import json, sys; s=json.load(sys.stdin); assert s['fresh']; assert s['status']['backup']['integrity']=='verified'; assert s['status']['backup']['restore_test_at'] is None"
+          unset admin_token
           restore_env="$(mktemp)"
           restore_password="$(openssl rand -hex 32)"
           printf 'POSTGRES_PASSWORD=%s\n' "$restore_password" > "$restore_env"
