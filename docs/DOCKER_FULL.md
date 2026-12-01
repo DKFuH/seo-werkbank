@@ -127,6 +127,18 @@ Docker-Projektlabels zur Zuordnung der Testressourcen. Nach Fehlern können Teil
 Zielprojekts zur Diagnose erhalten bleiben. Verwende für einen erneuten Test ein neues Ziel.
 In-place-Restore und automatische Aufbewahrung sind weiterhin separate Schritte.
 
+### Aufbewahrung vorab prüfen
+
+```bash
+python scripts/full_stack.py backup-prune --destination /pfad/zu/backups --days 14 --keep-min 3 --dry-run
+```
+
+Der Befehl gibt einen JSON-Plan aus. Nur Sicherungen mit bestandener Dateigrößen- und
+SHA-256-Prüfung können als Kandidaten erscheinen. Kandidaten müssen älter als die
+Altersgrenze sein. Die angegebene Mindestanzahl der neuesten geprüften Sicherungen
+bleibt stets geschützt. Ungültige Sicherungen werden separat ausgewiesen und zählen
+nicht zur Mindestanzahl. `backup-prune` unterstützt zunächst ausschließlich die Vorschau.
+
 ## Internes SearXNG
 
 - JSON-Antwortformat für die SERP-Analyse ist in
