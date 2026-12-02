@@ -66,7 +66,8 @@ export default function Maintenance() {
             ? "Die Statusdatei trägt einen Zeitpunkt in der Zukunft." : "Die Statusdatei ist älter als 24 Stunden."} Die Werte sind nicht aktuell bestätigt.</Notice>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Deployment" value={label(deployment.phase)} tone={deployment.phase === "healthy" && data.fresh ? "good" : deployment.phase === "failed" ? "bad" : "warn"} />
-            <Stat label="Update" value={deployment.update_available == null ? "Unbekannt" : deployment.update_available ? "Verfügbar" : "Keines gemeldet"} />
+            <Stat label="Update" value={deployment.update_check === "failed" ? "Prüfung fehlgeschlagen"
+              : deployment.update_available == null ? "Unbekannt" : deployment.update_available ? "Kanalstand weicht ab" : "Aktuell"} />
             <Stat label="Backup" value={label(backup.integrity)} tone={backup.integrity === "verified" && data.fresh ? "good" : backup.integrity === "failed" ? "bad" : "warn"} />
             <Stat label="Restore-Test" value={backup.restore_test_at ? fmtDateTime(backup.restore_test_at) : "Nicht verzeichnet"} />
           </div>
@@ -76,6 +77,7 @@ export default function Maintenance() {
               ["Commit des laufenden Containers", deployment.running_commit],
               ["Zuletzt bestätigter Deployment-Commit", deployment.deployed_commit],
               ["Ziel-Commit", deployment.target_commit],
+              ["Commit am Update-Kanal", deployment.available_commit],
               ["Image des laufenden Containers", deployment.running_image_id],
               ["Zuletzt bestätigtes Deployment-Image", deployment.deployed_image_id],
               ["Startzeit der App", fmtDateTime(deployment.started_at)],
