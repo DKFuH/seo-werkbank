@@ -7,12 +7,14 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from backup_capture import capture_backup
 from backup_integrity import BackupError, backup_project, list_backups, verify_backup
 from deployment_state import DeploymentError, read_state
 from full_stack import ROOT, ComposeContext
+from proxy_maintenance import publish_page
 from stack_update import UpdateStack, maintenance_lock, run_update, state_path
 
 sys.path.insert(0, str(ROOT / "backend"))
@@ -41,6 +43,13 @@ class Worker:
         inbox = self.request.parent
         if any(inbox.is_relative_to(path) or path.is_relative_to(inbox) for path in (self.control.parent, self.backups)):
             raise DeploymentError("Keep the app-writable inbox separate from backup and status directories.")
+        proxy_dir = args.proxy_maintenance_dir.resolve(strict=True) if args.proxy_maintenance_dir else None
+        if proxy_dir is not None and (not proxy_dir.is_dir() or any(
+            proxy_dir.is_relative_to(path) or path.is_relative_to(proxy_dir)
+            for path in (inbox, self.control.parent, self.backups)
+        )):
+            raise DeploymentError("Use a separate public directory for the proxy maintenance page.")
+        self.proxy_page = proxy_dir / "current.html" if proxy_dir else None
         self.actions = DEFAULT_ACTIONS + (UPDATE_ACTIONS if args.enable_updates else ())
         old = read_message(self.control) or {}
         self.latest = old["latest"] if isinstance(old.get("latest"), dict) else None
@@ -60,6 +69,29 @@ class Worker:
                 return
             time.sleep(2)
         raise DeploymentError("The app did not return healthy on the expected image.")
+
+    def reconcile_proxy(self) -> None:
+        page = self.proxy_page
+        if page is None or not page.is_file():
+            return
+        try:
+            image, health = self.stack.app()
+            if health != "healthy":
+                raise DeploymentError("App unavailable after maintenance.")
+            self.stack.verify_app(image)
+        except (OSError, DeploymentError):
+            publish_page(page, "failed")
+        else:
+            page.unlink(missing_ok=True)
+
+    @contextmanager
+    def outage(self, action: str):
+        if self.proxy_page is not None:
+            publish_page(self.proxy_page, action)
+        try:
+            yield
+        finally:
+            self.reconcile_proxy()
 
     def refresh(self, *, check_update: bool = False, backup_id: str | None = None) -> None:
         args = [sys.executable, str(ROOT / "scripts" / "maintenance_status.py"), "--inspect-compose",
@@ -86,7 +118,8 @@ class Worker:
     def execute(self, action: str, backup_id: str | None) -> dict:
         with_backup = {"backup_id": backup_id} if backup_id else {}
         if action in UPDATE_ACTIONS:
-            result = run_update(self.stack, self.backups, backup_id, resume=action == "resume_update")
+            result = run_update(self.stack, self.backups, backup_id, resume=action == "resume_update",
+                                deployment_window=lambda: self.outage("update"))
             return {"backup_id": result.backup_id, "recovery_image_id": result.recovery_image_id}
         with maintenance_lock(ROOT / "data" / "maintenance.lock"):
             project = self.args.project_name
@@ -101,19 +134,21 @@ class Worker:
                 return {"backup_id": state.backup_id, "recovery_image_id": state.recovery_image_id}
             elif action == "restart_app":
                 image, _ = self.stack.app()
-                self.stack.run([*self.stack.compose, "restart", "--timeout", "90", "app"], "Restart selected app")
-                self.wait_for_app(image)
+                with self.outage("restart_app"):
+                    self.stack.run([*self.stack.compose, "restart", "--timeout", "90", "app"], "Restart selected app")
+                    self.wait_for_app(image)
             elif action == "backup":
                 image, health = self.stack.app()
                 if health != "healthy":
                     raise DeploymentError("The app must be healthy before making a browser-initiated backup.")
-                try:
-                    self.stack.run([*self.stack.compose, "stop", "--timeout", "90", "app"], "Stop selected app")
-                    backup_id = capture_backup(ROOT, self.backups, self.stack.compose, self.stack.env)
-                    with_backup = {"backup_id": backup_id}
-                finally:
-                    self.stack.run([*self.stack.compose, "start", "app"], "Start selected app")
-                    self.wait_for_app(image)
+                with self.outage("backup"):
+                    try:
+                        self.stack.run([*self.stack.compose, "stop", "--timeout", "90", "app"], "Stop selected app")
+                        backup_id = capture_backup(ROOT, self.backups, self.stack.compose, self.stack.env)
+                        with_backup = {"backup_id": backup_id}
+                    finally:
+                        self.stack.run([*self.stack.compose, "start", "app"], "Start selected app")
+                        self.wait_for_app(image)
         return with_backup
 
     def step(self) -> None:
@@ -169,6 +204,7 @@ def main() -> int:
     parser.add_argument("-f", "--compose-file", action="append", type=Path, default=[])
     parser.add_argument("--env-file", type=Path)
     parser.add_argument("--enable-updates", action="store_true")
+    parser.add_argument("--proxy-maintenance-dir", type=Path)
     args = parser.parse_args()
     stopping = False
 
@@ -182,8 +218,15 @@ def main() -> int:
         with maintenance_lock(ROOT / "data" / "maintenance-console.lock"):
             worker = Worker(args)
             worker.publish()
+            next_probe = 0.0
             try:
                 while not stopping:
+                    if time.monotonic() >= next_probe:
+                        with suppress(DeploymentError):
+                            if worker.proxy_page is not None and worker.proxy_page.is_file():
+                                with maintenance_lock(ROOT / "data" / "maintenance.lock"):
+                                    worker.reconcile_proxy()
+                        next_probe = time.monotonic() + 15
                     worker.step()
                     worker.publish()
                     time.sleep(2)

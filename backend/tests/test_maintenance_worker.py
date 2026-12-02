@@ -16,7 +16,8 @@ def worker(monkeypatch, tmp_path):
         path.mkdir()
     monkeypatch.setattr(maintenance_worker, "ROOT", folders["checkout"])
     args = Namespace(backup_dir=folders["backups"], request_dir=folders["requests"], status_dir=folders["status"],
-                     project_name="fixture-stack", compose_file=[], env_file=None, enable_updates=False)
+                     project_name="fixture-stack", compose_file=[], env_file=None, enable_updates=False,
+                     proxy_maintenance_dir=None)
     instance = maintenance_worker.Worker(args)
     return maintenance_worker, instance, args
 
@@ -65,3 +66,48 @@ def test_worker_restarts_app_after_failed_capture(worker, monkeypatch):
         ["stop", "--timeout", "90", "app"], ["start", "app"],
     ]
     assert calls[-1] == image
+
+
+def test_restart_publishes_proxy_page_until_app_is_verified(worker, monkeypatch, tmp_path):
+    module, _, args = worker
+    proxy_dir = tmp_path / "nginx-page"
+    proxy_dir.mkdir()
+    args.proxy_maintenance_dir = proxy_dir
+    instance = module.Worker(args)
+    page = proxy_dir / "current.html"
+    image = "sha256:" + "1" * 64
+    monkeypatch.setattr(instance.stack, "app", lambda: (image, "healthy"))
+    monkeypatch.setattr(instance.stack, "verify_app", lambda expected: None)
+    monkeypatch.setattr(instance, "wait_for_app", lambda expected: None)
+
+    def restart(command, phase):
+        assert "App-Neustart läuft" in page.read_text(encoding="utf-8")
+
+    monkeypatch.setattr(instance.stack, "run", restart)
+    instance.execute("restart_app", None)
+    assert not page.exists()
+
+
+def test_unhealthy_app_leaves_failure_page_until_recovery(worker, monkeypatch, tmp_path):
+    module, _, args = worker
+    proxy_dir = tmp_path / "nginx-page"
+    proxy_dir.mkdir()
+    args.proxy_maintenance_dir = proxy_dir
+    instance = module.Worker(args)
+    page = proxy_dir / "current.html"
+    image = "sha256:" + "1" * 64
+    monkeypatch.setattr(instance.stack, "app", lambda: (image, "exited"))
+    monkeypatch.setattr(instance.stack, "run", lambda *args: None)
+
+    def failed(expected):
+        assert page.is_file()
+        raise module.DeploymentError("App unavailable")
+
+    monkeypatch.setattr(instance, "wait_for_app", failed)
+    with pytest.raises(module.DeploymentError, match="App unavailable"):
+        instance.execute("restart_app", None)
+    assert "Anwendung derzeit nicht verfügbar" in page.read_text(encoding="utf-8")
+    monkeypatch.setattr(instance.stack, "app", lambda: (image, "healthy"))
+    monkeypatch.setattr(instance.stack, "verify_app", lambda expected: None)
+    instance.reconcile_proxy()
+    assert not page.exists()
