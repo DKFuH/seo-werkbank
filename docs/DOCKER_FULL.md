@@ -166,6 +166,47 @@ Auftrag als unterbrochen sichtbar. Prüfe dann den App-Status vor einem neuen Au
 Isolierte Restores und die tatsächliche Durchführung eines Rollbacks bleiben
 separate Host-Abläufe.
 
+### Geplante Wartung hinter Nginx anzeigen
+
+Lege auf dem Host das Verzeichnis `/var/lib/seo-werkbank/maintenance-page` an.
+Der Benutzer des Wartungsdienstes braucht Schreibrechte. Nginx braucht Lese- und
+Suchrechte. Verwende ein eigenes Verzeichnis für die öffentlich ausgelieferte
+Wartungsseite. Erweitere den bestehenden Startbefehl des Wartungsdienstes um
+`--proxy-maintenance-dir /var/lib/seo-werkbank/maintenance-page`.
+
+Binde im **bestehenden Nginx-HTTPS-Virtual-Host** die beiden Snippets ein. Setze
+den absoluten Checkout-Pfad entsprechend deiner Installation und ergänze die
+Location-Datei in jedem Location-Block, der Anfragen an die App weiterleitet.
+Behalte den vorhandenen Upstream, TLS und die Proxy-Header bei.
+
+```nginx
+# Im bestehenden server-Block
+include /opt/seo-werkbank/deploy/nginx/maintenance-server.conf;
+
+# Im bestehenden location-Block für den App-Upstream
+include /opt/seo-werkbank/deploy/nginx/maintenance-location.conf;
+```
+
+Prüfe die Nginx-Konfiguration mit `nginx -t`, bevor du sie neu lädst. Die
+Snippets verwenden Nginx-Dateiprüfung, interne Fehlerseiten und
+`add_header ... always` für die 503-Antwort.
+[Nginx-Fehlerseiten](https://nginx.org/en/docs/http/ngx_http_core_module.html#error_page)
+[Nginx-Antwortheader](https://nginx.org/en/docs/http/ngx_http_headers_module.html#add_header)
+
+Der Wartungsdienst veröffentlicht die Seite vor dem Anhalten oder Ersetzen
+der App. Bei Updates beginnt die Unterbrechung erst nach dem erfolgreichen
+Build. Neue Anfragen in dieser Phase erhalten HTTP 503 mit `Retry-After: 15`.
+Die statische Seite lädt sich alle 15 Sekunden neu. Sobald Container-Healthcheck
+und Datenbankverbindung bestätigt sind, nimmt Nginx den normalen Betrieb wieder
+auf. Schlägt der Wiederanlauf fehl, erscheint ein Fehlertext. Der laufende
+Wartungsdienst prüft die App in diesem Fall weiter. Ein Upstream-Ausfall ohne
+Wartungsseite bleibt am üblichen Nginx-Fehlercode erkennbar.
+
+Wird der Wartungsdienst hart beendet, startet die Gesundheitsprüfung beim
+nächsten regulären Dienststart wieder. Bleibt dabei eine Wartungssperre bestehen,
+prüfe den Host und die laufenden Wartungsprozesse nach dem Abschnitt zum
+Update-Wiederanlauf.
+
 `--inspect-compose` erfasst im ausgewählten Compose-Projekt App, PostgreSQL und SearXNG.
 Die Oberfläche zeigt den ausgecheckten Commit, das tatsächlich laufende App-Image, die Startzeit
 und den letzten Docker-Healthcheck. Der Container-Commit ist verfügbar, wenn das Image das
