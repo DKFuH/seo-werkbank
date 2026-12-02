@@ -53,6 +53,7 @@ class McpToken(Base):
     password_version: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
+    allow_action_requests: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Competitor(Base):

@@ -284,6 +284,10 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
                     await session.initialize()
                     result = await session.call_tool("get_saved_search_performance", {"site_id": site_id, **period})
                     assert not result.is_error and result.structured_content == {**expected_performance, "requested_period": period}
+                    module = await session.call_tool("get_project_module", {"site_id": site_id, "view": "tracking_rendering"})
+                    assert not module.is_error and module.structured_content["view"] == "tracking_rendering"
+                    denied = await session.call_tool("request_project_crawl", {"site_id": site_id})
+                    assert denied.is_error
                     assert client.delete(f"/api/mcp/tokens/{issued.json()['id']}", headers=auth).status_code == 204
                     result = await session.call_tool("get_saved_search_performance", {"site_id": site_id, **period})
                     assert result.is_error

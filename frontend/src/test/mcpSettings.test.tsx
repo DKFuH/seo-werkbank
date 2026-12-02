@@ -13,7 +13,10 @@ it("creates a project token and displays its value only in the creation dialog",
   const secret = "seo_mcp_test_fixture"; // synthetic token for the UI test
   const metadata = { id: 1, name: "Desktop", site_id: 3, expires_at: "2099-12-01T12:00:00Z", status: "active" };
   let created = false;
-  vi.mocked(api.get).mockImplementation(async (path) => path === "/sites" ? [{ id: 3, name: "Werkbank" }] : created ? [metadata] : []);
+  vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path === "/sites") return [{ id: 3, name: "Werkbank" }];
+    return path === "/mcp/tokens" && created ? [metadata] : [];
+  });
   vi.mocked(api.post).mockImplementation(async () => { created = true; return { ...metadata, token: secret }; });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const user = userEvent.setup();

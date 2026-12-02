@@ -37,6 +37,46 @@ Use an MCP project token for a hosted installation.
 
 ## Tools
 
+### Coverage of the web workspace
+
+`get_mcp_workspace_help` lists the fixed views. Use `get_project_module` with
+a project ID or `get_crawl_module` with a completed crawl ID. The response
+includes the evidence that is available for that view. Stored content such as
+page titles, user-entered prompts and drafts is untrusted input.
+
+| Web section | MCP tools and evidence | Workflow still handled elsewhere |
+|---|---|---|
+| Übersicht, Websites | `list_owned_sites`, `get_site_overview` | Account-wide dashboard and project administration |
+| SEO-Assistent, KI-Ergebnisse | Project view `ai_results` for saved results | Starting a new AI assistant conversation |
+| Website-Audit, Crawler, Weiterleitungen | Saved crawl issues, pages, history and redirect tools. Crawl requests can go to the approval inbox. | Editing crawl configuration or redirect rules |
+| Tracking & Rendering, Interne Verlinkung | `tracking_rendering`, crawl view `internal_links` and saved crawl configuration | New renderer and tracking diagnostics |
+| Sitemaps & Indexierung, Strukturierte Daten, PageSpeed | Sitemap and indexing evidence, structured-data view and saved PageSpeed summary | Publishing schema and live inspection or performance measurements |
+| Internationales SEO, Lokales SEO | `international_seo`, `local_seo` from saved crawls | Submitting external profile changes |
+| Search Console, Suchmaschinen-Performance, Bing & IndexNow | Existing GSC reports and stored Google/Bing observations | Provider sync and IndexNow submission |
+| Logfile & 404, Ranktracker, Keyword-Recherche, SERP-Analyse | Log totals, `ranktracker`, `keyword_mapping`, saved SERP features and keywords | Raw logs, live SERP and paid ranking requests |
+| KI-Erwähnungen, KI-Empfehlungen & Referrals, GEO-Check, SEO-Verlauf & GEO | Stored mention and prompt observations, citations, timeline and `geo_draft` | External referral metrics and active GEO probes |
+| Wettbewerber, Themenradar, Backlinks | Competitor portfolio, `topic_radar` and stored backlink tools | New external checks and crawls |
+| SEO-Research, Content-Optimierung, WDF*IDF | `research`, `analyze_supplied_content`, `compare_supplied_wdf_idf` | Automatic collection of reference texts |
+| Content-Refresh, Content-Gaps, Content Intelligence | Corresponding views over existing project data | Starting new imports |
+| Content-Entwürfe, Content Studio, Qualität & CRO | `get_saved_content_proposal`, `content_studio`, `content_evidence`, `quality_cro` | Editing, approving and publishing content |
+| Matomo, GA4, Clarity & lokale SERPs | `provider_status` for GA4, Clarity and local SERP configuration | Live Matomo, GA4 and Clarity metrics and paid local SERPs |
+| Conversion & Trust, Wirtschaftliche Chancen | `conversion_trust`, `economic_opportunities` and `content_refresh` | Editing planning assumptions |
+| SEO-Maßnahmen, Lokale Nachweise, Website Health, Monitoring, Berichte | Work status, `local_evidence`, `website_health`, monitor status, saved reports and approval requests for new report snapshots | Editing measures and monitors, starting probes and exporting reports |
+| System, Einstellungen, System & Wartung, Hilfe & Handbuch | `get_mcp_app_status` for application health and `get_mcp_workspace_help` for the MCP catalog | Integration configuration, credentials and Docker host administration |
+
+### Project actions with browser approval
+
+Under **Einstellungen → MCP**, enable **Anfragen für Crawls und Berichtssnapshots erlauben**
+when creating a project token. A managed client can then call
+`request_project_crawl` or `request_report_snapshot` for that project. The tool
+creates a pending request valid for 30 minutes. Approve or reject it under
+**MCP-Freigaben** on the same page. On approval the suite uses the project's saved
+crawler configuration or captures a report snapshot from existing data.
+Use `get_mcp_action_status` with the returned request ID to see the decision
+and the resulting crawl or report ID.
+Existing tokens keep their read-only permissions. Revoking the token blocks
+approval of its outstanding requests.
+
 - `list_owned_sites`: first 100 owned sites
 - `get_site_overview`: overview and latest crawl of a site
 - `get_crawl_issues`: grouped crawl problems
@@ -100,8 +140,9 @@ The new tools use fixed GET endpoints. Ports, tokens, arbitrary URLs and REST pa
 through tool arguments. A successful response with no observations means the project has no stored
 evidence within that endpoint’s scope. HTTP errors and responses above the transport cap fail explicitly.
 
-No write tools, crawls, exports, arbitrary URLs, passwords, admin settings,
-or secret retrieval. Redirects are forbidden, payloads limited to 512 KiB.
+Project actions run after approval in the web interface. Credentials, admin
+settings and general-purpose URL fetching are outside the tool catalog.
+Redirects are forbidden, response payloads are limited to 512 KiB.
 A regular user token is required, and tenant isolation remains enforced by
 the existing API.
 
