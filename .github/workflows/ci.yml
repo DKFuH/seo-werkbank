@@ -51,7 +51,8 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    # This job builds and verifies its own image. Run it independently of hosted runner capacity for the platform matrix.
+    needs: frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t seo-toolkit:ci .
