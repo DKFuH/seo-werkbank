@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import subprocess
 import sys
 import time
@@ -46,8 +47,8 @@ class Worker:
         if self.latest and self.latest.get("phase") == "running":
             self.latest["phase"] = "interrupted"
 
-    def publish(self) -> None:
-        write_control(self.control, {"heartbeat": int(time.time()), "actions": self.actions, "latest": self.latest,
+    def publish(self, *, online: bool = True) -> None:
+        write_control(self.control, {"heartbeat": int(time.time()) if online else 0, "actions": self.actions, "latest": self.latest,
                                      "project": self.args.project_name})
 
     def wait_for_app(self, expected: str) -> None:
@@ -169,15 +170,25 @@ def main() -> int:
     parser.add_argument("--env-file", type=Path)
     parser.add_argument("--enable-updates", action="store_true")
     args = parser.parse_args()
+    stopping = False
+
+    def request_stop(_signal, _frame):
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, request_stop)
     try:
         # Keep the worker's trust configuration outside the app-writable inbox.
         with maintenance_lock(ROOT / "data" / "maintenance-console.lock"):
             worker = Worker(args)
             worker.publish()
-            while True:
-                worker.step()
-                worker.publish()
-                time.sleep(2)
+            try:
+                while not stopping:
+                    worker.step()
+                    worker.publish()
+                    time.sleep(2)
+            finally:
+                worker.publish(online=False)
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError):

@@ -282,6 +282,7 @@ jobs:
           done
           unset admin_token
           kill "$worker_pid"
+          wait "$worker_pid"
           trap - EXIT
           $C down -v
           rm -f .env
