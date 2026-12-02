@@ -122,8 +122,12 @@ python scripts/maintenance_status.py --inspect-compose --backup-dir /pfad/zu/bac
 In der App lesen Administratoren den Status unter **System & Wartung**. Das eingebundene
 Verzeichnis enthält ausschließlich den Status. Die Datei enthält ausschließlich freigegebene
 Metadaten und ist für die unprivilegierte App lesbar. Speichere dort keine Sicherungen oder
-Schlüssel. Eine erfolgreiche SHA-256-Prüfung bestätigt die Integrität der Dateien. Einen
-Restore-Test weist die Oberfläche nur mit einem eigenen Testzeitpunkt aus.
+Schlüssel. Eine erfolgreiche SHA-256-Prüfung bestätigt die Integrität der Dateien.
+Nach erfolgreichem isoliertem Restore speichert der Host für das Quellprojekt
+den Testzeitpunkt und die getestete Backup-ID im Backup-Verzeichnis. Der nächste
+Status-Export mit einer Backup-ID desselben Projekts zeigt beide Werte an.
+Bei einem schreibgeschützten Backup-Ziel bleibt der Restore möglich und der
+Host meldet, dass er die Bestätigung nicht speichern konnte.
 
 `--inspect-compose` erfasst im ausgewählten Compose-Projekt App, PostgreSQL und SearXNG.
 Die Oberfläche zeigt den ausgecheckten Commit, das tatsächlich laufende App-Image, die Startzeit

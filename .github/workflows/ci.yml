@@ -177,7 +177,6 @@ jobs:
           python scripts/maintenance_status.py --inspect-compose --backup-dir "$backup_dir" --backup-id "$backup_id"
           curl -fsS http://127.0.0.1:8000/api/admin/maintenance/status -H "Authorization: Bearer $admin_token" |
             python -c "import json, sys; s=json.load(sys.stdin); assert s['fresh']; b=s['status']['backup']; assert b['integrity']=='verified' and b['restore_test_at'] is None; c=s['status']['components']; assert c['app']=='healthy' and c['postgres']=='healthy' and c['searxng'] in ('running','healthy'); d=s['status']['deployment']; assert d['checked_out_commit'] and d['running_image_id'] and d['started_at'] and d['last_healthcheck_at']"
-          unset admin_token
           # Exercise recovery in this disposable stack. The checkout already contains the fixture revision.
           python - "$backup_dir" "$backup_id" <<'PY'
           import sys
@@ -222,6 +221,10 @@ jobs:
           printf 'POSTGRES_PASSWORD=%s\n' "$restore_password" > "$restore_env"
           python scripts/full_stack.py restore "$backup_id" --destination "$backup_dir" \
             --target-project seo-restore-ci --env-file "$restore_env"
+          python scripts/maintenance_status.py --inspect-compose --backup-dir "$backup_dir" --backup-id "$backup_id"
+          curl -fsS http://127.0.0.1:8000/api/admin/maintenance/status -H "Authorization: Bearer $admin_token" |
+            python -c "import json, sys; b=json.load(sys.stdin)['status']['backup']; assert b['restore_test_at']; assert b['restore_test_backup_id']==sys.argv[1]" "$backup_id"
+          unset admin_token
           restored_app="$(docker ps -q --filter label=com.docker.compose.project=seo-restore-ci --filter label=com.docker.compose.service=app)"
           test -n "$restored_app"
           docker exec "$restored_app" python -c "from pathlib import Path; from app.db import session_scope; from app.services.settings_store import get_setting; s=session_scope(); db=s.__enter__(); assert get_setting(db,'ai')['api_key']=='restore-test-marker'; s.__exit__(None,None,None); assert Path('/data/restore-marker').read_text()=='volume evidence'"

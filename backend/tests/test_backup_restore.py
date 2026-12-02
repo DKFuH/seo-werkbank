@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-BACKUP_ID = "20261201T120000Z-1042abcd"
+BACKUP_ID = "20200101T120000Z-1042abcd"
 TARGET = "seo-restore-fixture"
 PASSWORD = "fixture-target-password-only"  # noqa: S105 - synthetic fixture
 
@@ -113,6 +113,22 @@ def test_status_export_verifies_backup_without_claiming_restore(snapshot, monkey
     assert status["backup"]["size_bytes"] > 0
     assert "restore_test_at" not in status["backup"]
     assert str(source) not in path.read_text(encoding="utf-8")
+
+    from backup_integrity import record_restore_test
+
+    record_restore_test(source, "unrelated-fixture", BACKUP_ID)
+    assert maintenance_status.main() == 0
+    assert "restore_test_at" not in json.loads(path.read_text(encoding="utf-8"))["backup"]
+
+    record_restore_test(source, "fixture-source", BACKUP_ID)
+    assert maintenance_status.main() == 0
+    status = json.loads(path.read_text(encoding="utf-8"))["backup"]
+    assert status["restore_test_backup_id"] == BACKUP_ID and status["restore_test_at"]
+    record = source / ".restore-verified-fixture-source.json"
+    record.write_text(json.dumps({"schema_version": 1, "backup_id": BACKUP_ID, "tested_at": "2099-12-01T12:00:00Z"}),
+                      encoding="utf-8")
+    assert maintenance_status.main() == 0
+    assert "restore_test_at" not in json.loads(path.read_text(encoding="utf-8"))["backup"]
 
 
 @pytest.mark.parametrize(("path", "member_type"), [

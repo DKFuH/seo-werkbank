@@ -6,11 +6,13 @@ import json
 import os
 import re
 import stat
+import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 _BACKUP_ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}")
 _SHA256 = re.compile(r"[a-f0-9]{64}")
+_PROJECT = re.compile(r"[a-z0-9][a-z0-9_-]*")
 _REQUIRED = {"database.dump", "app-data.tar.gz"}
 _ALLOWED = _REQUIRED | {"compose.tar.gz"}
 _MANIFEST_LIMIT = 32_768
@@ -75,10 +77,18 @@ def list_backups(root: Path) -> list[tuple[str, str]]:
 
 
 def verify_backup(root: Path, backup_id: str) -> int:
+    return _verify_artifacts(root / backup_id, read_backup_manifest(root, backup_id)["artifacts"])
+
+
+def read_backup_manifest(root: Path, backup_id: str) -> dict:
     if _BACKUP_ID.fullmatch(backup_id) is None:
         raise BackupError("Invalid backup ID.")
-    directory = root / backup_id
-    return _verify_artifacts(directory, _valid_manifest(directory, backup_id)["artifacts"])
+    return _valid_manifest(root / backup_id, backup_id)
+
+
+def backup_project(root: Path, backup_id: str) -> str | None:
+    project = read_backup_manifest(root, backup_id).get("project")
+    return project if isinstance(project, str) and _PROJECT.fullmatch(project) else None
 
 
 def _verify_artifacts(directory: Path, artifacts: dict) -> int:
@@ -156,6 +166,51 @@ def plan_retention(root: Path, days: int, keep_min: int, now: datetime | None = 
 
 def _backup_timestamp(backup_id: str) -> datetime:
     return datetime.strptime(backup_id.split("-", 1)[0], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+
+
+def _restore_record_path(destination: Path, project: str) -> Path:
+    if _PROJECT.fullmatch(project) is None:
+        raise BackupError("Invalid source project for restore verification.")
+    return destination / f".restore-verified-{project}.json"
+
+
+def record_restore_test(destination: Path, project: str, backup_id: str) -> None:
+    path = _restore_record_path(destination, project)
+    if _BACKUP_ID.fullmatch(backup_id) is None:
+        raise BackupError("Invalid backup ID.")
+    payload = {"schema_version": 1, "backup_id": backup_id, "tested_at": datetime.now(UTC).isoformat()}
+    fd, filename = tempfile.mkstemp(dir=destination, prefix=".restore-")
+    temporary = Path(filename)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def read_restore_test(destination: Path, project: str) -> dict[str, str]:
+    path = _restore_record_path(destination, project)
+    try:
+        _entry(path, expected_directory=False)
+        with path.open("rb") as stream:
+            raw = stream.read(1025)
+        if len(raw) > 1024:
+            return {}
+        payload = json.loads(raw)
+        if not isinstance(payload, dict) or set(payload) != {"schema_version", "backup_id", "tested_at"}:
+            return {}
+        backup_id = payload["backup_id"]
+        if type(payload["schema_version"]) is not int or payload["schema_version"] != 1 or not _BACKUP_ID.fullmatch(backup_id):
+            return {}
+        tested = datetime.fromisoformat(payload["tested_at"])
+        if tested.tzinfo is None or not _backup_timestamp(backup_id) <= tested <= datetime.now(UTC):
+            return {}
+    except (OSError, ValueError, TypeError):
+        return {}
+    return {"restore_test_at": tested.astimezone(UTC).isoformat(), "restore_test_backup_id": backup_id}
 
 
 def apply_retention(root: Path, repository: Path, days: int, keep_min: int, *,

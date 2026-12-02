@@ -21,6 +21,7 @@ MAX_AGE = timedelta(hours=24)
 MAX_CLOCK_SKEW = timedelta(minutes=5)
 Commit = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{7,40}$")]
 ImageID = Annotated[str, StringConstraints(pattern=r"^sha256:[a-f0-9]{64}$")]
+BackupID = Annotated[str, StringConstraints(pattern=r"^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}$")]
 
 
 class DeploymentStatus(BaseModel):
@@ -48,6 +49,7 @@ class BackupStatus(BaseModel):
     size_bytes: int | None = Field(default=None, ge=0)
     integrity: Literal["unknown", "verified", "failed"] = "unknown"
     restore_test_at: AwareDatetime | None = None
+    restore_test_backup_id: BackupID | None = None
 
 
 ContainerStatus = Literal["unknown", "running", "available", "healthy", "unavailable"]
