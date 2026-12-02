@@ -21,6 +21,7 @@ _VOLUME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
 _DUMP = 'exec pg_dump --format=custom -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 _DB_SIZE = ('exec psql -X -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" '
             "-c 'SELECT pg_database_size(current_database())'")
+_CHECK_KEY = 'test -f "$1" && test -s "$1" && test ! -L "$1"'
 
 
 def _environment(container: dict) -> dict[str, str]:
@@ -84,6 +85,10 @@ def capture_backup(repository: Path, destination: Path, compose_argv: list[str],
         helper = ["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only",
                   "--log-driver", "none", "--security-opt", "no-new-privileges:true",
                   "--mount", f"type=volume,source={volume},target=/data,readonly"]
+        external_key = bool(app_env.get("SEO_MASTER_KEY", "").strip())
+        if not external_key:
+            run([*helper, "--entrypoint", "sh", db["Image"], "-c", _CHECK_KEY, "backup",
+                 "/data/.integration_master_key"], "Check local integration master-key file")
         pg = [*compose_argv, "exec", "-T", "postgres"]
         db_size = int(run([*pg, "sh", "-c", _DB_SIZE], "Measure PostgreSQL database"))
         app_size = int(run([*helper, "--entrypoint", "du", db["Image"], "-sk", "/data"], "Measure app volume").split()[0]) * 1024
@@ -120,7 +125,7 @@ def capture_backup(repository: Path, destination: Path, compose_argv: list[str],
         manifest = {"schema_version": 1, "backup_id": backup_id, "project": project,
                     "app_image_id": app["Image"], "postgres_image_id": db["Image"],
                     "contains_sensitive_app_data": True,
-                    "external_master_key_configured": bool(app_env.get("SEO_MASTER_KEY")), "artifacts": artifacts}
+                    "external_master_key_configured": external_key, "artifacts": artifacts}
         with (directory / "manifest.json").open("x", encoding="utf-8") as stream:
             json.dump(manifest, stream, indent=2)
             stream.flush()

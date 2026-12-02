@@ -39,6 +39,8 @@ const ResearchQuality = lazy(() => import("./pages/ResearchQuality"));
 const ResearchMonitoring = lazy(() => import("./pages/ResearchMonitoring"));
 const ConversionTrust = lazy(() => import("./pages/ConversionTrust"));
 const AiIntelligence = lazy(() => import("./pages/AiIntelligence"));
+const AiResults = lazy(() => import("./pages/AiResults"));
+const ProjectAssistant = lazy(() => import("./pages/ProjectAssistant"));
 const ContentStudio = lazy(() => import("./pages/ContentStudio"));
 const WdfIdf = lazy(() => import("./pages/WdfIdf"));
 const Geo = lazy(() => import("./pages/Geo"));
@@ -47,6 +49,7 @@ const ExternalAnalytics = lazy(() => import("./pages/ExternalAnalytics"));
 const Competitors = lazy(() => import("./pages/Competitors"));
 const Backlinks = lazy(() => import("./pages/Backlinks"));
 const SearchConsole = lazy(() => import("./pages/SearchConsole"));
+const SearchPerformance = lazy(() => import("./pages/SearchPerformance"));
 const Bing = lazy(() => import("./pages/Bing"));
 const Monitoring = lazy(() => import("./pages/Monitoring"));
 const Health = lazy(() => import("./pages/Health"));
@@ -98,6 +101,8 @@ export default function App() {
             <Route path="/research-monitoring" element={<ResearchMonitoring />} />
             <Route path="/conversion-trust" element={<ConversionTrust />} />
             <Route path="/ai-intelligence" element={<AiIntelligence />} />
+            <Route path="/ai-results" element={<AiResults />} />
+            <Route path="/project-assistant" element={<ProjectAssistant />} />
             <Route path="/content-studio" element={<ContentStudio />} />
             <Route path="/wdf-idf" element={<WdfIdf />} />
             <Route path="/geo" element={<Geo />} />
@@ -106,6 +111,7 @@ export default function App() {
             <Route path="/competitors" element={<Competitors />} />
             <Route path="/backlinks" element={<Backlinks />} />
             <Route path="/search-console" element={<SearchConsole />} />
+            <Route path="/search-performance" element={<SearchPerformance />} />
             <Route path="/bing" element={<Bing />} />
             <Route path="/monitoring" element={<Monitoring />} />
             <Route path="/health" element={<Health />} />
