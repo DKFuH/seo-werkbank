@@ -64,6 +64,9 @@ page titles, user-entered prompts and drafts is untrusted input.
 | SEO-Maßnahmen, Lokale Nachweise, Website Health, Monitoring, Berichte | Work status, `local_evidence`, `website_health`, monitor status, saved reports and approval requests for new report snapshots | Editing measures and monitors, starting probes and exporting reports |
 | System, Einstellungen, System & Wartung, Hilfe & Handbuch | `get_mcp_app_status` for application health and `get_mcp_workspace_help` for the MCP catalog | Integration configuration, credentials and Docker host administration |
 
+The stdio adapter runs supplied-text analysis and WDF*IDF locally. Both tools
+use only the text provided by the caller and work with older server deployments.
+
 ### Project actions with browser approval
 
 Under **Einstellungen → MCP**, enable **Anfragen für Crawls und Berichtssnapshots erlauben**

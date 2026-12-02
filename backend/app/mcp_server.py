@@ -389,11 +389,14 @@ STRUCTURED_TOOLS = (list_crawl_history, compare_crawl_history, get_crawled_page_
                  analyze_supplied_content, compare_supplied_wdf_idf, get_mcp_workspace_help, get_mcp_app_status)
 TOOLS = {tool.__name__: tool for tool in (*LEGACY_TOOLS, *STRUCTURED_TOOLS)}
 ACTION_TOOLS = {request_project_crawl: "crawl", request_report_snapshot: "report_snapshot"}
+LOCAL_TEXT_TOOLS = {analyze_supplied_content, compare_supplied_wdf_idf}
 
 
 def _bridge(tool):
     @wraps(tool)
     async def call(*args, **kwargs):
+        if tool in LOCAL_TEXT_TOOLS:
+            return await tool(*args, **kwargs)
         base, token = api_config()
         if not token.startswith(TOKEN_PREFIX):
             return await tool(*args, **kwargs)
