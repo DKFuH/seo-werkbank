@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { Badge, Button, Card, ErrorBox, Field, Input, KeyValue, Notice, PageHeader, Select, Spinner } from "../components/ui";
 import { api, tokenStore } from "../lib/api";
 import { useAuth } from "../lib/context";
+import McpSettings from "./McpSettings";
 
 const MASK = "********";
 type Section = "serp" | "pagespeed" | "ai" | "gsc" | "matomo" | "bing" | "indexnow" | "notifications";
@@ -514,6 +515,7 @@ export default function Settings() {
       <PageHeader title="Einstellungen" description="Dein Konto, die Integrationen dieser Installation und Informationen zur Instanz." />
       <div className="space-y-4">
         <Account />
+        <McpSettings />
         <Integrations />
         <About />
       </div>

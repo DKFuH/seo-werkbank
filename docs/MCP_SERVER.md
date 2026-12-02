@@ -1,20 +1,29 @@
 # Read-only MCP server (optional)
 
-An **optional, local-only stdio** Model Context Protocol server for assistants that
-need SEO-Werkbank information. It uses the existing authenticated REST API, not a
-parallel direct database connection. Every call runs under the permissions of
-the supplied user token.
+An **optional stdio** Model Context Protocol adapter for assistants that need
+SEO-Werkbank information. It runs on the client and reads through the existing API.
+
+## Create and revoke tokens in the web interface
+
+Open **Einstellungen → MCP**, choose a project and a validity period, and create
+a token. The full value is shown once. Copy the token or the stdio client configuration
+there. The client can access the selected project's read tools through your
+installation's HTTPS origin. Loopback HTTP also works. The token can be revoked
+from the same page. Expiry and account password changes also end its access.
+
+The copied configuration assumes that the Python interpreter used by the desktop
+client already has the SEO-Werkbank MCP adapter installed. The web server exposes
+its managed read API, while the adapter provides stdio to the MCP client.
 
 ## Installation and launch
 
 ```bash
 cd backend
 pip install -e ".[mcp]"
-# Sign in to SEO-Werkbank and obtain YOUR account's existing access token.
-# Do not use the global SEO_SECRET_KEY.
+# Create a token under Einstellungen → MCP.
 # Set both environment variables in your MCP client's local secret configuration:
-SEO_MCP_API_URL=http://127.0.0.1:8000
-SEO_MCP_API_TOKEN=<short-lived user access token>
+SEO_MCP_API_URL=https://seo.example.com
+SEO_MCP_API_TOKEN=<project-scoped MCP token>
 python -m app.mcp_server
 ```
 
@@ -22,11 +31,9 @@ Configure the desktop MCP client to launch the command above from `backend`
 and pass credentials **through its environment/secret manager**, never via
 command-line arguments, JSON committed to Git, or a public endpoint.
 
-The REST API must be running locally. Only `http://localhost:<port>`,
-`http://127.0.0.1:<port>` and `http://[::1]:<port>` are accepted.
-There is no remotely accessible MCP HTTP endpoint, no automatic token exchange,
-no browser login or refresh flow. Access tokens expire as normal and must be
-replaced by the user.
+Legacy account session tokens still work with the local REST API through
+`http://localhost:<port>`, `http://127.0.0.1:<port>` or `http://[::1]:<port>`.
+Use an MCP project token for a hosted installation.
 
 ## Tools
 
