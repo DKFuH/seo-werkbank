@@ -192,10 +192,13 @@ def main() -> int:
     parser.add_argument("--days", type=int, help="Age threshold for backup-prune (default 14)")
     parser.add_argument("--keep-min", type=int, help="Minimum verified backups to retain (default 3)")
     parser.add_argument("--dry-run", action="store_true", help="Display retention candidates without deleting anything")
+    parser.add_argument("--apply", action="store_true", help="Remove verified expired backups for an explicitly selected project")
     parser.add_argument("--backup-id", help="Verified backup used as the update recovery point")
     parser.add_argument("--plan", action="store_true", help="Show a rollback plan without changing Docker or Git")
     parser.add_argument("--resume", action="store_true", help="Resume a previously recorded safe update phase")
     args = parser.parse_args()
+    if args.apply and args.action != "backup-prune":
+        parser.error("--apply is only available for backup-prune.")
     if args.action == "status":
         if args.destination is not None or args.project_name or args.compose_file or args.env_file or args.backup_id or args.plan or args.resume:
             parser.error("status accepts no deployment options.")
@@ -292,22 +295,40 @@ def main() -> int:
     if args.target_project is not None:
         parser.error("--target-project is only available for restore.")
     if args.action == "backup-prune":
-        from backup_integrity import BackupError, plan_retention
+        from backup_integrity import BackupError, apply_retention, plan_retention
+        from deployment_state import DeploymentError, read_state
+        from stack_update import maintenance_lock, state_path
 
-        if (args.destination is None or not args.dry_run or args.backup_id is not None
-                or args.project_name is not None or args.compose_file or args.env_file is not None):
-            parser.error("Use backup-prune --destination PATH --dry-run [--days DAYS] [--keep-min COUNT].")
+        if (args.destination is None or args.dry_run == args.apply or args.backup_id is not None
+                or args.compose_file or args.env_file is not None or args.plan or args.resume):
+            parser.error("Use backup-prune --destination PATH (--dry-run | --apply) [--days DAYS] [--keep-min COUNT].")
+        if args.apply and not args.project_name:
+            parser.error("--apply requires an explicit --project-name.")
+        if args.project_name is not None and PROJECT_NAME.fullmatch(args.project_name) is None:
+            parser.error("Invalid Compose project name.")
+        days = args.days if args.days is not None else 14
+        keep_min = args.keep_min if args.keep_min is not None else 3
         try:
-            plan = plan_retention(args.destination, args.days if args.days is not None else 14,
-                                  args.keep_min if args.keep_min is not None else 3)
-        except BackupError as exc:
-            print(f"Retention planning failed: {exc}", file=sys.stderr)
+            if args.project_name is None:
+                plan = plan_retention(args.destination, days, keep_min)
+            else:
+                with maintenance_lock(ROOT / "data" / "maintenance.lock"):
+                    state = read_state(state_path(ROOT, args.project_name))
+                    protected = state.backup_id if state is not None else None
+                    if args.apply:
+                        plan = apply_retention(args.destination, ROOT, days, keep_min,
+                                               project=args.project_name, protected_backup=protected)
+                    else:
+                        plan = plan_retention(args.destination, days, keep_min,
+                                              project=args.project_name, protected_backup=protected)
+        except (BackupError, DeploymentError) as exc:
+            print(f"Backup retention failed: {exc}", file=sys.stderr)
             return 2
         except OSError:
-            print("Retention planning failed: backup destination is missing or unreadable.", file=sys.stderr)
+            print("Backup retention failed: check the destination and maintenance state permissions.", file=sys.stderr)
             return 2
         print(json.dumps(plan, indent=2))
-        return 0
+        return 2 if plan.get("failed") else 0
     if args.dry_run or args.days is not None or args.keep_min is not None:
         parser.error("Retention options require backup-prune.")
     if args.action in ("backup-list", "backup-verify"):
