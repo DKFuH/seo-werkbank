@@ -8,12 +8,20 @@ import stat
 import tempfile
 import time
 from pathlib import Path
+from typing import Literal, get_args
 
 BACKUP_ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}")
 REQUEST_ID = re.compile(r"[a-f0-9]{32}")
-ACTIONS = ("refresh", "check_update", "backup", "verify_backup", "restart_app", "rollback_plan", "update", "resume_update")
+Action = Literal["refresh", "check_update", "backup", "verify_backup", "restart_app", "rollback_plan",
+                 "update_auto", "update", "resume_update"]
+ACTIONS = get_args(Action)
+UpdateStage = Literal["preflight", "backup", "verify_backup", "recovery_image", "download", "build",
+                      "deploy", "healthcheck", "restart_worker", "up_to_date"]
+ActionError = Literal["dirty_worktree", "maintenance_locked", "update_check_failed", "source_unhealthy",
+                      "resume_unavailable", "recovery_pending", "backup_project_mismatch", "backup_image_mismatch",
+                      "recovery_image_mismatch", "compose_changed", "action_disabled", "target_not_fast_forward"]
 WITH_BACKUP_ID = {"verify_backup", "update"}
-DISRUPTIVE = {"backup", "restart_app", "update", "resume_update"}
+DISRUPTIVE = {"backup", "restart_app", "update_auto", "update", "resume_update"}
 REQUEST_FILE = "request.json"
 CONTROL_FILE = "controls.json"
 MAX_BYTES = 4096
