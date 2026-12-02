@@ -105,7 +105,9 @@ Integritätsprüfung. Der Backup-Ordner enthält Zugangsdaten, sofern diese in d
 gesicherten App-Daten liegen. Hinterlege Compose-Dateien, Bind-Mount-Konfiguration,
 Env-Datei und einen externen `SEO_MASTER_KEY` separat in einer geschützten Ablage.
 Das Manifest enthält nur technische Kennungen und die Angabe, ob ein externer Master-Key
-konfiguriert war. SQLite erfordert einen getrennten Sicherungsweg.
+konfiguriert war. Bei einem lokalen Schlüssel prüft der Backup-Befehl vor dem Datenbank-Dump,
+ob die Schlüsseldatei im Volume vorhanden und nicht leer ist. Der Restore prüft diese Datei
+im Archiv, bevor er Container startet. SQLite erfordert einen getrennten Sicherungsweg.
 
 ### Wartungsstatus im Browser anzeigen
 

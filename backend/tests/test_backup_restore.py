@@ -24,7 +24,7 @@ def snapshot(tmp_path, monkeypatch):
     directory = tmp_path / BACKUP_ID
     directory.mkdir()
 
-    def prepare(name="restore-marker", *, member_type=tarfile.REGTYPE, external_key=False):
+    def prepare(name="restore-marker", *, member_type=tarfile.REGTYPE, external_key=False, local_key=True):
         (directory / "database.dump").write_bytes(b"fixture database")
         with tarfile.open(directory / "app-data.tar.gz", "w:gz") as archive:
             member = tarfile.TarInfo(name)
@@ -32,6 +32,10 @@ def snapshot(tmp_path, monkeypatch):
             payload = b"fixture file" if member.isfile() else b""
             member.size = len(payload)
             archive.addfile(member, io.BytesIO(payload))
+            if local_key and not external_key:
+                marker = tarfile.TarInfo("./.integration_master_key")
+                marker.size = len(b"fixture local key")
+                archive.addfile(marker, io.BytesIO(b"fixture local key"))
         manifest = {
             "schema_version": 1, "backup_id": BACKUP_ID, "project": "fixture-source",
             "app_image_id": "sha256:" + "a" * 64, "postgres_image_id": "sha256:" + "b" * 64,
@@ -134,6 +138,15 @@ def test_restore_rejects_missing_external_key_or_existing_target(snapshot, monke
     with pytest.raises(module.BackupError, match="already contains Docker resources"):
         module.restore_backup(root, source, BACKUP_ID, TARGET, {"POSTGRES_PASSWORD": PASSWORD, "SEO_MASTER_KEY": "fixture"})
     assert len(commands) == 1
+
+
+def test_restore_rejects_missing_local_key_before_docker(snapshot, monkeypatch):
+    module, prepare, root, source = snapshot
+    prepare(local_key=False)
+    commands = _mock_commands(monkeypatch, module)
+    with pytest.raises(module.BackupError, match="missing the local integration master-key file"):
+        module.restore_backup(root, source, BACKUP_ID, TARGET, {"POSTGRES_PASSWORD": PASSWORD})
+    assert commands == []
 
 
 def test_restore_does_not_start_app_on_dump_failure(snapshot, monkeypatch):

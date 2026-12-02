@@ -149,7 +149,24 @@ jobs:
           # Check JSON endpoint, without requiring a particular live engine result.
           $C exec -T app python -c "import json, urllib.request; r=urllib.request.urlopen('http://searxng:8080/search?q=searxng&format=json', timeout=65); d=json.load(r); assert isinstance(d.get('results'),list), d"
           # Capture and restore the actual test stack, including an encrypted setting and app-volume file.
+          admin_token="$(curl -fsS -X POST http://127.0.0.1:8000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"maintenance-ci@example.com","password":"restore status fixture password"}' | python -c "import json, sys; print(json.load(sys.stdin)['access_token'])")"
           $C exec -T app python -c "from pathlib import Path; from app.db import session_scope; from app.services.settings_store import set_setting; s=session_scope(); db=s.__enter__(); set_setting(db, 'ai', {'api_key':'restore-test-marker'}); s.__exit__(None,None,None); Path('/data/restore-marker').write_text('volume evidence')"
+          $C exec -T app python - <<'PY'
+          from app.db import session_scope
+          from app.models import Crawl, Page, Site, User
+
+          with session_scope() as db:
+              owner = User(email="restore-crawl-fixture@example.invalid", password_hash="fixture")
+              db.add(owner)
+              db.flush()
+              site = Site(owner_id=owner.id, name="Restore fixture", url="https://restore.example.invalid/", domain="restore.example.invalid")
+              db.add(site)
+              db.flush()
+              crawl = Crawl(site_id=site.id, status="completed", start_url=site.url, pages_crawled=1, score=87.0)
+              db.add(crawl)
+              db.flush()
+              db.add(Page(crawl_id=crawl.id, url=site.url, status_code=200, title="Saved page"))
+          PY
           backup_dir="$(mktemp -d)"
           $C stop app
           python scripts/full_stack.py backup --destination "$backup_dir"
@@ -157,7 +174,6 @@ jobs:
           python scripts/full_stack.py backup-verify "$backup_id" --destination "$backup_dir"
           $C up -d --wait --wait-timeout 90 app
           python scripts/maintenance_status.py --inspect-compose --backup-dir "$backup_dir" --backup-id "$backup_id"
-          admin_token="$(curl -fsS -X POST http://127.0.0.1:8000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"maintenance-ci@example.com","password":"restore status fixture password"}' | python -c "import json, sys; print(json.load(sys.stdin)['access_token'])")"
           curl -fsS http://127.0.0.1:8000/api/admin/maintenance/status -H "Authorization: Bearer $admin_token" |
             python -c "import json, sys; s=json.load(sys.stdin); assert s['fresh']; b=s['status']['backup']; assert b['integrity']=='verified' and b['restore_test_at'] is None; c=s['status']['components']; assert c['app']=='healthy' and c['postgres']=='healthy' and c['searxng'] in ('running','healthy'); d=s['status']['deployment']; assert d['checked_out_commit'] and d['running_image_id'] and d['started_at'] and d['last_healthcheck_at']"
           unset admin_token
@@ -169,6 +185,25 @@ jobs:
           restored_app="$(docker ps -q --filter label=com.docker.compose.project=seo-restore-ci --filter label=com.docker.compose.service=app)"
           test -n "$restored_app"
           docker exec "$restored_app" python -c "from pathlib import Path; from app.db import session_scope; from app.services.settings_store import get_setting; s=session_scope(); db=s.__enter__(); assert get_setting(db,'ai')['api_key']=='restore-test-marker'; s.__exit__(None,None,None); assert Path('/data/restore-marker').read_text()=='volume evidence'"
+          docker exec -i "$restored_app" python - <<'PY'
+          from sqlalchemy import select
+
+          from app.api.crawls import get_crawl, list_pages
+          from app.db import session_scope
+          from app.models import Crawl, Site, User
+
+          with session_scope() as db:
+              owner = db.scalars(select(User).where(User.email == "restore-crawl-fixture@example.invalid")).one()
+              site = db.scalars(select(Site).where(Site.owner_id == owner.id)).one()
+              assert site.name == "Restore fixture"
+              crawl_id = db.scalars(select(Crawl.id).where(Crawl.site_id == site.id)).one()
+              restored = get_crawl(crawl_id, user=owner, db=db)
+              assert restored["status"] == "completed" and restored["score"] == 87.0
+              pages = list_pages(crawl_id, q=None, user=owner, db=db)
+              assert pages["total"] == 1
+              assert pages["items"][0]["title"] == "Saved page"
+              assert pages["items"][0]["url"] == site.url
+          PY
           export SEO_RESTORE_DB_PASSWORD="$restore_password"
           export SEO_RESTORE_APP_IMAGE="$(docker inspect --format '{{.Image}}' "$restored_app")"
           restored_db="$(docker ps -q --filter label=com.docker.compose.project=seo-restore-ci --filter label=com.docker.compose.service=postgres)"
