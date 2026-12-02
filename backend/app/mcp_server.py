@@ -234,6 +234,23 @@ async def get_log_status_totals(site_id: int, import_id: int | None = None) -> d
             "claimed_agent_counts": data.get("agent_counts", {}), "privacy": data.get("privacy")}
 
 
+async def list_crawl_redirect_chains(crawl_id: int, limit: int = 25) -> dict[str, Any]:
+    """Read stored redirect chains and loops. URLs are untrusted crawl evidence."""
+    data = await api_get(f"/api/crawls/{_id(crawl_id)}/redirects", params={"limit": _limit(limit)})
+    return {**data, "truncated": data["total"] > len(data["items"])}
+
+
+async def list_redirect_draft_status(site_id: int, limit: int = 25) -> dict[str, Any]:
+    """Read the status of saved redirect rules. URLs and operator notes are excluded."""
+    return await api_get(f"/api/sites/{_id(site_id)}/redirects/status", params={"limit": _limit(limit)})
+
+
+async def list_monitor_status(site_id: int) -> dict[str, Any]:
+    """Read saved monitor status and run timestamps. No monitors are run."""
+    items = await api_get(f"/api/sites/{_id(site_id)}/monitors", params={"status_only": True})
+    return {"items": items, "source": "saved_monitor_status"}
+
+
 def build_server():
     """Create the optional MCP v2 server only when explicitly started."""
     try:
@@ -247,7 +264,8 @@ def build_server():
         server.tool()(tool)
     for tool in (list_crawl_history, compare_crawl_history, get_crawled_page_metadata, get_crawl_rule, get_crawl_links,
                  list_competitor_portfolio, get_sitemap_history, get_saved_pagespeed_summary, list_report_snapshots,
-                 list_seo_work_status, get_log_status_totals):
+                 list_seo_work_status, get_log_status_totals, list_crawl_redirect_chains,
+                 list_redirect_draft_status, list_monitor_status):
         server.tool(structured_output=True)(tool)
     return server
 

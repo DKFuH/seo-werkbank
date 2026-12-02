@@ -225,9 +225,10 @@ def list_links(crawl_id: int, kind: str = "broken", q: str | None = Query(None, 
 
 
 @router.get("/crawls/{crawl_id}/redirects")
-def redirects(crawl_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def redirects(crawl_id: int, user: User = Depends(current_user), db: Session = Depends(get_db),
+              limit: int | None = Query(None, ge=1, le=100)) -> dict:
     items = _redirect_rows(db, get_crawl_for(db, user, crawl_id))
-    return {"total": len(items), "items": items}
+    return {"total": len(items), "items": items[:limit]}
 
 
 def _redirect_rows(db: Session, crawl: Crawl) -> list[dict]:

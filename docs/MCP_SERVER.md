@@ -50,6 +50,9 @@ replaced by the user.
 - `list_report_snapshots`: metadata for stored report snapshots
 - `list_seo_work_status`: stored work state with notes and URLs omitted
 - `get_log_status_totals`: aggregate status and claimed-agent counts for one stored import
+- `list_crawl_redirect_chains`: saved chains and loops, with at most 100 results per call
+- `list_redirect_draft_status`: stored rule state, status code, origin and last change
+- `list_monitor_status`: enabled state, recorded result and run times, without monitor configuration
 
 ### Crawl and audit capability mapping
 
@@ -60,11 +63,12 @@ replaced by the user.
 | `get_crawled_page_metadata` | `GET /crawls/{crawl_id}/pages/{page_id}?metadata_only=true` | Stored URL, metadata, canonical, robots and crawl measurements |
 | `get_crawl_rule` | `GET /crawls/{crawl_id}/issues/{rule_id}` | Stored findings, rule definition and provenance |
 | `get_crawl_links` | `GET /crawls/{crawl_id}/links` | Stored link status and anchor content, no new requests to linked URLs |
+| `list_crawl_redirect_chains` | `GET /crawls/{crawl_id}/redirects?limit=25` | Recorded chains of up to 15 hops, prioritizing loops |
 
 Crawl creation, cancellation, live URL requests and exports are outside the MCP catalog.
 The history REST response covers at most 100 crawls. The comparison returns bounded samples
 with complete added/removed counts. Rule findings and links expose pagination.
-The five crawl and audit tools publish structured MCP results.
+The crawl and audit tools in the table publish structured MCP results.
 
 ### Coverage outside the crawl and audit
 
@@ -72,9 +76,14 @@ The five crawl and audit tools publish structured MCP results.
 |---|---|---|
 | Search engines and index | GSC insights, saved Bing snapshots, sitemap history | Live provider calls, submission and stored index-state detail |
 | Keywords, ranks and competitors | Bounded keyword list, paginated competitor portfolio | Ranking observation history, topic radar, deep competitor comparisons |
-| Internal linking and technical SEO | Stored link rows, crawl metadata and audit rules | Link opportunities, redirects, hreflang, schema manager, technical/local reports |
+| Internal linking and technical SEO | Stored link rows, crawl metadata, audit rules and redirect chains | Link opportunities, hreflang, schema manager, technical/local reports |
 | Content, research and AI | Work item state | Content analyses, research views, AI samples and content approval records |
-| Analytics and operations | Saved PSI field summary, report snapshot metadata, log status totals | Live Matomo, conversion views, jobs, monitoring details, raw logs, 404 path samples and exports |
+| Analytics and operations | Saved PSI field summary, report snapshot metadata, log status totals, redirect drafts, monitor status | Live Matomo, conversion views, jobs, alerts, raw logs, 404 path samples and exports |
+
+| Tool | Authenticated REST read | Evidence |
+|---|---|---|
+| `list_redirect_draft_status` | `GET /sites/{site_id}/redirects/status?limit=25` | Most recently created rules first, with a truncation flag. Omits URLs and notes. |
+| `list_monitor_status` | `GET /sites/{site_id}/monitors?status_only=true` | Saved schedule and outcome fields, up to 30 monitors per project. Omits names, target configuration and detailed results. |
 
 The new tools use fixed GET endpoints. Ports, tokens, arbitrary URLs and REST paths cannot be supplied
 through tool arguments. A successful response with no observations means the project has no stored

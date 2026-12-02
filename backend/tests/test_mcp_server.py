@@ -142,6 +142,28 @@ async def test_crawl_tools_use_saved_data_and_enforce_rest_ownership(client, aut
     assert work["items"][0]["title"] == "MCP work fixture" and "notes" not in work["items"][0]
     log_data = await m.get_log_status_totals(site_id)
     assert "status_counts" in log_data and "top_404" not in log_data
+    redirects = await m.list_crawl_redirect_chains(crawl_id, limit=1)
+    assert len(redirects["items"]) == 1 and redirects["items"][0]["loop"]
+    assert redirects["truncated"] == (redirects["total"] > 1)
+    for path in ("old-one", "old-two"):
+        response = client.post(f"/api/sites/{site_id}/redirects", headers=auth, json={
+            "source_url": f"{crawled['base']}/{path}", "target_url": f"{crawled['base']}/",
+            "note": "private draft note",
+        })
+        assert response.status_code == 201
+    drafts = await m.list_redirect_draft_status(site_id, limit=1)
+    assert drafts["truncated"] and len(drafts["items"]) == 1
+    assert drafts["items"][0]["state"] == "proposed"
+    assert set(drafts["items"][0]) == {"id", "state", "origin", "status_code", "updated_at"}
+    monitor = client.post(f"/api/sites/{site_id}/monitors", headers=auth, json={
+        "kind": "uptime", "name": "private monitor label", "enabled": False,
+    })
+    assert monitor.status_code == 201
+    status = await m.list_monitor_status(site_id)
+    stored_monitor = next(item for item in status["items"] if item["id"] == monitor.json()["id"])
+    assert stored_monitor["enabled"] is False
+    assert stored_monitor["last_run"] is None
+    assert set(stored_monitor) == {"id", "kind", "enabled", "last_status", "last_run", "next_run"}
 
     foreign = client.post("/api/auth/register", json={"email": "mcp-other@example.com", "password": "other mcp password"})
     assert foreign.status_code == 201
@@ -158,6 +180,9 @@ async def test_crawl_tools_use_saved_data_and_enforce_rest_ownership(client, aut
         (m.list_report_snapshots, (site_id,)),
         (m.list_seo_work_status, (site_id,)),
         (m.get_log_status_totals, (site_id,)),
+        (m.list_crawl_redirect_chains, (crawl_id,)),
+        (m.list_redirect_draft_status, (site_id,)),
+        (m.list_monitor_status, (site_id,)),
     ):
         with pytest.raises(ValueError, match="resource not accessible"):
             await tool(*args)
@@ -203,6 +228,10 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
                     assert not result.is_error and result.structured_content["total"] >= 1
                     portfolio = await session.call_tool("list_competitor_portfolio", {"site_id": site_id, "limit": 1})
                     assert not portfolio.is_error and portfolio.structured_content["per_page"] == 1
+                    redirects = await session.call_tool("list_crawl_redirect_chains", {"crawl_id": crawled["crawl_id"], "limit": 1})
+                    assert not redirects.is_error and redirects.structured_content["items"][0]["loop"]
+                    monitor_status = await session.call_tool("list_monitor_status", {"site_id": site_id})
+                    assert not monitor_status.is_error and monitor_status.structured_content["source"] == "saved_monitor_status"
         finally:
             server.should_exit = True
             thread.join(timeout=5)
