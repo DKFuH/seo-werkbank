@@ -129,6 +129,43 @@ Status-Export mit einer Backup-ID desselben Projekts zeigt beide Werte an.
 Bei einem schreibgeschützten Backup-Ziel bleibt der Restore möglich und der
 Host meldet, dass er die Bestätigung nicht speichern konnte.
 
+### Docker direkt aus der Wartungsseite steuern
+
+Starte den optionalen Host-Dienst mit demselben Checkout, Docker-Kontext, Compose-Projekt,
+denselben Overrides und derselben Env-Datei wie den Full-Stack. Der Webcontainer gibt
+Wartungsaufträge über ein eigenes Verzeichnis an den Dienst weiter. Der Docker-Socket
+und das private Backup-Verzeichnis bleiben beim Host. Die Browser-Aktionen stehen
+Anwendungsadministratoren zur Verfügung.
+
+Lege `data/maintenance-requests` an. Unter Linux muss das Verzeichnis für den
+Host-Dienstbenutzer und die Gruppe des App-Containers (GID 1000) beschreibbar sein,
+zum Beispiel mit Verzeichnismodus `0770` und dem Host-Dienstbenutzer als Eigentümer.
+Lege auch `data/maintenance-status` an und gib dem Host-Dienst Schreibrechte.
+Die App liest den Status über den vorhandenen Read-only-Mount. Die Verzeichnisse
+bleiben getrennt. Prüfe bei Docker Desktop die Schreibfreigabe des Request-Verzeichnisses.
+
+```bash
+python scripts/full_stack.py up -f docker-compose.maintenance.yml
+python scripts/maintenance_worker.py -f docker-compose.maintenance.yml --backup-dir /pfad/zu/backups
+```
+
+Der zweite Befehl läuft dauerhaft auf dem Host, etwa unter einem Dienstmanager.
+Füge bei angepasster Installation dieselben Optionen `-p`, `-f` und `--env-file`
+hinzu. Der Host-Dienst muss auf das private Backup-Verzeichnis außerhalb des
+Checkouts zugreifen können. Richte diesen Zugang nur ein, wenn die App-Administratoren
+die freigegebenen Wartungsaufgaben übernehmen dürfen.
+
+Die Seite bietet Statusprüfung, Update-Suche, Backup, Integritätsprüfung,
+App-Neustart und den aufgezeichneten Wiederherstellungsplan. Mit der Host-Option
+`--enable-updates` werden Installation und Wiederaufnahme von Updates freigegeben.
+Ein Backup aus dem Browser hält die App an und startet sie anschließend wieder.
+Laufende Jobs werden beim Anhalten unterbrochen. Der Host verarbeitet jeweils
+einen Auftrag und prüft nach dem Neustart das laufende Image, den Healthcheck
+und die Datenbankverbindung. Nach einem unterbrochenen Host-Dienst bleibt der
+Auftrag als unterbrochen sichtbar. Prüfe dann den App-Status vor einem neuen Auftrag.
+Isolierte Restores und die tatsächliche Durchführung eines Rollbacks bleiben
+separate Host-Abläufe.
+
 `--inspect-compose` erfasst im ausgewählten Compose-Projekt App, PostgreSQL und SearXNG.
 Die Oberfläche zeigt den ausgecheckten Commit, das tatsächlich laufende App-Image, die Startzeit
 und den letzten Docker-Healthcheck. Der Container-Commit ist verfügbar, wenn das Image das

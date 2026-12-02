@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Button, Card, ErrorBox, KeyValue, Notice, PageHeader, Spinner, Stat } from "../components/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Button, Card, ErrorBox, Input, KeyValue, Notice, PageHeader, Spinner, Stat } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/context";
 import { fmtBytes, fmtDateTime } from "../lib/format";
@@ -11,27 +11,84 @@ const STATUS: Record<string, string> = {
   verified: "Integrität geprüft", failed: "Fehlgeschlagen", smoke_test_passed: "Funktionstest bestanden",
   planned: "Geplant", backed_up: "Backup geprüft", built: "Image gebaut", deploying: "Wird bereitgestellt", verifying: "Wird geprüft",
 };
-const COMMANDS = [
-  "python scripts/full_stack.py update --dry-run",
-  "python scripts/full_stack.py backup --destination /pfad/zu/backups",
-  "python scripts/full_stack.py backup-verify BACKUP_ID --destination /pfad/zu/backups",
-  "python scripts/full_stack.py rollback --plan",
-];
 const label = (value: string | null | undefined) => STATUS[value ?? "unknown"] ?? STATUS.unknown;
+const ACTIONS = {
+  refresh: { title: "Status aktualisieren" },
+  check_update: { title: "Nach Updates suchen" },
+  backup: { title: "Backup erstellen", confirm: "Die App pausiert während des Backups. Laufende Aufgaben werden unterbrochen." },
+  verify_backup: { title: "Backup prüfen", backup: true },
+  restart_app: { title: "App neu starten", confirm: "Die App ist während des Neustarts kurz nicht erreichbar. Laufende Aufgaben werden unterbrochen." },
+  rollback_plan: { title: "Wiederherstellungsdaten anzeigen" },
+  update: { title: "Update installieren", backup: true, confirm: "Der Host verwendet das gewählte Backup und ersetzt bei erfolgreichem Build den App-Container." },
+  resume_update: { title: "Update fortsetzen", confirm: "Der Host überprüft den letzten Update-Versuch und setzt ihn bei gültigem Recovery-Punkt fort." },
+} satisfies Record<string, { title: string; confirm?: string; backup?: boolean }>;
+type Action = keyof typeof ACTIONS;
+type ControlStatus = {
+  enabled: boolean;
+  online: boolean;
+  busy: boolean;
+  project: string | null;
+  actions: Action[];
+  latest: { id: string; action: Action; phase: keyof typeof PHASES; backup_id?: string; recovery_image_id?: string } | null;
+};
+const PHASES = { queued: "Wartet", running: "Läuft", succeeded: "Abgeschlossen", failed: "Fehlgeschlagen", interrupted: "Unterbrochen" };
 
-function MaintenanceCommands() {
-  const [message, setMessage] = useState("");
-  return <Card title="Befehle für den Docker-Full-Stack" description="Ersetze Platzhalter durch die Werte deiner Installation.">
-    <ul className="space-y-2">
-      {COMMANDS.map((command) => <li key={command} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800">
-        <code className="break-all text-xs">{command}</code>
-        <Button size="sm" onClick={async () => {
-          try { await navigator.clipboard.writeText(command); setMessage("Befehl kopiert."); }
-          catch { setMessage("Kopieren nicht verfügbar. Markiere den Befehl und kopiere ihn manuell."); }
-        }}>Kopieren</Button>
-      </li>)}
-    </ul>
-    <p role="status" className="mt-2 text-sm">{message}</p>
+function MaintenanceControls({ latestBackup }: { latestBackup?: string }) {
+  const [selected, setSelected] = useState<string>();
+  const backupId = (selected ?? latestBackup ?? "").trim();
+  const client = useQueryClient();
+  const controls = useQuery({
+    queryKey: ["maintenance-actions"],
+    queryFn: () => api.get<ControlStatus>("/admin/maintenance/actions"),
+    refetchInterval: 3000,
+  });
+  const request = useMutation({
+    mutationFn: (body: { action: Action; backup_id?: string; confirmed: boolean }) => api.post("/admin/maintenance/actions", body),
+    onSuccess: () => void controls.refetch(),
+  });
+  const data = controls.data;
+  const latest = data?.latest;
+  const phase = latest?.phase;
+  useEffect(() => {
+    if (phase === "succeeded" || phase === "failed" || phase === "interrupted") {
+      void client.invalidateQueries({ queryKey: ["maintenance-status"] });
+    }
+  }, [client, latest?.id, phase]);
+  return <Card title="Docker-Wartung" description={data?.project ? `Compose-Projekt · ${data.project}` : undefined}>
+    {controls.isLoading && <Spinner label="Wartungsdienst prüfen…" />}
+    {controls.isError && <ErrorBox error={controls.error} onRetry={() => void controls.refetch()} />}
+    {data && !data.enabled && <Notice tone="warn">Die Docker-Steuerung muss einmal auf dem Host eingerichtet werden.</Notice>}
+    {data?.enabled && !data.online && !data.busy && <Notice tone="warn">Der Wartungsdienst ist derzeit nicht erreichbar.</Notice>}
+    {!!data?.actions.length && <div className="space-y-3">
+      {data.actions.some((action) => "backup" in ACTIONS[action]) && (
+        <label className="block max-w-sm text-sm font-medium">
+          Backup-ID für Prüfung oder Update
+          <Input className="mt-1" value={backupId} onChange={(event) => setSelected(event.target.value)} />
+        </label>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {data.actions.map((action) => {
+          const item = ACTIONS[action];
+          const withBackup = "backup" in item;
+          const confirm = "confirm" in item ? item.confirm : undefined;
+          return <Button key={action} size="sm"
+            disabled={!data.online || data.busy || request.isPending || (withBackup && !/^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}$/.test(backupId))}
+            onClick={() => {
+              if (confirm && !window.confirm(confirm)) return;
+              request.mutate({ action, backup_id: withBackup ? backupId : undefined, confirmed: !!confirm });
+            }}>{item.title}</Button>;
+        })}
+      </div>
+    </div>}
+    {request.isError && <ErrorBox error={request.error} />}
+    {latest && <div role="status" className="mt-4">
+      <KeyValue items={[
+        ["Letzter Auftrag", ACTIONS[latest.action].title],
+        ["Ergebnis", PHASES[latest.phase]],
+        ["Backup-ID", latest.backup_id],
+        ["Vorheriges Image", latest.recovery_image_id],
+      ]} />
+    </div>}
   </Card>;
 }
 
@@ -44,9 +101,6 @@ export default function Maintenance() {
   });
 
   if (!user?.is_admin) return <ErrorBox error="Nur Administratoren können Wartungsstatuswerte sehen." />;
-  if (q.isLoading) return <Spinner label="Wartungsstatus laden…" />;
-  if (q.error) return <ErrorBox error={q.error} onRetry={() => void q.refetch()} />;
-
   const data = q.data;
   const status = data?.status;
   const deployment = status?.deployment ?? {};
@@ -56,7 +110,8 @@ export default function Maintenance() {
   return (
     <div className="space-y-4">
       <PageHeader title="System & Wartung" description={data?.app_version ? `Laufende App-Version · ${data.app_version}` : undefined} />
-      {!data?.available ? (
+      <MaintenanceControls latestBackup={backup.last_backup_id} />
+      {q.isLoading ? <Spinner label="Wartungsstatus laden…" /> : q.error ? <ErrorBox error={q.error} onRetry={() => void q.refetch()} /> : !data?.available ? (
         <Card title="Status nicht verfügbar">
           <ErrorBox error={data?.reason === "missing" ? "Der Host hat noch keine Statusdatei erzeugt." : `Statusdatei ist ${data?.reason ?? "unbekannt"}.`} />
         </Card>
@@ -101,7 +156,6 @@ export default function Maintenance() {
           {status?.generated_at && <p className="text-xs text-slate-500">Erzeugt · {fmtDateTime(status.generated_at)}</p>}
         </div>
       )}
-      <MaintenanceCommands />
     </div>
   );
 }

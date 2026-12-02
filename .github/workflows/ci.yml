@@ -224,7 +224,6 @@ jobs:
           python scripts/maintenance_status.py --inspect-compose --backup-dir "$backup_dir" --backup-id "$backup_id"
           curl -fsS http://127.0.0.1:8000/api/admin/maintenance/status -H "Authorization: Bearer $admin_token" |
             python -c "import json, sys; b=json.load(sys.stdin)['status']['backup']; assert b['restore_test_at']; assert b['restore_test_backup_id']==sys.argv[1]" "$backup_id"
-          unset admin_token
           restored_app="$(docker ps -q --filter label=com.docker.compose.project=seo-restore-ci --filter label=com.docker.compose.service=app)"
           test -n "$restored_app"
           docker exec "$restored_app" python -c "from pathlib import Path; from app.db import session_scope; from app.services.settings_store import get_setting; s=session_scope(); db=s.__enter__(); assert get_setting(db,'ai')['api_key']=='restore-test-marker'; s.__exit__(None,None,None); assert Path('/data/restore-marker').read_text()=='volume evidence'"
@@ -252,6 +251,39 @@ jobs:
           restored_db="$(docker ps -q --filter label=com.docker.compose.project=seo-restore-ci --filter label=com.docker.compose.service=postgres)"
           export SEO_RESTORE_POSTGRES_IMAGE="$(docker inspect --format '{{.Image}}' "$restored_db")"
           docker compose -f docker-compose.restore.yml -p seo-restore-ci down -v
+          # Exercise the admin API, bind mounts and host worker against the same disposable stack.
+          mkdir -p data/maintenance-requests
+          sudo chgrp 1000 data/maintenance-requests
+          chmod 0770 data/maintenance-requests
+          $C -f docker-compose.maintenance.yml up -d --no-deps --no-build --wait --wait-timeout 90 app
+          python scripts/maintenance_worker.py --backup-dir "$backup_dir" -f docker-compose.maintenance.yml > /tmp/maintenance-worker.log 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true; cat /tmp/maintenance-worker.log' EXIT
+          endpoint="http://127.0.0.1:8000/api/admin/maintenance/actions"
+          for i in $(seq 1 15); do
+            if curl -fsS "$endpoint" -H "Authorization: Bearer $admin_token" |
+              python -c "import json, sys; assert json.load(sys.stdin)['online']"; then break; fi
+            sleep 1
+          done
+          for action in backup restart_app; do
+            request_id="$(curl -fsS -X POST "$endpoint" -H "Authorization: Bearer $admin_token" \
+              -H 'Content-Type: application/json' -d "{\"action\":\"$action\",\"confirmed\":true}" |
+              python -c "import json, sys; print(json.load(sys.stdin)['id'])")"
+            done_action=0
+            for i in $(seq 1 60); do
+              if curl -fsS "$endpoint" -H "Authorization: Bearer $admin_token" 2>/dev/null |
+                python -c "import json, sys; s=json.load(sys.stdin); r=s['latest']; assert r and r['id']==sys.argv[1] and r['phase']=='succeeded' and not s['busy']; assert r['backup_id'] if r['action']=='backup' else True" "$request_id" 2>/dev/null; then
+                done_action=1
+                break
+              fi
+              sleep 2
+            done
+            test "$done_action" = 1
+          done
+          unset admin_token
+          kill "$worker_pid"
+          wait "$worker_pid"
+          trap - EXIT
           $C down -v
           rm -f .env
 
