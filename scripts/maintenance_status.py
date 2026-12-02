@@ -5,16 +5,92 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
 _COMMIT = re.compile(r"[a-f0-9]{7,40}")
 _IMAGE = re.compile(r"sha256:[a-f0-9]{64}")
+_CONTAINER = re.compile(r"[a-f0-9]{12,64}")
+_INSPECT_FORMAT = (
+    '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|'
+    '{{.State.StartedAt}}|'
+    '{{if .State.Health}}{{range .State.Health.Log}}{{json .End}} {{end}}{{end}}|'
+    '{{.Image}}|{{index .Config.Labels "org.opencontainers.image.revision"}}'
+)
 
 
 def _identifier(pattern: re.Pattern, value: object) -> str | None:
     return value if isinstance(value, str) and pattern.fullmatch(value) else None
+
+
+def _read_command(argv: list[str], root: Path, env: dict[str, str]) -> str | None:
+    try:
+        result = subprocess.run(
+            argv, cwd=root, env=env, capture_output=True, encoding="utf-8", errors="replace", timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def _timestamp(value: str, now: datetime) -> str | None:
+    if "T" not in value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.year < 1970 or parsed > now:
+        return None
+    return parsed.astimezone(UTC).isoformat()
+
+
+def observe_stack(argv: list[str], root: Path, env: dict[str, str], now: datetime) -> tuple[dict, dict]:
+    deployment = {"checked_out_commit": _identifier(_COMMIT, _read_command(["git", "rev-parse", "HEAD"], root, env))}
+    components = dict.fromkeys(("app", "postgres", "searxng"), "unknown")
+    for service in components:
+        container = _identifier(_CONTAINER, _read_command([*argv, "ps", "--all", "-q", service], root, env))
+        if container is None:
+            continue
+        raw = _read_command(["docker", "inspect", "--type", "container", "--format", _INSPECT_FORMAT, container], root, env)
+        parts = (raw or "").split("|")
+        if len(parts) != 6:
+            continue
+        state, health, started, checked, image, revision = parts
+        checks = checked.split()
+        if state in {"created", "exited", "dead", "paused", "restarting", "removing"} or health == "unhealthy":
+            components[service] = "unavailable"
+        elif state == "running":
+            components[service] = {"healthy": "healthy", "": "running"}.get(health, "unknown")
+            if service == "app":
+                deployment.update(
+                    running_commit=_identifier(_COMMIT, revision),
+                    running_image_id=_identifier(_IMAGE, image),
+                    started_at=_timestamp(started, now),
+                    last_healthcheck_at=_timestamp(checks[-1].strip('"'), now) if checks else None,
+                )
+    return deployment, components
+
+
+def observe_update(root: Path, running_commit: str | None) -> dict:
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
+    raw = _read_command([sys.executable, str(root / "scripts" / "full_stack.py"), "check-update"], root, env)
+    target = None
+    try:
+        result = json.loads(raw or "null")
+    except ValueError:
+        result = None
+    if isinstance(result, dict):
+        target = _identifier(_COMMIT, result.get("target_commit"))
+    return {
+        "update_check": "ok" if target else "failed",
+        "checked_at": datetime.now(UTC).isoformat(),
+        "available_commit": target,
+        "update_available": not target.startswith(running_commit) if target and running_commit else None,
+    }
+
 
 def write_status(status_dir: Path, payload: dict) -> Path:
     status_dir.mkdir(parents=True, exist_ok=True)
@@ -44,14 +120,22 @@ def main() -> int:
     parser.add_argument("--status-dir", type=Path, default=Path("data/maintenance-status"))
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--backup-id")
+    parser.add_argument("--inspect-compose", action="store_true", help="Read status of the selected local Compose stack")
+    parser.add_argument("--check-update", action="store_true", help="Check the configured origin main branch (uses network)")
+    parser.add_argument("--project-name")
+    parser.add_argument("-f", "--compose-file", action="append", type=Path, default=[])
+    parser.add_argument("--env-file", type=Path)
     args = parser.parse_args()
     if bool(args.backup_dir) != bool(args.backup_id):
         parser.error("--backup-dir and --backup-id must be supplied together")
+    if not args.inspect_compose and (args.project_name or args.compose_file or args.env_file):
+        parser.error("Compose selection requires --inspect-compose")
     root = Path(__file__).resolve().parent.parent
+    uses_default_stack = not (args.project_name or args.compose_file or args.env_file or os.getenv("COMPOSE_PROJECT_NAME"))
     try:
         from deployment_state import read_state
 
-        state = read_state(root / "data" / "deployment-state.json")
+        state = read_state(root / "data" / "deployment-state.json") if uses_default_stack else None
     except (ValueError, OSError):
         state = None
     deployment = {}
@@ -64,6 +148,22 @@ def main() -> int:
             "candidate_image_id": _identifier(_IMAGE, state.candidate_image_id),
         }
     checked_at = datetime.now(UTC)
+    components = {}
+    if args.inspect_compose:
+        from full_stack import ComposeContext
+
+        try:
+            context = ComposeContext(args.project_name, args.compose_file, args.env_file)
+        except ValueError:
+            parser.error("Invalid Compose project selection")
+        observed, components = observe_stack(context.argv, root, context.env, checked_at)
+        deployment.update(observed)
+    if args.check_update:
+        current = deployment.get("running_commit")
+        if (current is None and deployment.get("phase") == "healthy" and deployment.get("running_image_id")
+                and deployment.get("running_image_id") == deployment.get("deployed_image_id")):
+            current = deployment.get("deployed_commit")
+        deployment.update(observe_update(root, current))
     backup = {"integrity": "unknown"}
     if args.backup_id:
         from backup_integrity import BackupError, verify_backup
@@ -77,15 +177,10 @@ def main() -> int:
             backup = {"integrity": "failed", "last_failed_at": checked_at.isoformat()}
     payload = {
         "schema_version": 1,
-        "generated_at": checked_at.isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "deployment": deployment,
         "backup": backup,
-        "components": {
-            "postgres": "unknown",
-            "searxng": "unknown",
-            "chromium": "unknown",
-            "ollama": "unknown",
-        },
+        "components": components,
     }
     path = write_status(args.status_dir, payload)
     print(json.dumps({"status_file": str(path)}, sort_keys=True))

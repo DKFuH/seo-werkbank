@@ -31,7 +31,14 @@ class DeploymentStatus(BaseModel):
     target_commit: Commit | None = None
     candidate_image_id: ImageID | None = None
     update_available: bool | None = None
+    update_check: Literal["ok", "failed"] | None = None
+    available_commit: Commit | None = None
     checked_at: AwareDatetime | None = None
+    checked_out_commit: Commit | None = None
+    running_commit: Commit | None = None
+    running_image_id: ImageID | None = None
+    started_at: AwareDatetime | None = None
+    last_healthcheck_at: AwareDatetime | None = None
 
 
 class BackupStatus(BaseModel):
@@ -43,10 +50,14 @@ class BackupStatus(BaseModel):
     restore_test_at: AwareDatetime | None = None
 
 
+ContainerStatus = Literal["unknown", "running", "available", "healthy", "unavailable"]
+
+
 class ComponentStatus(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    postgres: Literal["unknown", "available", "healthy", "unavailable"] = "unknown"
-    searxng: Literal["unknown", "available", "healthy", "unavailable"] = "unknown"
+    app: ContainerStatus = "unknown"
+    postgres: ContainerStatus = "unknown"
+    searxng: ContainerStatus = "unknown"
     chromium: Literal["unknown", "available", "smoke_test_passed", "unavailable"] = "unknown"
     ollama: Literal["unknown", "available", "unavailable"] = "unknown"
 

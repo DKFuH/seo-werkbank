@@ -7,6 +7,7 @@ import { fmtBytes, fmtDateTime } from "../lib/format";
 
 const STATUS: Record<string, string> = {
   unknown: "Unbekannt", healthy: "Funktionsfähig", available: "Erreichbar", unavailable: "Nicht erreichbar",
+  running: "Container läuft",
   verified: "Integrität geprüft", failed: "Fehlgeschlagen", smoke_test_passed: "Funktionstest bestanden",
   planned: "Geplant", backed_up: "Backup geprüft", built: "Image gebaut", deploying: "Wird bereitgestellt", verifying: "Wird geprüft",
 };
@@ -65,15 +66,22 @@ export default function Maintenance() {
             ? "Die Statusdatei trägt einen Zeitpunkt in der Zukunft." : "Die Statusdatei ist älter als 24 Stunden."} Die Werte sind nicht aktuell bestätigt.</Notice>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Deployment" value={label(deployment.phase)} tone={deployment.phase === "healthy" && data.fresh ? "good" : deployment.phase === "failed" ? "bad" : "warn"} />
-            <Stat label="Update" value={deployment.update_available == null ? "Unbekannt" : deployment.update_available ? "Verfügbar" : "Keines gemeldet"} />
+            <Stat label="Update" value={deployment.update_check === "failed" ? "Prüfung fehlgeschlagen"
+              : deployment.update_available == null ? "Unbekannt" : deployment.update_available ? "Kanalstand weicht ab" : "Aktuell"} />
             <Stat label="Backup" value={label(backup.integrity)} tone={backup.integrity === "verified" && data.fresh ? "good" : backup.integrity === "failed" ? "bad" : "warn"} />
             <Stat label="Restore-Test" value={backup.restore_test_at ? fmtDateTime(backup.restore_test_at) : "Nicht verzeichnet"} />
           </div>
           <Card title="Deployment und Sicherung">
             <KeyValue items={[
-              ["Bereitgestellter Commit", deployment.deployed_commit],
+              ["Ausgecheckter Commit", deployment.checked_out_commit],
+              ["Commit des laufenden Containers", deployment.running_commit],
+              ["Zuletzt bestätigter Deployment-Commit", deployment.deployed_commit],
               ["Ziel-Commit", deployment.target_commit],
-              ["Bereitgestelltes Image", deployment.deployed_image_id],
+              ["Commit am Update-Kanal", deployment.available_commit],
+              ["Image des laufenden Containers", deployment.running_image_id],
+              ["Zuletzt bestätigtes Deployment-Image", deployment.deployed_image_id],
+              ["Startzeit der App", fmtDateTime(deployment.started_at)],
+              ["Letzter Docker-Healthcheck der App", fmtDateTime(deployment.last_healthcheck_at)],
               ["Letzter Update-Check", fmtDateTime(deployment.checked_at)],
               ["Letztes geprüftes Backup", fmtDateTime(backup.last_success_at)],
               ["Größe des Backups", fmtBytes(backup.size_bytes)],
@@ -82,6 +90,7 @@ export default function Maintenance() {
           </Card>
           <Card title="Komponenten">
             <KeyValue items={[
+              ["App", label(components.app)],
               ["PostgreSQL", label(components.postgres)],
               ["SearXNG", label(components.searxng)],
               ["Chromium", label(components.chromium)],

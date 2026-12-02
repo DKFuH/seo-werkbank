@@ -35,6 +35,8 @@ RUN if [ "$SEO_INSTALL_RENDER" = "true" ]; then \
     fi
 
 USER seo
+ARG SEO_BUILD_REVISION=unknown
+LABEL org.opencontainers.image.revision=$SEO_BUILD_REVISION
 VOLUME ["/data"]
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

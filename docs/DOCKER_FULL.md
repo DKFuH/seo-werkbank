@@ -105,7 +105,9 @@ Integritätsprüfung. Der Backup-Ordner enthält Zugangsdaten, sofern diese in d
 gesicherten App-Daten liegen. Hinterlege Compose-Dateien, Bind-Mount-Konfiguration,
 Env-Datei und einen externen `SEO_MASTER_KEY` separat in einer geschützten Ablage.
 Das Manifest enthält nur technische Kennungen und die Angabe, ob ein externer Master-Key
-konfiguriert war. SQLite erfordert einen getrennten Sicherungsweg.
+konfiguriert war. Bei einem lokalen Schlüssel prüft der Backup-Befehl vor dem Datenbank-Dump,
+ob die Schlüsseldatei im Volume vorhanden und nicht leer ist. Der Restore prüft diese Datei
+im Archiv, bevor er Container startet. SQLite erfordert einen getrennten Sicherungsweg.
 
 ### Wartungsstatus im Browser anzeigen
 
@@ -114,7 +116,7 @@ die Datei im bereits eingebundenen Verzeichnis atomar.
 
 ```bash
 python scripts/maintenance_status.py
-python scripts/maintenance_status.py --backup-dir /pfad/zu/backups --backup-id BACKUP_ID
+python scripts/maintenance_status.py --inspect-compose --backup-dir /pfad/zu/backups --backup-id BACKUP_ID
 ```
 
 In der App lesen Administratoren den Status unter **System & Wartung**. Das eingebundene
@@ -122,6 +124,21 @@ Verzeichnis enthält ausschließlich den Status. Die Datei enthält ausschließl
 Metadaten und ist für die unprivilegierte App lesbar. Speichere dort keine Sicherungen oder
 Schlüssel. Eine erfolgreiche SHA-256-Prüfung bestätigt die Integrität der Dateien. Einen
 Restore-Test weist die Oberfläche nur mit einem eigenen Testzeitpunkt aus.
+
+`--inspect-compose` erfasst im ausgewählten Compose-Projekt App, PostgreSQL und SearXNG.
+Die Oberfläche zeigt den ausgecheckten Commit, das tatsächlich laufende App-Image, die Startzeit
+und den letzten Docker-Healthcheck. Der Container-Commit ist verfügbar, wenn das Image das
+OCI-Label `org.opencontainers.image.revision` trägt. Bei einem Dienst ohne Docker-Healthcheck
+meldet die Ansicht nur, ob der Container läuft. Die Option führt lokale Abfragen aus.
+Für eine abweichende Installation gib dieselben Optionen `--project-name`, `--env-file`
+und `-f` wie beim Start an und setze `--status-dir` auf das für diese Installation
+eingebundene Verzeichnis. Verwende pro Installation ein eigenes Verzeichnis.
+
+Mit `--check-update` fragt das Skript zusätzlich den `main`-Stand des konfigurierten
+GitHub-Remotes `origin` ab. Der Browser löst diese Abfrage nicht aus. Kombiniere
+`--check-update` mit `--inspect-compose`, damit der Vergleich den laufenden App-Stand verwenden kann.
+Bei fehlendem Revisionsnachweis zeigt die Oberfläche den ermittelten Commit am Update-Kanal
+und lässt die Update-Verfügbarkeit offen.
 
 ### Isolierten Restore testen
 
@@ -151,15 +168,30 @@ python scripts/full_stack.py update --dry-run
 python scripts/full_stack.py rollback --plan
 ```
 
-`check-update` fragt nur den konfigurierten `origin/main`-Stand ab und vergleicht ihn mit
-HEAD. `update --dry-run` zeigt zusätzlich einen schmutzigen Arbeitsbaum an, führt aber
-keine Git-, Docker- oder Datenbankänderung aus. Ein echter Update-Lauf verlangt eine
-vorher prüfbare Backup-ID und einen sauberen Arbeitsbaum:
+`check-update` liest den Stand von `origin/main` und vergleicht ihn mit HEAD und dem
+zuletzt aufgezeichneten Deployment. `update --dry-run` zeigt zusätzlich einen schmutzigen
+Arbeitsbaum an. Beide lesen den Remote-Stand via `git ls-remote`, ohne lokale Git-Referenzen,
+Container oder Daten zu verändern. Ein echter Update-Lauf verlangt eine prüfbare Backup-ID
+für dasselbe Compose-Projekt und dasselbe bisherige App-Image sowie einen sauberen Arbeitsbaum:
 
 ```bash
 python scripts/full_stack.py update --backup-id 20261201T120000Z-1234abcd \
   --destination /pfad/zu/backups
 ```
+
+Gib bei Backup und Update denselben Projektnamen, dieselben Compose-Overrides und dieselbe
+Env-Datei an. Der Update-Lauf erstellt nur den App-Service neu und prüft das tatsächlich
+laufende Image, den Container-Healthcheck und die Datenbankverbindung. Bei einer Unterbrechung
+kannst du `update --resume --destination /pfad/zu/backups` mit denselben Compose-Optionen
+aufrufen. Der gespeicherte Ziel-Commit und das Backup müssen weiterhin gültig sein.
+`rollback --plan -p PROJEKT` zeigt die Image-ID vor dem Update und den lokalen
+Tag `seo-werkbank-recovery:<Image-ID>`. Belasse diesen Tag, solange ein Backup
+das Image für einen Restore benötigt. Ein Datenbank-Rollback ist ein eigener,
+manueller Wiederherstellungsschritt.
+
+Backup, Restore und Update teilen sich eine Sperre in `data/maintenance.lock`. Nach einem
+hart beendeten Prozess kann sie bestehen bleiben. Prüfe in diesem Fall zuerst, dass keine
+Wartung mehr läuft, und entferne erst dann die Sperrdatei.
 
 Der Lauf verwendet ausschließlich `origin` mit `main`, führt einen Fast-Forward durch,
 baut das App-Image und ersetzt nur den App-Service. Ein Phasenstand wird in

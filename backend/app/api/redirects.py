@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -55,6 +55,17 @@ def list_redirects(site_id: int, user: User = Depends(current_user),
                    db: Session = Depends(get_db)) -> list[dict]:
     site = get_site_for(db, user, site_id)
     return [_out(r) for r in _all(db, site.id)]
+
+
+@router.get("/sites/{site_id}/redirects/status")
+def redirect_status(site_id: int, limit: int = Query(25, ge=1, le=100),
+                    user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    rows = db.execute(
+        select(RedirectRule.id, RedirectRule.state, RedirectRule.origin, RedirectRule.status_code, RedirectRule.updated_at)
+        .where(RedirectRule.site_id == site.id).order_by(RedirectRule.id.desc()).limit(limit + 1)
+    ).mappings().all()
+    return {"items": [dict(row) for row in rows[:limit]], "truncated": len(rows) > limit}
 
 
 @router.post("/sites/{site_id}/redirects", status_code=201)

@@ -1,0 +1,85 @@
+import { Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
+import { Button, Card, EmptyState, ErrorBox, Field, PageHeader, Select, Spinner, Textarea } from "../components/ui";
+import { type Site, useSite } from "../lib/context";
+
+type Answer = {
+  output: string;
+  truncated?: boolean;
+  provider?: string;
+  model?: string;
+  profile?: string;
+  sources?: { label: string; href: string; period: string | null }[];
+  missing_sources?: string[];
+};
+
+function Conversation({ site }: { site: Site }) {
+  const [question, setQuestion] = useState("");
+  const [submitted, setSubmitted] = useState("");
+  const [turns, setTurns] = useState<{ question: string; answer: Answer }[]>([]);
+  const run = useAiJob((text: string) => ({
+    task: "project_chat", site_id: site.id, question: text,
+    history: turns.slice(-4).map((turn) => ({ question: turn.question, answer: Array.from(turn.answer.output).slice(0, 1200).join("") })),
+  }));
+  const answer = run.data as Answer | undefined;
+  useEffect(() => {
+    if (!answer || !submitted || run.variables !== submitted) return;
+    setTurns((previous) => [...previous, { question: submitted, answer }]);
+    setSubmitted("");
+    setQuestion("");
+  }, [answer, run.variables, submitted]);
+
+  return <div className="space-y-4">
+    {turns.map((turn, index) => <Card key={index} title={turn.question} description={aiResultLabel(turn.answer)}>
+      {turn.answer.truncated && <AiOutputLimitNotice />}
+      <p className="whitespace-pre-wrap break-words text-sm">{turn.answer.output}</p>
+      {!!turn.answer.sources?.length && <ul aria-label="Bereitgestellte Quellen" className="mt-4 flex flex-wrap gap-2 text-sm">
+        {turn.answer.sources.map((source) => <li key={source.href}>
+          <Link className="block rounded-lg bg-brand-50 px-3 py-1.5 text-brand-800 hover:underline dark:bg-brand-900/30 dark:text-brand-200"
+            to={source.href}>{source.label}{source.period ? ` · ${source.period}` : ""}</Link>
+        </li>)}
+      </ul>}
+      {!!turn.answer.missing_sources?.length && <details className="mt-3 text-xs text-slate-600 dark:text-slate-300">
+        <summary className="cursor-pointer">Fehlende Daten im Projektkontext</summary>
+        <ul className="mt-1 list-disc space-y-0.5 pl-5">{turn.answer.missing_sources.map((gap) => <li key={gap}>{gap}</li>)}</ul>
+      </details>}
+    </Card>)}
+    {run.isPending && <Card title={submitted}><AiJobProgress progress={run.progress} /></Card>}
+    {run.error && <ErrorBox error={run.error} />}
+    <Card title={turns.length ? "Anschlussfrage" : "Frage zum Projekt"}>
+      <form className="space-y-3" onSubmit={(event) => {
+        event.preventDefault();
+        const text = question.trim();
+        if (!text || run.isPending) return;
+        setSubmitted(text);
+        run.mutate(text);
+      }}>
+        <Field label="Deine Frage" hint="Die letzten vier Antworten und Fragen dienen als Gesprächskontext.">
+          <Textarea rows={3} value={question} maxLength={800} required disabled={run.isPending}
+            onChange={(event) => setQuestion(event.target.value)} placeholder="Welche technischen Befunde sollte ich zuerst prüfen?" />
+        </Field>
+        <Button type="submit" variant="primary" icon={<Sparkles className="h-4 w-4" />}
+          disabled={!question.trim() || run.isPending}>Frage stellen</Button>
+      </form>
+    </Card>
+  </div>;
+}
+
+export default function ProjectAssistant() {
+  const { site, sites, loading, setSiteId } = useSite();
+  return <>
+    <PageHeader title="SEO-Assistent" description="Stelle Fragen zu den gespeicherten Daten einer Website." />
+    {loading ? <Spinner /> : site ? <>
+      <div className="mb-4 max-w-sm">
+        <Field label="Projekt auswählen">
+          <Select aria-label="Projekt auswählen" value={site.id} onChange={(event) => setSiteId(Number(event.target.value))}>
+            {sites.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.domain}</option>)}
+          </Select>
+        </Field>
+      </div>
+      <Conversation key={site.id} site={site} />
+    </> : <Card><EmptyState title="Kein Projekt vorhanden" action={<Link className="text-brand-700 hover:underline dark:text-brand-300" to="/sites">Website anlegen</Link>} /></Card>}
+  </>;
+}
