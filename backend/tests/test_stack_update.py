@@ -82,6 +82,10 @@ def test_same_head_build_failure_is_resumable_and_keeps_old_deployment(update_fi
     stack.build_fails = False
     resolved = mod.run_update(stack, backup_dir, None, resume=True)
     assert resolved.phase == "healthy" and resolved.deployed_image_id == CANDIDATE
+    assert mod.read_state(path).recovery_image_id == OLD
+    pin = ("docker", "image", "tag", OLD, "seo-werkbank-recovery:" + "1" * 64)
+    build = next(cmd for cmd in commands if "build" in cmd)
+    assert commands.index(pin) < commands.index(build)
     deploy = next(cmd for cmd in commands if "up" in cmd)
     assert deploy[:len(stack.compose)] == tuple(stack.compose)
     assert "--no-deps" in deploy and "--wait" in deploy

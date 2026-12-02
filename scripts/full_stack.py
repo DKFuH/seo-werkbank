@@ -247,17 +247,21 @@ def main() -> int:
         if args.destination is not None or args.compose_file or args.env_file or args.backup_id or args.resume:
             parser.error("rollback --plan only accepts a Compose project name.")
         from deployment_state import read_state
-        from stack_update import state_path
+        from stack_update import recovery_image_tag, state_path
 
         if args.project_name and PROJECT_NAME.fullmatch(args.project_name) is None:
             parser.error("Invalid Compose project name.")
         state = read_state(state_path(ROOT, args.project_name) if args.project_name else STATE_FILE)
+        previous_image = state.recovery_image_id if state else None
+        if previous_image is None and state is not None and state.phase != "healthy":
+            previous_image = state.deployed_image_id
         plan = {
             "action": "rollback-plan",
             "automatic_rollback": False,
             "backup_id": None if state is None else state.backup_id,
             "deployed_commit": None if state is None else state.deployed_commit,
-            "previous_image": None if state is None else state.deployed_image_id,
+            "previous_image": previous_image,
+            "recovery_image_tag": recovery_image_tag(previous_image),
             "candidate_commit": None if state is None else state.target_commit,
             "guidance": "Verify schema/configuration compatibility before image rollback or isolated restore.",
         }

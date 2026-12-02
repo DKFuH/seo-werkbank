@@ -23,6 +23,12 @@ def state_path(root: Path, project: str) -> Path:
     return root / "data" / name
 
 
+def recovery_image_tag(image_id: str | None) -> str | None:
+    if isinstance(image_id, str) and _IMAGE.fullmatch(image_id):
+        return "seo-werkbank-recovery:" + image_id.removeprefix("sha256:")
+    return None
+
+
 @contextmanager
 def maintenance_lock(path: Path):
     """Reserve exclusive maintenance in this checkout, on POSIX and Windows."""
@@ -149,7 +155,13 @@ def run_update(stack: UpdateStack, backup_dir: Path, backup_id: str | None, *, r
             deployed_commit=previous.deployed_commit if previous and previous.deployed_image_id == running_image else "",
             deployed_image_id=running_image, target_commit=target, backup_id=backup_id, phase="backed_up",
         )
+        recovery_tag = recovery_image_tag(expected_backup_image)
+        if recovery_tag is None:
+            raise DeploymentError("The previous app image ID is invalid.")
+        state.recovery_image_id = expected_backup_image
         try:
+            # Keep the original local image available when Compose replaces its deployment tag.
+            stack.run(["docker", "image", "tag", expected_backup_image, recovery_tag], "Pin the previous app image for recovery")
             write_state(path, state)
             # Fetch the observed branch without assuming a second remote lookup returns the same commit.
             git_output(root, ("fetch", "--no-tags", "origin", target))

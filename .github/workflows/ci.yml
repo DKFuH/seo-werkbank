@@ -213,6 +213,9 @@ jobs:
           result = stack_update.run_update(stack, Path(sys.argv[1]), None, resume=True)
           assert result.phase == "healthy" and result.deployed_commit == target
           assert result.deployed_image_id != previous_image
+          recovery_tag = stack_update.recovery_image_tag(previous_image)
+          assert result.recovery_image_id == previous_image and recovery_tag
+          assert stack.run(["docker", "image", "inspect", "--format", "{{.Id}}", recovery_tag], "Check retained image") == previous_image
           PY
           restore_env="$(mktemp)"
           restore_password="$(openssl rand -hex 32)"

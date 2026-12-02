@@ -4,11 +4,10 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterable
-
 
 SCHEMA_VERSION = 1
 VALID_PHASES = {
@@ -30,6 +29,7 @@ class DeploymentState:
     backup_id: str | None = None
     phase: str = "healthy"
     updated_at: str = ""
+    recovery_image_id: str | None = None
 
     def __post_init__(self) -> None:
         if self.phase not in VALID_PHASES:
@@ -59,6 +59,7 @@ def read_state(path: Path) -> DeploymentState | None:
             backup_id=payload.get("backup_id"),
             phase=payload.get("phase", "healthy"),
             updated_at=payload.get("updated_at", ""),
+            recovery_image_id=payload.get("recovery_image_id"),
         )
     except (KeyError, TypeError) as exc:
         raise DeploymentError("Deployment state fields are incomplete.") from exc
@@ -103,8 +104,7 @@ def git_output(root: Path, args: Iterable[str]) -> str:
     result = subprocess.run(
         ["git", "-C", str(root), *args],
         check=False,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
     )
     if result.returncode != 0:
