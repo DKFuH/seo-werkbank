@@ -34,8 +34,9 @@ def test_managed_mcp_token_is_project_scoped_and_can_be_revoked(client, auth, cr
     assert client.post("/api/mcp/read/get_site_overview", headers=credential, json={"site_id": other_site}).status_code == 404
     assert client.post("/api/mcp/read/unknown_tool", headers=credential, json={}).status_code == 404
     assert client.post("/api/mcp/read/get_crawled_page_metadata", headers=credential, json={"crawl_id": 0}).status_code == 422
+    expected_history = client.get(f"/api/sites/{site_id}/crawls", headers=auth).json()
     crawl = client.post("/api/mcp/read/list_crawl_history", headers=credential, json={"site_id": site_id, "limit": 1})
-    assert crawl.status_code == 200 and crawl.json()["items"][0]["id"] == crawled["crawl_id"]
+    assert crawl.status_code == 200 and crawl.json()["items"] == expected_history[:1]
     assert client.delete(f"/api/mcp/tokens/{issued['id']}", headers=foreign_auth).status_code == 404
     assert client.delete(f"/api/mcp/tokens/{issued['id']}", headers=auth).status_code == 204
     assert client.post("/api/mcp/read/list_owned_sites", headers=credential, json={}).status_code == 401
