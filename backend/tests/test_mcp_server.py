@@ -18,6 +18,21 @@ from app.db import session_scope
 from app.models import GscRow, SearchProviderSnapshot
 
 
+@pytest.mark.asyncio
+async def test_managed_client_analyzes_supplied_text_without_contacting_api(monkeypatch):
+    monkeypatch.setenv("SEO_MCP_API_TOKEN", m.TOKEN_PREFIX + "a" * 43)
+    monkeypatch.setenv("SEO_MCP_API_URL", "https://example.invalid")
+
+    def unexpected_http(*args, **kwargs):
+        pytest.fail("A local text analysis attempted an HTTP call")
+
+    monkeypatch.setattr(m.httpx, "AsyncClient", unexpected_http)
+    result = await m._bridge(m.compare_supplied_wdf_idf)("Küchenplanung und Licht", ["Küchenplanung und Beratung"])
+    assert result["terms"]
+    optimized = await m._bridge(m.analyze_supplied_content)("Küchenplanung und Licht", "Küchenplanung")
+    assert optimized
+
+
 @pytest.mark.parametrize("url", [
     "https://127.0.0.1:8000", "http://example.com:8000", "http://127.0.0.1",
     "http://127.0.0.1:8000/path", "http://127.0.0.1:8000?q=1",
