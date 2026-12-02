@@ -178,8 +178,10 @@ Env-Datei an. Der Update-Lauf erstellt nur den App-Service neu und prüft das ta
 laufende Image, den Container-Healthcheck und die Datenbankverbindung. Bei einer Unterbrechung
 kannst du `update --resume --destination /pfad/zu/backups` mit denselben Compose-Optionen
 aufrufen. Der gespeicherte Ziel-Commit und das Backup müssen weiterhin gültig sein.
-`rollback --plan -p PROJEKT` zeigt die zuvor aufgezeichnete Image-ID. Ein Datenbank-Rollback
-ist ein eigener, manueller Wiederherstellungsschritt.
+`rollback --plan -p PROJEKT` zeigt die Image-ID vor dem Update und den lokalen
+Tag `seo-werkbank-recovery:<Image-ID>`. Belasse diesen Tag, solange ein Backup
+das Image für einen Restore benötigt. Ein Datenbank-Rollback ist ein eigener,
+manueller Wiederherstellungsschritt.
 
 Backup, Restore und Update teilen sich eine Sperre in `data/maintenance.lock`. Nach einem
 hart beendeten Prozess kann sie bestehen bleiben. Prüfe in diesem Fall zuerst, dass keine
