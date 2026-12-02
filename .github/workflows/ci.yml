@@ -51,7 +51,8 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    # This job builds and verifies its own image. Run it independently of hosted runner capacity for the platform matrix.
+    needs: frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t seo-toolkit:ci .
@@ -177,6 +178,45 @@ jobs:
           curl -fsS http://127.0.0.1:8000/api/admin/maintenance/status -H "Authorization: Bearer $admin_token" |
             python -c "import json, sys; s=json.load(sys.stdin); assert s['fresh']; b=s['status']['backup']; assert b['integrity']=='verified' and b['restore_test_at'] is None; c=s['status']['components']; assert c['app']=='healthy' and c['postgres']=='healthy' and c['searxng'] in ('running','healthy'); d=s['status']['deployment']; assert d['checked_out_commit'] and d['running_image_id'] and d['started_at'] and d['last_healthcheck_at']"
           unset admin_token
+          # Exercise recovery in this disposable stack. The checkout already contains the fixture revision.
+          python - "$backup_dir" "$backup_id" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import full_stack
+          import stack_update
+
+          root = Path.cwd()
+          git = stack_update.git_output
+          target = git(root, ("rev-parse", "HEAD"))
+          stack_update.inspect_update_target = lambda root: target
+          stack_update.git_output = lambda root, args: "" if args[0] == "fetch" else git(root, args)
+          context = full_stack.ComposeContext(None, [], None)
+          stack = stack_update.UpdateStack(root, context.argv, context.env)
+          previous_image, _ = stack.app()
+          original_run = stack.run
+
+          def fail_build(args, phase):
+              if phase == "Build candidate image":
+                  raise stack_update.DeploymentError("CI simulated candidate failure")
+              return original_run(args, phase)
+
+          stack.run = fail_build
+          try:
+              stack_update.run_update(stack, Path(sys.argv[1]), sys.argv[2], resume=False)
+          except stack_update.DeploymentError as error:
+              assert str(error) == "CI simulated candidate failure", error
+          else:
+              raise AssertionError("Expected failed build")
+          assert stack.app()[0] == previous_image
+          stack.run = original_run
+          result = stack_update.run_update(stack, Path(sys.argv[1]), None, resume=True)
+          assert result.phase == "healthy" and result.deployed_commit == target
+          assert result.deployed_image_id != previous_image
+          recovery_tag = stack_update.recovery_image_tag(previous_image)
+          assert result.recovery_image_id == previous_image and recovery_tag
+          assert stack.run(["docker", "image", "inspect", "--format", "{{.Id}}", recovery_tag], "Check retained image") == previous_image
+          PY
           restore_env="$(mktemp)"
           restore_password="$(openssl rand -hex 32)"
           printf 'POSTGRES_PASSWORD=%s\n' "$restore_password" > "$restore_env"
