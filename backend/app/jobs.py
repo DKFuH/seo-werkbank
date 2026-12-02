@@ -28,7 +28,8 @@ class JobContext:
         self.job_id = job_id
         self._last_write = 0.0
 
-    def update(self, progress: float | None = None, message: str | None = None, force: bool = False) -> None:
+    def update(self, progress: float | None = None, message: str | None = None, force: bool = False,
+               partial_output: str | None = None) -> None:
         now = time.monotonic()
         if not force and now - self._last_write < 1.0:
             return
@@ -41,6 +42,8 @@ class JobContext:
                 job.progress = round(max(0.0, min(1.0, progress)), 4)
             if message is not None:
                 job.message = message[:500]
+            if partial_output is not None:
+                job.result = {"partial_output": partial_output}
 
 
 JobFunc = Callable[[JobContext], Awaitable[dict | None]]
@@ -150,6 +153,8 @@ def mark_interrupted_jobs() -> None:
     with session_scope() as db:
         for job in db.query(Job).filter(Job.status.in_(("queued", "running"))):
             job.status, job.error, job.finished_at = "failed", "Durch Serverneustart unterbrochen", utcnow()
+            if job.kind == "ai":
+                job.result = {}
         for crawl in db.query(Crawl).filter(Crawl.status.in_(("queued", "running"))):
             crawl.status, crawl.error, crawl.finished_at = "failed", "Durch Serverneustart unterbrochen", utcnow()
         for record in db.query(LogImport).filter(LogImport.state == "processing"):

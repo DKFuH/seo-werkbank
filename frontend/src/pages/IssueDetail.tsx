@@ -1,14 +1,14 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, PageHeader, Pagination, SeverityBadge, Spinner, StatusCode, Url } from "../components/ui";
+import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, Notice, PageHeader, Pagination, SeverityBadge, Spinner, StatusCode, Url } from "../components/ui";
 import { ClassificationBadge, ProvenanceCard } from "../components/AuditProvenance";
-import { AiJobProgress, AiOutputLimitNotice, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
 import { SnippetEvidence } from "../components/SnippetEvidence";
 import { api } from "../lib/api";
-import { useSite } from "../lib/context";
-import { fmtBytes, fmtInt, fmtMs, shortUrl, titleCase } from "../lib/format";
+import { useAuth, useSite } from "../lib/context";
+import { fmtBytes, fmtDateTime, fmtInt, fmtMs, shortUrl, titleCase } from "../lib/format";
 
 /* ------------------------------------------------------------------ issue details renderer (shared with the page detail view) */
 const isUrl = (v: unknown): v is string => typeof v === "string" && /^https?:\/\//i.test(v);
@@ -143,7 +143,7 @@ export function AiResult({ run, title = "AI suggestion" }: { run: { data?: any; 
   if (run.error) return <ErrorBox error={run.error} />;
   if (!run.data) return null;
   return (
-    <Card title={title} description={[run.data.provider, run.data.model].filter(Boolean).join(" · ") || undefined}>
+    <Card title={title} description={aiResultLabel(run.data) || undefined}>
       {run.data.explanation_evidence && (
         <>
           <ExplanationSources evidence={run.data.explanation_evidence} />
@@ -164,6 +164,79 @@ const backLink = (
   </Link>
 );
 
+interface SavedExplanation {
+  id: number;
+  finished_at: string | null;
+  outdated: boolean;
+  result: { provider?: string; model?: string; profile?: string; context?: { crawl_id?: number } };
+}
+
+function IssueExplanations({ siteId, crawlId, ruleId }: { siteId: number; crawlId: number; ruleId: string }) {
+  const { user } = useAuth();
+  const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<number>();
+  const client = useQueryClient();
+  const path = `/sites/${siteId}/ai/results`;
+  const history = useQuery({
+    queryKey: ["ai-result-history", siteId, ruleId, page],
+    queryFn: () => api.get<{ items: SavedExplanation[]; total: number }>(path, { rule_id: ruleId, page, per_page: 10 }),
+  });
+  const resumeKey = `seo-werkbank:ai-issue:${user?.id}:${siteId}:${crawlId}:${ruleId}`;
+  const ai = useAiJob(() => ({ task: "explain_issue", site_id: siteId, crawl_id: crawlId, rule_id: ruleId }), resumeKey);
+  const { completedJobId, mutate } = ai;
+  useEffect(() => {
+    if (!completedJobId) return;
+    setPage(1);
+    setSelectedId(completedJobId);
+    void client.invalidateQueries({ queryKey: ["ai-result-history", siteId, ruleId] });
+  }, [client, siteId, ruleId, completedJobId]);
+  const remove = useMutation({
+    mutationFn: (id: number) => api.del(`${path}/${id}`),
+    onSuccess: (_data, id) => {
+      if (selectedId === id) setSelectedId(undefined);
+      if (completedJobId === id) {
+        try { sessionStorage.removeItem(resumeKey); } catch { /* storage disabled */ }
+      }
+      if (page > 1 && history.data?.items.length === 1) setPage(page - 1);
+      void client.removeQueries({ queryKey: ["job", id], exact: true });
+      void client.invalidateQueries({ queryKey: ["ai-result-history", siteId, ruleId] });
+    },
+  });
+  const selected = history.data?.items.find((item) => item.id === selectedId);
+
+  return <>
+    <Card title="KI-Erklärungen" description="Abgeschlossene Antworten werden für diesen Befund gespeichert." actions={
+      <Button icon={<Sparkles className="h-4 w-4" />} loading={ai.isPending} onClick={() => mutate()}>
+        {history.data?.total ? "Neue Erklärung erzeugen" : "Mit KI erklären"}
+      </Button>
+    }>
+      {history.isLoading && <Spinner />}
+      {history.error && <ErrorBox error={history.error} onRetry={() => history.refetch()} />}
+      {remove.error && <ErrorBox error={remove.error} />}
+      {history.data && history.data.total === 0 && <p className="text-sm text-slate-500">Noch keine gespeicherte Erklärung.</p>}
+      {!!history.data?.total && <>
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          {history.data.items.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+            <Button size="sm" variant="ghost" aria-pressed={selectedId === item.id} onClick={() => setSelectedId(item.id)}>
+              {fmtDateTime(item.finished_at)}
+            </Button>
+            <span>{aiResultLabel(item.result)}</span>
+            {(item.outdated || item.result.context?.crawl_id !== crawlId) && <Badge tone="amber">Älterer Kontext</Badge>}
+            <Button size="sm" variant="ghost" className="ml-auto" disabled={remove.isPending}
+              onClick={() => { if (window.confirm("Diese gespeicherte KI-Erklärung löschen?")) remove.mutate(item.id); }}>Löschen</Button>
+          </li>)}
+        </ul>
+        <Pagination page={page} perPage={10} total={history.data.total} onPage={setPage} />
+      </>}
+    </Card>
+    {(ai.isPending || ai.error) && <AiResult run={ai} title="Neue KI-Erklärung" />}
+    {selected && <>
+      {(selected.outdated || selected.result.context?.crawl_id !== crawlId) && <Notice tone="warn">Diese Erklärung basiert auf einem älteren Crawl oder einer älteren Prompt-Version.</Notice>}
+      <AiResult run={{ data: selected.result, isPending: false, error: null }} title="Gespeicherte KI-Erklärung" />
+    </>}
+  </>;
+}
+
 export default function IssueDetail() {
   const { ruleId = "" } = useParams();
   const { site, crawlId, loading } = useSite();
@@ -175,7 +248,6 @@ export default function IssueDetail() {
     enabled: crawlId !== null,
     placeholderData: keepPreviousData,
   });
-  const ai = useAiJob(() => ({ task: "explain_issue", crawl_id: crawlId, rule_id: ruleId }));
 
   if (loading) return <Spinner />;
   if (crawlId === null) return <>{backLink}<PageHeader title="Befund" /><NeedsCrawl hasSite={!!site} running={!!site?.active_crawl} /></>;
@@ -197,8 +269,7 @@ export default function IssueDetail() {
     <>
       {backLink}
       <PageHeader title={rule.title}
-        description={<span className="inline-flex flex-wrap items-center gap-2"><SeverityBadge severity={rule.severity} /><Badge>{titleCase(rule.category)}</Badge><ClassificationBadge rule={rule} />{rule.scope === "site" && <Badge tone="purple">websiteweite Prüfung</Badge>}<span>{fmtInt(q.data.total)} betroffen</span></span>}
-        actions={<Button icon={<Sparkles className="h-4 w-4" />} loading={ai.isPending} onClick={() => ai.mutate()} title="Optional. Braucht einen KI-Anbieter in den Einstellungen.">Mit KI erklären</Button>} />
+        description={<span className="inline-flex flex-wrap items-center gap-2"><SeverityBadge severity={rule.severity} /><Badge>{titleCase(rule.category)}</Badge><ClassificationBadge rule={rule} />{rule.scope === "site" && <Badge tone="purple">websiteweite Prüfung</Badge>}<span>{fmtInt(q.data.total)} betroffen</span></span>} />
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card title="Warum es wichtig ist"><p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{rule.description}</p></Card>
@@ -211,7 +282,7 @@ export default function IssueDetail() {
           </Card>
         </div>
         <ProvenanceCard rule={rule} />
-        <AiResult run={ai} title="KI-Erklärung" />
+        {site && <IssueExplanations key={`${site.id}:${crawlId}:${ruleId}`} siteId={site.id} crawlId={crawlId} ruleId={ruleId} />}
         <Card title="Betroffene URLs" description={rule.scope === "site" ? "Diese Prüfung gilt für die Website als Ganzes." : "Zeile anklicken, um den vollständigen Seitenbericht zu öffnen."} padded={false}>
           <div className={q.isPlaceholderData ? "opacity-60 transition-opacity" : ""}>
             <DataTable columns={columns} rows={q.data.items} rowKey={(_, i) => i}

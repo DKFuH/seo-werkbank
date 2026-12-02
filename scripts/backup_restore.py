@@ -30,8 +30,9 @@ os.chown(root, 1000, 1000)
 """
 
 
-def _validate_archive(path: Path) -> None:
+def _validate_archive(path: Path, *, require_local_key: bool) -> None:
     seen = set()
+    has_local_key = False
     try:
         with tarfile.open(path, "r:gz") as archive:
             for entry in archive:
@@ -41,10 +42,14 @@ def _validate_archive(path: Path) -> None:
                         or (relative == PurePosixPath(".") and not entry.isdir())):
                     raise BackupError("App archive contains an unsafe or duplicate entry.")
                 seen.add(relative)
+                if relative == PurePosixPath(".integration_master_key") and entry.isfile() and entry.size > 0:
+                    has_local_key = True
     except (OSError, EOFError, tarfile.TarError) as exc:
         raise BackupError("App archive is unreadable.") from exc
     if not seen:
         raise BackupError("App archive is empty.")
+    if require_local_key and not has_local_key:
+        raise BackupError("App archive is missing the local integration master-key file.")
 
 
 def restore_backup(repository: Path, destination: Path, backup_id: str, target: str, secrets: dict[str, str]) -> None:
@@ -67,7 +72,7 @@ def restore_backup(repository: Path, destination: Path, backup_id: str, target: 
         raise BackupError("The restore key configuration must match the source backup.")
 
     archive = directory / "app-data.tar.gz"
-    _validate_archive(archive)
+    _validate_archive(archive, require_local_key=not external_key)
     env = {key: value for key, value in os.environ.items() if not key.startswith("COMPOSE_")}
     env.update(SEO_RESTORE_APP_IMAGE=app_image, SEO_RESTORE_POSTGRES_IMAGE=pg_image,
                SEO_RESTORE_DB_PASSWORD=password, SEO_RESTORE_MASTER_KEY=master_key,

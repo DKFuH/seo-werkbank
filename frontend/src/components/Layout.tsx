@@ -31,6 +31,8 @@ export const NAV: NavGroup[] = [
   { section: "Übersicht", fixed: true, items: [
     { to: "/", label: "Übersicht", icon: i(LayoutDashboard) },
     { to: "/sites", label: "Websites", icon: i(Globe2) },
+    { to: "/project-assistant", label: "SEO-Assistent", icon: i(Bot) },
+    { to: "/ai-results", label: "KI-Ergebnisse", icon: i(History) },
   ] },
   { section: "Analyse", hint: "Technischer Zustand", items: [
     { to: "/audit", label: "Website-Audit", icon: i(Bug) },
@@ -46,6 +48,7 @@ export const NAV: NavGroup[] = [
   ] },
   { section: "Sichtbarkeit", hint: "Google, Bing, KI-Antworten, Wettbewerb", items: [
     { to: "/search-console", label: "Search Console", icon: i(LineChart) },
+    { to: "/search-performance", label: "Suchmaschinen-Performance", icon: i(BarChart3) },
     { to: "/bing", label: "Bing & IndexNow", icon: i(Send) },
     { to: "/logs", label: "Logfile & 404", icon: i(FileText) },
     { to: "/rank-tracking", label: "Ranktracker", icon: i(TrendingUp) },
