@@ -5,7 +5,8 @@ import json
 import os
 import re
 import subprocess
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
 
 from backup_integrity import verify_backup
@@ -119,7 +120,8 @@ class UpdateStack:
                  "Check application database readiness")
 
 
-def run_update(stack: UpdateStack, backup_dir: Path, backup_id: str | None, *, resume: bool) -> DeploymentState:
+def run_update(stack: UpdateStack, backup_dir: Path, backup_id: str | None, *, resume: bool,
+               deployment_window: Callable[[], AbstractContextManager[None]] = nullcontext) -> DeploymentState:
     root = stack.root
     with maintenance_lock(root / "data" / "maintenance.lock"):
         if git_output(root, ("status", "--porcelain")):
@@ -181,12 +183,14 @@ def run_update(stack: UpdateStack, backup_dir: Path, backup_id: str | None, *, r
             state.phase = "deploying"
             write_state(path, state)
             running_image, running_health = stack.app()
-            if running_image != state.candidate_image_id or running_health != "healthy":
-                stack.run([*stack.compose, "up", "-d", "--no-build", "--no-deps", "--force-recreate",
-                           "--wait", "--wait-timeout", "120", "app"], "Deploy the candidate app")
-            state.phase = "verifying"
-            write_state(path, state)
-            stack.verify_app(state.candidate_image_id)
+            redeploy = running_image != state.candidate_image_id or running_health != "healthy"
+            with deployment_window() if redeploy else nullcontext():
+                if redeploy:
+                    stack.run([*stack.compose, "up", "-d", "--no-build", "--no-deps", "--force-recreate",
+                               "--wait", "--wait-timeout", "120", "app"], "Deploy the candidate app")
+                state.phase = "verifying"
+                write_state(path, state)
+                stack.verify_app(state.candidate_image_id)
         except (DeploymentError, OSError, KeyboardInterrupt):
             state.phase = "failed"
             write_state(path, state)

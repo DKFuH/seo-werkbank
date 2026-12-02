@@ -122,8 +122,90 @@ python scripts/maintenance_status.py --inspect-compose --backup-dir /pfad/zu/bac
 In der App lesen Administratoren den Status unter **System & Wartung**. Das eingebundene
 Verzeichnis enthält ausschließlich den Status. Die Datei enthält ausschließlich freigegebene
 Metadaten und ist für die unprivilegierte App lesbar. Speichere dort keine Sicherungen oder
-Schlüssel. Eine erfolgreiche SHA-256-Prüfung bestätigt die Integrität der Dateien. Einen
-Restore-Test weist die Oberfläche nur mit einem eigenen Testzeitpunkt aus.
+Schlüssel. Eine erfolgreiche SHA-256-Prüfung bestätigt die Integrität der Dateien.
+Nach erfolgreichem isoliertem Restore speichert der Host für das Quellprojekt
+den Testzeitpunkt und die getestete Backup-ID im Backup-Verzeichnis. Der nächste
+Status-Export mit einer Backup-ID desselben Projekts zeigt beide Werte an.
+Bei einem schreibgeschützten Backup-Ziel bleibt der Restore möglich und der
+Host meldet, dass er die Bestätigung nicht speichern konnte.
+
+### Docker direkt aus der Wartungsseite steuern
+
+Starte den optionalen Host-Dienst mit demselben Checkout, Docker-Kontext, Compose-Projekt,
+denselben Overrides und derselben Env-Datei wie den Full-Stack. Der Webcontainer gibt
+Wartungsaufträge über ein eigenes Verzeichnis an den Dienst weiter. Der Docker-Socket
+und das private Backup-Verzeichnis bleiben beim Host. Die Browser-Aktionen stehen
+Anwendungsadministratoren zur Verfügung.
+
+Lege `data/maintenance-requests` an. Unter Linux muss das Verzeichnis für den
+Host-Dienstbenutzer und die Gruppe des App-Containers (GID 1000) beschreibbar sein,
+zum Beispiel mit Verzeichnismodus `0770` und dem Host-Dienstbenutzer als Eigentümer.
+Lege auch `data/maintenance-status` an und gib dem Host-Dienst Schreibrechte.
+Die App liest den Status über den vorhandenen Read-only-Mount. Die Verzeichnisse
+bleiben getrennt. Prüfe bei Docker Desktop die Schreibfreigabe des Request-Verzeichnisses.
+
+```bash
+python scripts/full_stack.py up -f docker-compose.maintenance.yml
+python scripts/maintenance_worker.py -f docker-compose.maintenance.yml --backup-dir /pfad/zu/backups
+```
+
+Der zweite Befehl läuft dauerhaft auf dem Host, etwa unter einem Dienstmanager.
+Füge bei angepasster Installation dieselben Optionen `-p`, `-f` und `--env-file`
+hinzu. Der Host-Dienst muss auf das private Backup-Verzeichnis außerhalb des
+Checkouts zugreifen können. Richte diesen Zugang nur ein, wenn die App-Administratoren
+die freigegebenen Wartungsaufgaben übernehmen dürfen.
+
+Die Seite bietet Statusprüfung, Update-Suche, Backup, Integritätsprüfung,
+App-Neustart und den aufgezeichneten Wiederherstellungsplan. Mit der Host-Option
+`--enable-updates` werden Installation und Wiederaufnahme von Updates freigegeben.
+Ein Backup aus dem Browser hält die App an und startet sie anschließend wieder.
+Laufende Jobs werden beim Anhalten unterbrochen. Der Host verarbeitet jeweils
+einen Auftrag und prüft nach dem Neustart das laufende Image, den Healthcheck
+und die Datenbankverbindung. Nach einem unterbrochenen Host-Dienst bleibt der
+Auftrag als unterbrochen sichtbar. Prüfe dann den App-Status vor einem neuen Auftrag.
+Isolierte Restores und die tatsächliche Durchführung eines Rollbacks bleiben
+separate Host-Abläufe.
+
+### Geplante Wartung hinter Nginx anzeigen
+
+Lege auf dem Host das Verzeichnis `/var/lib/seo-werkbank/maintenance-page` an.
+Der Benutzer des Wartungsdienstes braucht Schreibrechte. Nginx braucht Lese- und
+Suchrechte. Verwende ein eigenes Verzeichnis für die öffentlich ausgelieferte
+Wartungsseite. Erweitere den bestehenden Startbefehl des Wartungsdienstes um
+`--proxy-maintenance-dir /var/lib/seo-werkbank/maintenance-page`.
+
+Binde im **bestehenden Nginx-HTTPS-Virtual-Host** die beiden Snippets ein. Setze
+den absoluten Checkout-Pfad entsprechend deiner Installation und ergänze die
+Location-Datei in jedem Location-Block, der Anfragen an die App weiterleitet.
+Behalte den vorhandenen Upstream, TLS und die Proxy-Header bei.
+
+```nginx
+# Im bestehenden server-Block
+include /opt/seo-werkbank/deploy/nginx/maintenance-server.conf;
+
+# Im bestehenden location-Block für den App-Upstream
+include /opt/seo-werkbank/deploy/nginx/maintenance-location.conf;
+```
+
+Prüfe die Nginx-Konfiguration mit `nginx -t`, bevor du sie neu lädst. Die
+Snippets verwenden Nginx-Dateiprüfung, interne Fehlerseiten und
+`add_header ... always` für die 503-Antwort.
+[Nginx-Fehlerseiten](https://nginx.org/en/docs/http/ngx_http_core_module.html#error_page)
+[Nginx-Antwortheader](https://nginx.org/en/docs/http/ngx_http_headers_module.html#add_header)
+
+Der Wartungsdienst veröffentlicht die Seite vor dem Anhalten oder Ersetzen
+der App. Bei Updates beginnt die Unterbrechung erst nach dem erfolgreichen
+Build. Neue Anfragen in dieser Phase erhalten HTTP 503 mit `Retry-After: 15`.
+Die statische Seite lädt sich alle 15 Sekunden neu. Sobald Container-Healthcheck
+und Datenbankverbindung bestätigt sind, nimmt Nginx den normalen Betrieb wieder
+auf. Schlägt der Wiederanlauf fehl, erscheint ein Fehlertext. Der laufende
+Wartungsdienst prüft die App in diesem Fall weiter. Ein Upstream-Ausfall ohne
+Wartungsseite bleibt am üblichen Nginx-Fehlercode erkennbar.
+
+Wird der Wartungsdienst hart beendet, startet die Gesundheitsprüfung beim
+nächsten regulären Dienststart wieder. Bleibt dabei eine Wartungssperre bestehen,
+prüfe den Host und die laufenden Wartungsprozesse nach dem Abschnitt zum
+Update-Wiederanlauf.
 
 `--inspect-compose` erfasst im ausgewählten Compose-Projekt App, PostgreSQL und SearXNG.
 Die Oberfläche zeigt den ausgecheckten Commit, das tatsächlich laufende App-Image, die Startzeit
@@ -201,17 +283,66 @@ nimmt die Anwendung den aktuellen Fehlerstatus an und ersetzt keine Datenbank.
 DB- oder Image-Rollback aus. Dieser muss nach Prüfung von Schema- und
 Konfigurationskompatibilität manuell bestätigt werden.
 
-### Aufbewahrung vorab prüfen
+### Backup-Aufbewahrung prüfen und anwenden
 
 ```bash
-python scripts/full_stack.py backup-prune --destination /pfad/zu/backups --days 14 --keep-min 3 --dry-run
+python scripts/full_stack.py backup-prune --destination /pfad/zu/backups -p seo-werkbank-full --days 14 --keep-min 3 --dry-run
+python scripts/full_stack.py backup-prune --destination /pfad/zu/backups -p seo-werkbank-full --days 14 --keep-min 3 --apply
 ```
 
-Der Befehl gibt einen JSON-Plan aus. Nur Sicherungen mit bestandener Dateigrößen- und
-SHA-256-Prüfung können als Kandidaten erscheinen. Kandidaten müssen älter als die
-Altersgrenze sein. Die angegebene Mindestanzahl der neuesten geprüften Sicherungen
-bleibt stets geschützt. Ungültige Sicherungen werden separat ausgewiesen und zählen
-nicht zur Mindestanzahl. `backup-prune` unterstützt zunächst ausschließlich die Vorschau.
+Der projektbezogene Dry-Run zeigt dieselben Auswahlkriterien wie `--apply`. Beide
+geben JSON aus und teilen sich die Wartungssperre mit Backup, Restore und Update.
+Nur vollständig geprüfte Sicherungen des angegebenen Projekts kommen infrage. Die neuesten
+geprüften Sicherungen bis zur Mindestanzahl, der im Deployment-Status hinterlegte
+Recovery-Punkt und Sicherungen innerhalb der Altersgrenze bleiben erhalten.
+Fremde, nicht zuordenbare und ungeprüfte Sicherungen zählen nicht zur Mindestanzahl.
+Der bisherige projektübergreifende Dry-Run ohne `-p` bleibt für die Bestandsübersicht verfügbar.
+
+`--apply` prüft jeden Kandidaten vor der Entfernung erneut und benennt dessen Verzeichnis
+zuerst atomar in `.pruning-BACKUP_ID` um. Bei einem Abbruch bleiben dort gegebenenfalls
+Restdateien liegen. Der nächste Lauf führt diese Verzeichnisse unter `previously_interrupted`
+auf. Prüfe sie im Wartungsfenster vor einer manuellen Bereinigung. Ein aktueller
+Löschfehler erscheint unter `failed` und liefert Exit-Code 2. Verwende ein privates
+Zielverzeichnis und für ein gemeinsam genutztes Ziel denselben Wartungs-Checkout.
+
+### Zeitplanung und Wiederherstellungsziele
+
+Plane die Sicherung so häufig, wie es der maximal tolerierbare Datenverlust (RPO)
+erfordert. Bei einem täglichen Lauf kann der letzte gültige Stand bereits 24 Stunden
+alt sein, nach einem fehlgeschlagenen Lauf auch länger. Miss die Wiederherstellungszeit
+(RTO) mit einem isolierten Restore, einschließlich Beschaffung der Images und Schlüssel
+sowie Datenprüfung. Die Aufbewahrung ersetzt weder den Restore-Test noch eine separat
+geschützte, verschlüsselte Kopie.
+
+Unter Linux kann ein systemd-Timer die projektbezogene Aufbewahrung starten. Verwende
+die tatsächlichen absoluten Pfade und einen Dienstbenutzer mit Zugriff auf das private
+Backup-Ziel und die Wartungssperre.
+
+```ini
+# seo-werkbank-retention.service
+[Service]
+Type=oneshot
+User=seo-werkbank
+WorkingDirectory=/opt/seo-werkbank
+ExecStart=/usr/bin/python3 /opt/seo-werkbank/scripts/full_stack.py backup-prune --destination /srv/private/seo-backups -p seo-werkbank-full --days 14 --keep-min 3 --apply
+```
+
+```ini
+# seo-werkbank-retention.timer
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+In der Windows-Aufgabenplanung verwende den absoluten Pfad zu `python.exe` als
+Programm und übergib Skriptpfad sowie dieselben CLI-Argumente separat. Setze das
+Arbeitsverzeichnis auf den Checkout. Unter macOS hinterlege Interpreter, Skript und
+jedes Argument einzeln in `ProgramArguments` eines `launchd`-Jobs und plane die Uhrzeit
+mit `StartCalendarInterval`. Wähle auf beiden Plattformen ein Zeitfenster nach dem
+Backup und prüfe beim ersten Lauf JSON-Ausgabe und Exit-Code.
 
 ## Internes SearXNG
 

@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     max_competitors_per_site: int = Field(default=50, ge=1, le=100)
     ai_timeout_seconds: int = Field(default=300, ge=5, le=900)
     maintenance_status_file: str = "./data/maintenance-status.json"
+    maintenance_request_dir: str = ""
 
     # Misc
     public_base_url: str = "http://localhost:8000"  # used for OAuth redirect URIs

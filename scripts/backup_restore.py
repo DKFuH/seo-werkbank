@@ -1,14 +1,13 @@
 """Verify and restore a native backup into a new isolated Docker Compose project."""
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
 import tarfile
 from pathlib import Path, PurePosixPath
 
-from backup_integrity import BackupError, verify_backup
+from backup_integrity import BackupError, read_backup_manifest, verify_backup
 
 _TARGET = re.compile(r"seo-restore-[a-z0-9][a-z0-9_-]{0,40}")
 _IMAGE = re.compile(r"sha256:[a-f0-9]{64}")
@@ -52,13 +51,14 @@ def _validate_archive(path: Path, *, require_local_key: bool) -> None:
         raise BackupError("App archive is missing the local integration master-key file.")
 
 
-def restore_backup(repository: Path, destination: Path, backup_id: str, target: str, secrets: dict[str, str]) -> None:
+def restore_backup(repository: Path, destination: Path, backup_id: str, target: str, secrets: dict[str, str]) -> str | None:
     if _TARGET.fullmatch(target) is None:
         raise BackupError("Use a new project name starting with seo-restore-.")
     verify_backup(destination, backup_id)
     directory = destination / backup_id
-    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-    if manifest.get("project") == target:
+    manifest = read_backup_manifest(destination, backup_id)
+    project = manifest.get("project")
+    if project == target:
         raise BackupError("Restore project must differ from the source project.")
     app_image, pg_image = manifest.get("app_image_id"), manifest.get("postgres_image_id")
     if not all(isinstance(image, str) and _IMAGE.fullmatch(image) for image in (app_image, pg_image)):
@@ -103,3 +103,4 @@ def restore_backup(repository: Path, destination: Path, backup_id: str, target: 
         run([*compose, "run", "--rm", "--no-deps", "-T", "--entrypoint", "python", "extract", "-c", _EXTRACT],
             "Restore app data", stdin=stream)
     run([*compose, "up", "-d", "--wait", "--wait-timeout", "120", "app"], "Start and verify isolated app")
+    return project if isinstance(project, str) else None
