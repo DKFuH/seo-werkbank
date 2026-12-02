@@ -201,17 +201,66 @@ nimmt die Anwendung den aktuellen Fehlerstatus an und ersetzt keine Datenbank.
 DB- oder Image-Rollback aus. Dieser muss nach Prüfung von Schema- und
 Konfigurationskompatibilität manuell bestätigt werden.
 
-### Aufbewahrung vorab prüfen
+### Backup-Aufbewahrung prüfen und anwenden
 
 ```bash
-python scripts/full_stack.py backup-prune --destination /pfad/zu/backups --days 14 --keep-min 3 --dry-run
+python scripts/full_stack.py backup-prune --destination /pfad/zu/backups -p seo-werkbank-full --days 14 --keep-min 3 --dry-run
+python scripts/full_stack.py backup-prune --destination /pfad/zu/backups -p seo-werkbank-full --days 14 --keep-min 3 --apply
 ```
 
-Der Befehl gibt einen JSON-Plan aus. Nur Sicherungen mit bestandener Dateigrößen- und
-SHA-256-Prüfung können als Kandidaten erscheinen. Kandidaten müssen älter als die
-Altersgrenze sein. Die angegebene Mindestanzahl der neuesten geprüften Sicherungen
-bleibt stets geschützt. Ungültige Sicherungen werden separat ausgewiesen und zählen
-nicht zur Mindestanzahl. `backup-prune` unterstützt zunächst ausschließlich die Vorschau.
+Der projektbezogene Dry-Run zeigt dieselben Auswahlkriterien wie `--apply`. Beide
+geben JSON aus und teilen sich die Wartungssperre mit Backup, Restore und Update.
+Nur vollständig geprüfte Sicherungen des angegebenen Projekts kommen infrage. Die neuesten
+geprüften Sicherungen bis zur Mindestanzahl, der im Deployment-Status hinterlegte
+Recovery-Punkt und Sicherungen innerhalb der Altersgrenze bleiben erhalten.
+Fremde, nicht zuordenbare und ungeprüfte Sicherungen zählen nicht zur Mindestanzahl.
+Der bisherige projektübergreifende Dry-Run ohne `-p` bleibt für die Bestandsübersicht verfügbar.
+
+`--apply` prüft jeden Kandidaten vor der Entfernung erneut und benennt dessen Verzeichnis
+zuerst atomar in `.pruning-BACKUP_ID` um. Bei einem Abbruch bleiben dort gegebenenfalls
+Restdateien liegen. Der nächste Lauf führt diese Verzeichnisse unter `previously_interrupted`
+auf. Prüfe sie im Wartungsfenster vor einer manuellen Bereinigung. Ein aktueller
+Löschfehler erscheint unter `failed` und liefert Exit-Code 2. Verwende ein privates
+Zielverzeichnis und für ein gemeinsam genutztes Ziel denselben Wartungs-Checkout.
+
+### Zeitplanung und Wiederherstellungsziele
+
+Plane die Sicherung so häufig, wie es der maximal tolerierbare Datenverlust (RPO)
+erfordert. Bei einem täglichen Lauf kann der letzte gültige Stand bereits 24 Stunden
+alt sein, nach einem fehlgeschlagenen Lauf auch länger. Miss die Wiederherstellungszeit
+(RTO) mit einem isolierten Restore, einschließlich Beschaffung der Images und Schlüssel
+sowie Datenprüfung. Die Aufbewahrung ersetzt weder den Restore-Test noch eine separat
+geschützte, verschlüsselte Kopie.
+
+Unter Linux kann ein systemd-Timer die projektbezogene Aufbewahrung starten. Verwende
+die tatsächlichen absoluten Pfade und einen Dienstbenutzer mit Zugriff auf das private
+Backup-Ziel und die Wartungssperre.
+
+```ini
+# seo-werkbank-retention.service
+[Service]
+Type=oneshot
+User=seo-werkbank
+WorkingDirectory=/opt/seo-werkbank
+ExecStart=/usr/bin/python3 /opt/seo-werkbank/scripts/full_stack.py backup-prune --destination /srv/private/seo-backups -p seo-werkbank-full --days 14 --keep-min 3 --apply
+```
+
+```ini
+# seo-werkbank-retention.timer
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+In der Windows-Aufgabenplanung verwende den absoluten Pfad zu `python.exe` als
+Programm und übergib Skriptpfad sowie dieselben CLI-Argumente separat. Setze das
+Arbeitsverzeichnis auf den Checkout. Unter macOS hinterlege Interpreter, Skript und
+jedes Argument einzeln in `ProgramArguments` eines `launchd`-Jobs und plane die Uhrzeit
+mit `StartCalendarInterval`. Wähle auf beiden Plattformen ein Zeitfenster nach dem
+Backup und prüfe beim ersten Lauf JSON-Ausgabe und Exit-Code.
 
 ## Internes SearXNG
 
