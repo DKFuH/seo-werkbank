@@ -84,6 +84,7 @@ export default function Maintenance() {
               ["Letzter Docker-Healthcheck der App", fmtDateTime(deployment.last_healthcheck_at)],
               ["Letzter Update-Check", fmtDateTime(deployment.checked_at)],
               ["Letztes geprüftes Backup", fmtDateTime(backup.last_success_at)],
+              ["Beim Restore getestete Sicherung", backup.restore_test_backup_id],
               ["Größe des Backups", fmtBytes(backup.size_bytes)],
               ["Letzte fehlgeschlagene Prüfung", fmtDateTime(backup.last_failed_at)],
             ]} />

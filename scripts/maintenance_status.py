@@ -166,13 +166,16 @@ def main() -> int:
         deployment.update(observe_update(root, current))
     backup = {"integrity": "unknown"}
     if args.backup_id:
-        from backup_integrity import BackupError, verify_backup
+        from backup_integrity import BackupError, backup_project, read_restore_test, verify_backup
         try:
             size = verify_backup(args.backup_dir, args.backup_id)
+            project = backup_project(args.backup_dir, args.backup_id)
             backup = {
                 "integrity": "verified", "size_bytes": size,
                 "last_success_at": datetime.strptime(args.backup_id.split("-", 1)[0], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC).isoformat(),
             }
+            if project:
+                backup.update(read_restore_test(args.backup_dir, project))
         except (BackupError, OSError, ValueError):
             backup = {"integrity": "failed", "last_failed_at": checked_at.isoformat()}
     payload = {

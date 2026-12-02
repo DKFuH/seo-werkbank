@@ -271,7 +271,7 @@ def main() -> int:
         print(json.dumps(plan, indent=2))
         return 0
     if args.action == "restore":
-        from backup_integrity import BackupError
+        from backup_integrity import BackupError, record_restore_test
         from backup_restore import restore_backup
         from deployment_state import DeploymentError
         from stack_update import maintenance_lock
@@ -283,7 +283,12 @@ def main() -> int:
         try:
             values = _values((ROOT / args.env_file).read_text(encoding="utf-8"))
             with maintenance_lock(ROOT / "data" / "maintenance.lock"):
-                restore_backup(ROOT, args.destination, args.backup_id, args.target_project, values)
+                project = restore_backup(ROOT, args.destination, args.backup_id, args.target_project, values)
+                if project:
+                    try:
+                        record_restore_test(args.destination, project, args.backup_id)
+                    except (BackupError, OSError):
+                        print("Restore verification could not be recorded in the backup directory.", file=sys.stderr)
         except (BackupError, DeploymentError) as exc:
             print(f"Restore failed: {exc}", file=sys.stderr)
             return 2
