@@ -134,6 +134,12 @@ Für eine abweichende Installation gib dieselben Optionen `--project-name`, `--e
 und `-f` wie beim Start an und setze `--status-dir` auf das für diese Installation
 eingebundene Verzeichnis. Verwende pro Installation ein eigenes Verzeichnis.
 
+Mit `--check-update` fragt das Skript zusätzlich den `main`-Stand des konfigurierten
+GitHub-Remotes `origin` ab. Der Browser löst diese Abfrage nicht aus. Kombiniere
+`--check-update` mit `--inspect-compose`, damit der Vergleich den laufenden App-Stand verwenden kann.
+Bei fehlendem Revisionsnachweis zeigt die Oberfläche den ermittelten Commit am Update-Kanal
+und lässt die Update-Verfügbarkeit offen.
+
 ### Isolierten Restore testen
 
 ```bash

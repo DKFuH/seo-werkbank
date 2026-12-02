@@ -131,3 +131,29 @@ def test_host_probe_exports_only_selected_stack_and_valid_fields(monkeypatch, tm
     containers["searxng"] += "\n" + "f" * 64
     _, components = maintenance_status.observe_stack(argv, tmp_path, {"DOCKER_CONTEXT": "fixture"}, now)
     assert components["searxng"] == "unknown"
+
+
+def test_host_update_check_uses_observed_revision_and_allowlisted_metadata(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    import maintenance_status
+
+    target = "a" * 40
+    response = json.dumps({"target_commit": target, "update_available": False, "internal": "private-value"})
+
+    def run(command, root, env):
+        assert Path(command[1]) == tmp_path / "scripts" / "full_stack.py"
+        assert command[2:] == ["check-update"] and root == tmp_path
+        assert env["GIT_TERMINAL_PROMPT"] == "0"
+        return response
+
+    monkeypatch.setattr(maintenance_status, "_read_command", run)
+    for running, available in ((target, False), ("b" * 40, True), (None, None)):
+        status = maintenance_status.observe_update(tmp_path, running)
+        assert status["update_check"] == "ok" and status["available_commit"] == target
+        assert status["update_available"] is available and "private-value" not in json.dumps(status)
+        assert datetime.fromisoformat(status["checked_at"]).tzinfo is not None
+
+    response = json.dumps({"target_commit": "private-value"})
+    status = maintenance_status.observe_update(tmp_path, "b" * 40)
+    assert status["update_check"] == "failed"
+    assert status["available_commit"] is None and status["update_available"] is None

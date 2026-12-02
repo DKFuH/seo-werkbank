@@ -31,6 +31,8 @@ class DeploymentStatus(BaseModel):
     target_commit: Commit | None = None
     candidate_image_id: ImageID | None = None
     update_available: bool | None = None
+    update_check: Literal["ok", "failed"] | None = None
+    available_commit: Commit | None = None
     checked_at: AwareDatetime | None = None
     checked_out_commit: Commit | None = None
     running_commit: Commit | None = None
