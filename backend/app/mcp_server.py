@@ -6,9 +6,14 @@ normal, user-scoped short-lived SEO-Werkbank access token via environment.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
+from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
 from datetime import date
+from functools import wraps
+from inspect import signature
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -16,6 +21,8 @@ import httpx
 
 MAX_RESPONSE_BYTES = 512_000
 MAX_LIMIT = 100
+TOKEN_PREFIX = "seo_mcp_"  # noqa: S105 - public prefix
+rest_scope: ContextVar[Callable[[str, dict | None], Awaitable[dict | list]] | None] = ContextVar("mcp_rest_scope", default=None)
 
 
 def local_api_origin(value: str) -> str:
@@ -35,38 +42,51 @@ def local_api_origin(value: str) -> str:
 
 
 def api_config() -> tuple[str, str]:
-    url = local_api_origin(os.getenv("SEO_MCP_API_URL", "http://127.0.0.1:8000"))
     token = os.getenv("SEO_MCP_API_TOKEN", "").strip()
     if not token or len(token) > 8192 or any(c.isspace() for c in token):
         raise ValueError("Provide a valid user-scoped SEO_MCP_API_TOKEN; do not use the server secret")
-    return url, token
+    value = os.getenv("SEO_MCP_API_URL", "http://127.0.0.1:8000").strip()
+    if token.startswith(TOKEN_PREFIX):
+        parsed = urlsplit(value)
+        if (parsed.scheme in ("http", "https") and parsed.hostname and parsed.username is None
+                and parsed.password is None and parsed.path in ("", "/") and not parsed.query and not parsed.fragment):
+            if parsed.scheme == "https" or parsed.hostname in ("127.0.0.1", "localhost", "::1"):
+                return value.rstrip("/"), token
+        raise ValueError("Managed MCP tokens require an HTTPS origin or loopback HTTP")
+    return local_api_origin(value), token
 
 
 async def api_get(path: str, *, params: dict | None = None) -> dict | list:
     """Fixed-path GET only. Reject redirects to keep credentials on loopback."""
     if not path.startswith("/api/") or "?" in path or "#" in path or ".." in path or "//" in path:
         raise ValueError("Invalid API path")
+    if scoped := rest_scope.get():
+        return await scoped(path, params)
     base, token = api_config()
     async with httpx.AsyncClient(base_url=base, timeout=12, follow_redirects=False, trust_env=False) as client:
-        async with client.stream("GET", path, headers={"Authorization": f"Bearer {token}"}, params=params) as response:
-            if response.status_code in (401, 403, 404):
-                raise ValueError("Not authenticated or resource not accessible")
-            if response.status_code != 200:
-                raise ValueError(f"SEO-Werkbank API returned HTTP {response.status_code}")
-            if "application/json" not in response.headers.get("content-type", ""):
-                raise ValueError("Unexpected API response content type")
-            data = bytearray()
-            async for chunk in response.aiter_bytes():
-                data.extend(chunk)
-                if len(data) > MAX_RESPONSE_BYTES:
-                    raise ValueError("API response too large; reduce the requested scope")
-            try:
-                payload = response.json() if not data else __import__("json").loads(data)
-            except (ValueError, UnicodeDecodeError) as exc:
-                raise ValueError("Invalid API JSON") from exc
-            if not isinstance(payload, (dict, list)):
-                raise ValueError("Unexpected API response")
-            return payload
+        return await request_json(client, "GET", path, token, params=params)
+
+
+async def request_json(client: httpx.AsyncClient, method: str, path: str, token: str, **kwargs) -> dict | list:
+    async with client.stream(method, path, headers={"Authorization": f"Bearer {token}"}, **kwargs) as response:
+        if response.status_code in (401, 403, 404):
+            raise ValueError("Not authenticated or resource not accessible")
+        if response.status_code != 200:
+            raise ValueError(f"SEO-Werkbank API returned HTTP {response.status_code}")
+        if "application/json" not in response.headers.get("content-type", ""):
+            raise ValueError("Unexpected API response content type")
+        data = bytearray()
+        async for chunk in response.aiter_bytes():
+            data.extend(chunk)
+            if len(data) > MAX_RESPONSE_BYTES:
+                raise ValueError("API response too large; reduce the requested scope")
+        try:
+            payload = json.loads(data)
+        except ValueError as exc:
+            raise ValueError("Invalid API JSON") from exc
+        if not isinstance(payload, (dict, list)):
+            raise ValueError("Unexpected API response")
+        return payload
 
 
 def _id(value: int) -> int:
@@ -279,6 +299,31 @@ async def list_saved_search_performance_dimensions(
     return {**data, "requested_period": period}
 
 
+LEGACY_TOOLS = (list_owned_sites, get_site_overview, get_crawl_issues, get_crawl_pages,
+                get_gsc_insights, get_backlinks, get_keywords, get_bing_snapshots, get_bing_snapshot)
+STRUCTURED_TOOLS = (list_crawl_history, compare_crawl_history, get_crawled_page_metadata, get_crawl_rule, get_crawl_links,
+                 list_competitor_portfolio, get_sitemap_history, get_saved_pagespeed_summary, list_report_snapshots,
+                 list_seo_work_status, get_log_status_totals, list_crawl_redirect_chains,
+                 list_redirect_draft_status, list_monitor_status, get_saved_search_performance,
+                 list_saved_search_performance_dimensions)
+TOOLS = {tool.__name__: tool for tool in (*LEGACY_TOOLS, *STRUCTURED_TOOLS)}
+
+
+def _bridge(tool):
+    @wraps(tool)
+    async def call(*args, **kwargs):
+        base, token = api_config()
+        if not token.startswith(TOKEN_PREFIX):
+            return await tool(*args, **kwargs)
+        arguments = signature(tool).bind(*args, **kwargs).arguments
+        # MCP's argument types include dates. The managed endpoint validates their JSON representation.
+        serialized = {key: value.isoformat() if isinstance(value, date) else value for key, value in arguments.items()}
+        async with httpx.AsyncClient(base_url=base, timeout=20, follow_redirects=False, trust_env=False) as client:
+            return await request_json(client, "POST", f"/api/mcp/read/{tool.__name__}", token, json=serialized)
+
+    return call
+
+
 def build_server():
     """Create the optional MCP v2 server only when explicitly started."""
     try:
@@ -287,15 +332,10 @@ def build_server():
         raise RuntimeError('Install optional dependency: pip install -e ".[mcp]"') from exc
 
     server = MCPServer("SEO-Werkbank (read-only)")
-    for tool in (list_owned_sites, get_site_overview, get_crawl_issues, get_crawl_pages,
-                 get_gsc_insights, get_backlinks, get_keywords, get_bing_snapshots, get_bing_snapshot):
-        server.tool()(tool)
-    for tool in (list_crawl_history, compare_crawl_history, get_crawled_page_metadata, get_crawl_rule, get_crawl_links,
-                 list_competitor_portfolio, get_sitemap_history, get_saved_pagespeed_summary, list_report_snapshots,
-                 list_seo_work_status, get_log_status_totals, list_crawl_redirect_chains,
-                 list_redirect_draft_status, list_monitor_status, get_saved_search_performance,
-                 list_saved_search_performance_dimensions):
-        server.tool(structured_output=True)(tool)
+    for tool in LEGACY_TOOLS:
+        server.tool()(_bridge(tool))
+    for tool in STRUCTURED_TOOLS:
+        server.tool(structured_output=True)(_bridge(tool))
     return server
 
 

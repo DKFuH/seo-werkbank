@@ -235,6 +235,8 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
     performance_route = f"/api/sites/{site_id}/search-performance"
     expected_performance = client.get(performance_route, params=period, headers=auth).json()
     expected_dimensions = client.get(f"{performance_route}/dimensions", params={**period, "limit": 1}, headers=auth).json()
+    issued = client.post("/api/mcp/tokens", headers=auth, json={"site_id": site_id, "name": "Stdio fixture"})
+    assert issued.status_code == 201
     server = uvicorn.Server(uvicorn.Config(client.app, lifespan="off", log_level="error", access_log=False))
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -242,7 +244,7 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
         thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
         thread.start()
         try:
-            async with asyncio.timeout(15):
+            async with asyncio.timeout(30):
                 while not server.started:
                     await asyncio.sleep(0.01)
                 env = {key: os.environ[key] for key in ("PATH", "PYTHONPATH") if key in os.environ}
@@ -273,6 +275,18 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
                     dimensions = await session.call_tool("list_saved_search_performance_dimensions", {"site_id": site_id, **period, "limit": 1})
                     assert not dimensions.is_error
                     assert dimensions.structured_content == {**expected_dimensions, "requested_period": period}
+                env["SEO_MCP_API_TOKEN"] = issued.json()["token"]
+                params = sdk.StdioServerParameters(
+                    command=sys.executable, args=["-m", "app.mcp_server"],
+                    cwd=Path(__file__).resolve().parents[1], env=env,
+                )
+                async with sdk.stdio_client(params) as streams, sdk.ClientSession(streams[0], streams[1]) as session:
+                    await session.initialize()
+                    result = await session.call_tool("get_saved_search_performance", {"site_id": site_id, **period})
+                    assert not result.is_error and result.structured_content == {**expected_performance, "requested_period": period}
+                    assert client.delete(f"/api/mcp/tokens/{issued.json()['id']}", headers=auth).status_code == 204
+                    result = await session.call_tool("get_saved_search_performance", {"site_id": site_id, **period})
+                    assert result.is_error
         finally:
             server.should_exit = True
             thread.join(timeout=5)
