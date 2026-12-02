@@ -53,6 +53,8 @@ replaced by the user.
 - `list_crawl_redirect_chains`: saved chains and loops, with at most 100 results per call
 - `list_redirect_draft_status`: stored rule state, status code, origin and last change
 - `list_monitor_status`: enabled state, recorded result and run times, without monitor configuration
+- `get_saved_search_performance`: Google and Bing observations for an explicit period of up to 90 days
+- `list_saved_search_performance_dimensions`: up to 25 stored queries or URLs per provider for the requested period
 
 ### Crawl and audit capability mapping
 
@@ -74,7 +76,7 @@ The crawl and audit tools in the table publish structured MCP results.
 
 | Area | MCP coverage | Remaining REST-only or excluded |
 |---|---|---|
-| Search engines and index | GSC insights, saved Bing snapshots, sitemap history | Live provider calls, submission and stored index-state detail |
+| Search engines and index | GSC insights, saved provider comparison, query and URL breakdowns, saved Bing snapshots, sitemap history | Live provider calls, submission and stored index-state detail |
 | Keywords, ranks and competitors | Bounded keyword list, paginated competitor portfolio | Ranking observation history, topic radar, deep competitor comparisons |
 | Internal linking and technical SEO | Stored link rows, crawl metadata, audit rules and redirect chains | Link opportunities, hreflang, schema manager, technical/local reports |
 | Content, research and AI | Work item state | Content analyses, research views, AI samples and content approval records |
@@ -84,6 +86,8 @@ The crawl and audit tools in the table publish structured MCP results.
 |---|---|---|
 | `list_redirect_draft_status` | `GET /sites/{site_id}/redirects/status?limit=25` | Most recently created rules first, with a truncation flag. Omits URLs and notes. |
 | `list_monitor_status` | `GET /sites/{site_id}/monitors?status_only=true` | Saved schedule and outcome fields, up to 30 monitors per project. Omits names, target configuration and detailed results. |
+| `get_saved_search_performance` | `GET /sites/{site_id}/search-performance` | Provider-specific dated observations, requested period and evidence coverage |
+| `list_saved_search_performance_dimensions` | `GET /sites/{site_id}/search-performance/dimensions` | Query or URL observations with provider-specific coverage and truncation markers, using stored data |
 
 The new tools use fixed GET endpoints. Ports, tokens, arbitrary URLs and REST paths cannot be supplied
 through tool arguments. A successful response with no observations means the project has no stored
