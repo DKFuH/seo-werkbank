@@ -1,0 +1,7 @@
+# Optional browser-initiated maintenance. The worker runs on the Docker host.
+services:
+  app:
+    environment:
+      SEO_MAINTENANCE_REQUEST_DIR: /maintenance-requests
+    volumes:
+      - ./data/maintenance-requests:/maintenance-requests:rw

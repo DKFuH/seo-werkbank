@@ -1,8 +1,10 @@
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.config import get_settings
+from app.maintenance_protocol import read_message, write_control
 
 VALID_STATUS = {
     "schema_version": 1,
@@ -27,6 +29,40 @@ VALID_STATUS = {
         "ollama": "unknown",
     },
 }
+
+
+def test_docker_actions_require_admin_online_host_and_one_confirmed_request(client, auth, monkeypatch, tmp_path):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "maintenance_status_file", str(tmp_path / "maintenance-status.json"))
+    monkeypatch.setattr(settings, "maintenance_request_dir", "")
+    route = "/api/admin/maintenance/actions"
+    assert client.get(route).status_code == 401
+    assert not client.get(route, headers=auth).json()["enabled"]
+    assert client.post(route, headers=auth, json={"action": "refresh"}).status_code == 503
+    monkeypatch.setattr(settings, "allow_registration", True)
+    normal = client.post("/api/auth/register", json={"email": "maintenance-actions@example.com", "password": "password-long"})
+    assert normal.status_code == 201
+    normal_headers = {"Authorization": f"Bearer {normal.json()['access_token']}"}
+    assert client.post(route, headers=normal_headers, json={"action": "refresh"}).status_code == 403
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    monkeypatch.setattr(settings, "maintenance_request_dir", str(inbox))
+    control = tmp_path / "controls.json"
+    write_control(control, {"heartbeat": int(time.time()), "actions": ["backup", "verify_backup", "arbitrary"], "latest": None})
+    assert client.get(route, headers=auth).json()["actions"] == ["backup", "verify_backup"]
+    assert client.post(route, headers=auth, json={"action": "update", "confirmed": True}).status_code == 403
+    assert client.post(route, headers=auth, json={"action": "backup"}).status_code == 422
+    assert client.post(route, headers=auth, json={"action": "verify_backup", "backup_id": "../anything"}).status_code == 422
+    assert client.post(route, headers=auth, json={"action": "backup", "confirmed": "true"}).status_code == 422
+    action = client.post(route, headers=auth, json={"action": "backup", "confirmed": True})
+    assert action.status_code == 202
+    request = read_message(inbox / "request.json")
+    assert request and request["id"] == action.json()["id"]
+    status = client.get(route, headers=auth).json()
+    assert status["busy"] and status["latest"]["phase"] == "queued"
+    assert client.post(route, headers=auth, json={"action": "backup", "confirmed": True}).status_code == 409
+    write_control(control, {"heartbeat": int(time.time()) - 31, "actions": ["backup"], "latest": None})
+    assert not client.get(route, headers=auth).json()["online"]
 
 
 def test_maintenance_status_is_admin_only_and_allowlisted(client, auth, monkeypatch, tmp_path):
