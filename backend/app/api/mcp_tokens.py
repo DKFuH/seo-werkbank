@@ -81,6 +81,7 @@ def create_mcp_token(body: TokenRequest, response: Response, user: User = Depend
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
     row = McpToken(owner_id=user.id, site_id=body.site_id, name=body.name, digest=_digest(token),
                    allow_action_requests=body.allow_action_requests,
+                   action_grant_id=secrets.token_hex(16) if body.allow_action_requests else None,
                    password_version=password_version(user), expires_at=utcnow() + timedelta(days=body.expires_in_days))
     db.add(row)
     db.commit()
@@ -160,18 +161,19 @@ def request_action(body: ActionRequest, grant: tuple[McpToken, User, Site] = Dep
     token, owner, site = grant
     if site.id != body.site_id:
         raise HTTPException(404, "Projekt für dieses MCP-Token nicht verfügbar.")
-    if not token.allow_action_requests:
+    if not token.allow_action_requests or token.action_grant_id is None:
         raise HTTPException(403, "Dieses MCP-Token darf keine Aktionen anfragen.")
     scope = (
         Job.owner_id == owner.id, Job.site_id == site.id, Job.kind == _REQUEST_KIND,
         Job.status == "pending_approval", Job.created_at > utcnow() - _REQUEST_TTL,
         Job.result["token_id"].as_integer() == token.id,
+        Job.result["action_grant_id"].as_string() == token.action_grant_id,
         Job.result["action"].as_string() == body.action,
     )
     pending = db.scalar(select(Job).where(*scope).order_by(Job.id.desc()).limit(1))
     if pending is None:
         pending = Job(kind=_REQUEST_KIND, owner_id=owner.id, site_id=site.id, status="pending_approval",
-                      result={"token_id": token.id, "action": body.action})
+                      result={"token_id": token.id, "action_grant_id": token.action_grant_id, "action": body.action})
         db.add(pending)
         db.commit()
     return {"id": pending.id, "status": "pending_approval", "approval": "Einstellungen → MCP"}
@@ -181,9 +183,12 @@ def request_action(body: ActionRequest, grant: tuple[McpToken, User, Site] = Dep
 def action_status(body: ActionStatusRequest, grant: tuple[McpToken, User, Site] = Depends(_managed_token),
                   db: Session = Depends(get_db)) -> dict:
     token, owner, site = grant
+    if token.action_grant_id is None:
+        raise HTTPException(404, "MCP-Anfrage nicht gefunden.")
     job = db.scalar(select(Job).where(
         Job.id == body.request_id, Job.owner_id == owner.id, Job.site_id == site.id,
         Job.kind == _REQUEST_KIND, Job.result["token_id"].as_integer() == token.id,
+        Job.result["action_grant_id"].as_string() == token.action_grant_id,
     ))
     if job is None:
         raise HTTPException(404, "MCP-Anfrage nicht gefunden.")
@@ -200,6 +205,7 @@ def list_action_requests(user: User = Depends(current_user), db: Session = Depen
                       .join(McpToken, McpToken.id == Job.result["token_id"].as_integer()).where(
         Job.owner_id == user.id, Site.owner_id == user.id, McpToken.owner_id == user.id,
         McpToken.site_id == Site.id, McpToken.allow_action_requests.is_(True),
+        McpToken.action_grant_id == Job.result["action_grant_id"].as_string(),
         McpToken.password_version == password_version(user), McpToken.expires_at > utcnow(),
         Job.kind == _REQUEST_KIND, Job.status == "pending_approval", Job.created_at > utcnow() - _REQUEST_TTL,
     ).order_by(Job.id.desc()).limit(30))
@@ -217,12 +223,14 @@ async def decide_action_request(request_id: int, decision: Literal["approve", "r
     site = get_site_for(db, user, job.site_id)
     token = db.get(McpToken, job.result["token_id"])
     if (token is None or not token.allow_action_requests or token.site_id != site.id or token.owner_id != user.id
+            or token.action_grant_id is None or token.action_grant_id != job.result.get("action_grant_id")
             or token.expires_at <= utcnow() or token.password_version != password_version(user)):
         raise HTTPException(409, "Das zugehörige MCP-Token ist nicht mehr berechtigt.")
     status = "running" if decision == "approve" else "cancelled"
     still_eligible = select(McpToken.id).where(
         McpToken.id == token.id, McpToken.allow_action_requests.is_(True), McpToken.expires_at > utcnow(),
         McpToken.password_version == password_version(user),
+        McpToken.action_grant_id == job.result["action_grant_id"],
     ).exists()
     changed = db.execute(update(Job).where(
         Job.id == job.id, Job.status == "pending_approval", Job.created_at > utcnow() - _REQUEST_TTL, still_eligible,

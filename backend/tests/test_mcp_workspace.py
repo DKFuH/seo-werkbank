@@ -76,4 +76,9 @@ def test_crawl_requires_owner_confirmation_and_token_permission(client, auth, cr
     second = client.post(route, headers=restricted, json=body).json()["id"]
     assert client.delete(f"/api/mcp/tokens/{token_id}", headers=auth).status_code == 204
     assert client.post(f"{route}/{second}/approve", headers=auth).status_code == 409
+    replacement_id, replacement = _token(client, auth, site, allow=True)
+    assert replacement_id == token_id  # SQLite reuses the latest deleted numeric ID.
+    assert client.post(status_route, headers=replacement, json={"request_id": second}).status_code == 404
+    assert all(row["id"] != second for row in client.get(route, headers=auth).json())
+    assert client.post(f"{route}/{second}/approve", headers=auth).status_code == 409
     assert starts == [site]
