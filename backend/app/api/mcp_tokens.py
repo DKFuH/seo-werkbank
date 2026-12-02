@@ -115,7 +115,8 @@ def _project_path(db: Session, path: str, site_id: int) -> str:
     raise HTTPException(404, "Ressource für dieses MCP-Token nicht verfügbar.")
 
 
-def _managed_token(db: Session, credentials: HTTPAuthorizationCredentials | None) -> tuple[McpToken, User, Site]:
+def _managed_token(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+                   db: Session = Depends(get_db)) -> tuple[McpToken, User, Site]:
     token = credentials.credentials if credentials else ""
     row = db.scalar(select(McpToken).where(McpToken.digest == _digest(token))) if _token.fullmatch(token) else None
     owner = db.get(User, row.owner_id) if row is not None else None
@@ -130,9 +131,9 @@ def _managed_token(db: Session, credentials: HTTPAuthorizationCredentials | None
 
 @router.post("/read/{tool_name}")
 async def read_mcp_tool(tool_name: str, request: Request, arguments: dict = Body(default_factory=dict),
-                        credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+                        grant: tuple[McpToken, User, Site] = Depends(_managed_token),
                         db: Session = Depends(get_db)) -> dict | list:
-    _, owner, site = _managed_token(db, credentials)
+    _, owner, site = grant
     tool = _tools.get(tool_name)
     if tool is None:
         raise HTTPException(404, "MCP-Werkzeug nicht gefunden.")
@@ -154,9 +155,9 @@ async def read_mcp_tool(tool_name: str, request: Request, arguments: dict = Body
 
 
 @router.post("/action-requests")
-def request_action(body: ActionRequest, credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+def request_action(body: ActionRequest, grant: tuple[McpToken, User, Site] = Depends(_managed_token),
                   db: Session = Depends(get_db)) -> dict:
-    token, owner, site = _managed_token(db, credentials)
+    token, owner, site = grant
     if site.id != body.site_id:
         raise HTTPException(404, "Projekt für dieses MCP-Token nicht verfügbar.")
     if not token.allow_action_requests:
@@ -177,9 +178,9 @@ def request_action(body: ActionRequest, credentials: HTTPAuthorizationCredential
 
 
 @router.post("/action-status")
-def action_status(body: ActionStatusRequest, credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+def action_status(body: ActionStatusRequest, grant: tuple[McpToken, User, Site] = Depends(_managed_token),
                   db: Session = Depends(get_db)) -> dict:
-    token, owner, site = _managed_token(db, credentials)
+    token, owner, site = grant
     job = db.scalar(select(Job).where(
         Job.id == body.request_id, Job.owner_id == owner.id, Job.site_id == site.id,
         Job.kind == _REQUEST_KIND, Job.result["token_id"].as_integer() == token.id,
