@@ -68,6 +68,65 @@ def test_worker_restarts_app_after_failed_capture(worker, monkeypatch):
     assert calls[-1] == image
 
 
+def test_update_reports_failure_without_exposing_host_output(worker, monkeypatch):
+    module, instance, args = worker
+    args.enable_updates = True
+    instance = module.Worker(args)
+    monkeypatch.setattr(instance, "refresh", lambda **kwargs: None)
+
+    def blocked(stack, backups, backup_id, *, create_backup, report, **kwargs):
+        assert backup_id is None and create_backup == instance.create_backup
+        report("preflight")
+        status = json.loads(instance.control.read_text(encoding="utf-8"))
+        assert status["latest"]["phase"] == "running" and status["latest"]["stage"] == "preflight"
+        raise module.DeploymentError("private host detail", reason="dirty_worktree")
+
+    monkeypatch.setattr(module, "run_update", blocked)
+    _request(instance, "update_auto")
+    assert not instance.step()
+    status = json.loads(instance.control.read_text(encoding="utf-8"))
+    assert status["latest"]["phase"] == "failed"
+    assert status["latest"]["error_code"] == "dirty_worktree"
+    assert "private host detail" not in json.dumps(status)
+
+
+@pytest.mark.parametrize("stage", ["healthcheck", "up_to_date"])
+def test_update_worker_reloads_only_after_install(worker, monkeypatch, stage):
+    module, _, args = worker
+    args.enable_updates = True
+    instance = module.Worker(args)
+    commit = "d" * 40
+    calls = []
+
+    def execute(action, backup_id):
+        instance.report_update_stage(stage)
+        return {"deployed_commit": commit}
+
+    def reload(executable, argv):
+        assert not instance.request.exists()
+        assert not (module.ROOT / "data" / "maintenance-console.lock").exists()
+        state = json.loads(instance.control.read_text(encoding="utf-8"))
+        assert state["latest"]["phase"] == "running" and state["latest"]["stage"] == "restart_worker"
+        assert state["latest"]["deployed_commit"] == commit
+        restarted = new_worker(args)
+        assert restarted.latest["phase"] == "succeeded"
+        calls.append((executable, argv))
+
+    monkeypatch.setattr(instance, "execute", execute)
+    monkeypatch.setattr(instance, "refresh", lambda **kwargs: None)
+    new_worker = module.Worker
+    monkeypatch.setattr(module, "Worker", lambda args: instance)
+    monkeypatch.setattr(module, "signal", Namespace(signal=lambda *args: None, SIGTERM=15))
+    monkeypatch.setattr(module.sys, "argv", ["maintenance_worker.py", "--backup-dir", str(args.backup_dir)])
+    monkeypatch.setattr(module.os, "execv", reload)
+    _request(instance, "update_auto")
+    if stage == "up_to_date":
+        assert not instance.step()
+    else:
+        assert module.main() == 0
+    assert len(calls) == (1 if stage == "healthcheck" else 0)
+
+
 def test_restart_publishes_proxy_page_until_app_is_verified(worker, monkeypatch, tmp_path):
     module, _, args = worker
     proxy_dir = tmp_path / "nginx-page"

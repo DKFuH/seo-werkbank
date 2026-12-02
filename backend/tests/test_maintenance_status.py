@@ -65,6 +65,26 @@ def test_docker_actions_require_admin_online_host_and_one_confirmed_request(clie
     assert not client.get(route, headers=auth).json()["online"]
 
 
+def test_one_click_request_requires_confirmation_and_has_no_backup_id(client, auth, monkeypatch, tmp_path):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "maintenance_status_file", str(tmp_path / "maintenance-status.json"))
+    monkeypatch.setattr(settings, "maintenance_request_dir", str(tmp_path))
+    control = tmp_path / "controls.json"
+    write_control(control, {"heartbeat": int(time.time()), "actions": ["update_auto"], "latest": None})
+    route = "/api/admin/maintenance/actions"
+    action = {"action": "update_auto", "confirmed": True}
+    assert client.post(route, headers=auth, json={**action, "confirmed": False}).status_code == 422
+    assert client.post(route, headers=auth, json={**action, "backup_id": "20201201T000000Z-abcd1234"}).status_code == 422
+    queued = client.post(route, headers=auth, json=action)
+    assert queued.status_code == 202
+    latest = client.get(route, headers=auth).json()["latest"]
+    assert latest["id"] == queued.json()["id"] and latest["phase"] == "queued" and latest["backup_id"] is None
+
+    latest.update(phase="failed", stage="preflight", error_code="dirty_worktree")
+    write_control(control, {"heartbeat": int(time.time()), "actions": ["update_auto"], "latest": latest})
+    assert client.get(route, headers=auth).json()["latest"] == latest
+
+
 def test_maintenance_status_is_admin_only_and_allowlisted(client, auth, monkeypatch, tmp_path):
     path = tmp_path / "maintenance-status.json"
     path.write_text(json.dumps(VALID_STATUS), encoding="utf-8")

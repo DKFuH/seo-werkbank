@@ -180,9 +180,10 @@ jobs:
           # Exercise recovery in this disposable stack. The checkout already contains the fixture revision.
           python - "$backup_dir" "$backup_id" <<'PY'
           import sys
+          from argparse import Namespace
           from pathlib import Path
           sys.path.insert(0, "scripts")
-          import full_stack
+          import maintenance_worker
           import stack_update
 
           root = Path.cwd()
@@ -190,8 +191,16 @@ jobs:
           target = git(root, ("rev-parse", "HEAD"))
           stack_update.inspect_update_target = lambda root: target
           stack_update.git_output = lambda root, args: "" if args[0] == "fetch" else git(root, args)
-          context = full_stack.ComposeContext(None, [], None)
-          stack = stack_update.UpdateStack(root, context.argv, context.env)
+          request_dir = root / "data" / "maintenance-requests"
+          status_dir = root / "data" / "maintenance-status"
+          request_dir.mkdir(exist_ok=True)
+          status_dir.mkdir(exist_ok=True)
+          worker = maintenance_worker.Worker(Namespace(
+              backup_dir=Path(sys.argv[1]), request_dir=request_dir, status_dir=status_dir,
+              project_name="seo-werkbank-full", compose_file=[], env_file=None,
+              enable_updates=True, proxy_maintenance_dir=None,
+          ))
+          stack = worker.stack
           previous_image, _ = stack.app()
           original_run = stack.run
 
@@ -202,12 +211,14 @@ jobs:
 
           stack.run = fail_build
           try:
-              stack_update.run_update(stack, Path(sys.argv[1]), sys.argv[2], resume=False)
+              stack_update.run_update(stack, Path(sys.argv[1]), None, resume=False, create_backup=worker.create_backup)
           except stack_update.DeploymentError as error:
               assert str(error) == "CI simulated candidate failure", error
           else:
               raise AssertionError("Expected failed build")
           assert stack.app()[0] == previous_image
+          failed = stack_update.read_state(stack_update.state_path(root, "seo-werkbank-full"))
+          assert failed.phase == "failed" and failed.backup_id and failed.backup_id != sys.argv[2]
           stack.run = original_run
           result = stack_update.run_update(stack, Path(sys.argv[1]), None, resume=True)
           assert result.phase == "healthy" and result.deployed_commit == target
@@ -287,7 +298,7 @@ jobs:
           rm "$proxy_dir/current.html"
           $C -f docker-compose.maintenance.yml up -d --no-deps --no-build --wait --wait-timeout 90 app
           python scripts/maintenance_worker.py --backup-dir "$backup_dir" -f docker-compose.maintenance.yml \
-            --proxy-maintenance-dir "$proxy_dir" > /tmp/maintenance-worker.log 2>&1 &
+            --enable-updates --proxy-maintenance-dir "$proxy_dir" > /tmp/maintenance-worker.log 2>&1 &
           worker_pid=$!
           trap 'kill "$worker_pid" 2>/dev/null || true; cat /tmp/maintenance-worker.log; docker logs seo-nginx-ci' EXIT
           endpoint="http://127.0.0.1:8000/api/admin/maintenance/actions"
@@ -296,6 +307,20 @@ jobs:
               python -c "import json, sys; assert json.load(sys.stdin)['online']"; then break; fi
             sleep 1
           done
+          fixture="$(mktemp ./ci-dirty-worktree-XXXXXX)"
+          request_id="$(curl -fsS -X POST "$endpoint" -H "Authorization: Bearer $admin_token" \
+            -H 'Content-Type: application/json' -d '{"action":"update_auto","confirmed":true}' |
+            python -c "import json, sys; print(json.load(sys.stdin)['id'])")"
+          for i in $(seq 1 30); do
+            if curl -fsS "$endpoint" -H "Authorization: Bearer $admin_token" |
+              python -c "import json, sys; s=json.load(sys.stdin); r=s['latest']; assert r and r['id']==sys.argv[1] and r['phase']=='failed' and r['stage']=='preflight' and r['error_code']=='dirty_worktree' and not s['busy']" "$request_id" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS "$endpoint" -H "Authorization: Bearer $admin_token" |
+            python -c "import json, sys; r=json.load(sys.stdin)['latest']; assert r['id']==sys.argv[1] and r['error_code']=='dirty_worktree'" "$request_id"
+          rm "$fixture"
           for action in backup restart_app; do
             request_id="$(curl -fsS -X POST "$endpoint" -H "Authorization: Bearer $admin_token" \
               -H 'Content-Type: application/json' -d "{\"action\":\"$action\",\"confirmed\":true}" |
