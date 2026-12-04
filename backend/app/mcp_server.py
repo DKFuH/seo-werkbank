@@ -10,6 +10,7 @@ import json
 import os
 import re
 from collections.abc import Awaitable, Callable
+from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date
 from functools import wraps
@@ -27,6 +28,17 @@ MAX_RESPONSE_BYTES = 512_000
 MAX_LIMIT = 100
 TOKEN_PREFIX = "seo_mcp_"  # noqa: S105 - public prefix
 rest_scope: ContextVar[Callable[[str, dict | None], Awaitable[dict | list]] | None] = ContextVar("mcp_rest_scope", default=None)
+_connection: ContextVar[tuple[str, str] | None] = ContextVar("mcp_api_connection", default=None)
+
+
+@contextmanager
+def api_connection(origin: str, token: str):
+    """Bind the loopback REST connection for one authenticated remote tool execution."""
+    handle = _connection.set((local_api_origin(origin), token))
+    try:
+        yield
+    finally:
+        _connection.reset(handle)
 
 
 def local_api_origin(value: str) -> str:
@@ -66,7 +78,7 @@ async def api_get(path: str, *, params: dict | None = None) -> dict | list:
         raise ValueError("Invalid API path")
     if scoped := rest_scope.get():
         return await scoped(path, params)
-    base, token = api_config()
+    base, token = _connection.get() or api_config()
     async with httpx.AsyncClient(base_url=base, timeout=12, follow_redirects=False, trust_env=False) as client:
         return await request_json(client, "GET", path, token, params=params)
 
