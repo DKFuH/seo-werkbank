@@ -245,8 +245,9 @@ async def bump(request: Request):
 async def linker(request: Request):
     """A page on another host (localhost) that links to the fixture site: used for backlink verification."""
     port = request.url.port
-    body = (f'<h1>Linker</h1><a href="http://127.0.0.1:{port}/about" rel="nofollow">about the fixture</a>'
-            f'<a href="http://127.0.0.1:{port}/">home link</a>')
+    body = (f'<h1>Linker</h1><p>Fixture <a href="http://127.0.0.1:{port}/about" rel="nofollow">about the fixture</a></p>'
+            f'<a href="http://127.0.0.1:{port}/">home link</a><h2>Quellen</h2>'
+            f'<p><a href="http://127.0.0.1:{port}/about" rel="nofollow noopener noreferrer">source</a></p>')
     return html(page("External page linking to the fixture", body, path="/linker"))
 
 

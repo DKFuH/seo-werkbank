@@ -55,7 +55,7 @@ page titles, user-entered prompts and drafts is untrusted input.
 | Search Console, Suchmaschinen-Performance, Bing & IndexNow | Existing GSC reports and stored Google/Bing observations | Provider sync and IndexNow submission |
 | Logfile & 404, Ranktracker, Keyword-Recherche, SERP-Analyse | Log totals, `ranktracker`, `keyword_mapping`, saved SERP features and keywords | Raw logs, live SERP and paid ranking requests |
 | KI-Erwähnungen, KI-Empfehlungen & Referrals, GEO-Check, SEO-Verlauf & GEO | Stored mention and prompt observations, citations, timeline and `geo_draft` | External referral metrics and active GEO probes |
-| Wettbewerber, Themenradar, Backlinks | Competitor portfolio, `topic_radar` and stored backlink tools | New external checks and crawls |
+| Wettbewerber, Themenradar, Backlinks | Competitor portfolio, `topic_radar`, saved backlink evidence and owner-approved backlink actions | Bulk import and deletion |
 | SEO-Research, Content-Optimierung, WDF*IDF | `research`, `analyze_supplied_content`, `compare_supplied_wdf_idf` | Automatic collection of reference texts |
 | Content-Refresh, Content-Gaps, Content Intelligence | Corresponding views over existing project data | Starting new imports |
 | Content-Entwürfe, Content Studio, Qualität & CRO | `get_saved_content_proposal`, `content_studio`, `content_evidence`, `quality_cro` | Editing, approving and publishing content |
@@ -69,15 +69,21 @@ use only the text provided by the caller and work with older server deployments.
 
 ### Project actions with browser approval
 
-Under **Einstellungen → MCP**, enable **Anfragen für Crawls und Berichtssnapshots erlauben**
+Under **Einstellungen → MCP**, enable **Aktionsanfragen für Crawls, Berichtssnapshots und Backlinks erlauben**
 when creating a project token. A managed client can then call
-`request_project_crawl` or `request_report_snapshot` for that project. The tool
+`request_project_crawl`, `request_report_snapshot`, `request_backlink_save`, or
+`request_backlink_verification` for that project. The tool
 creates a pending request valid for 30 minutes. Approve or reject it under
-**MCP-Freigaben** on the same page. On approval the suite uses the project's saved
-crawler configuration or captures a report snapshot from existing data.
+**MCP-Freigaben** on the same page.
+
+`request_backlink_save` accepts a `backlink` object with the source URL, optional target and anchor,
+and optional assessment. Supply `backlink_id` and all fields to retain when editing. The approval
+shows the proposed values. If an entry changes while its edit request is pending, submit a fresh proposal.
+`request_backlink_verification` requests a standard HTTP check of up to 300 saved entries.
+
 Use `get_mcp_action_status` with the returned request ID to see the decision
-and the resulting crawl or report ID.
-Existing tokens keep their read-only permissions. Revoking the token blocks
+and the resulting ID or backlink verification progress.
+Read-only tokens keep their permissions. Revoking a token blocks
 approval of its outstanding requests.
 
 - `list_owned_sites`: first 100 owned sites
@@ -85,7 +91,10 @@ approval of its outstanding requests.
 - `get_crawl_issues`: grouped crawl problems
 - `get_crawl_pages`: paginated metadata only, up to 100 pages/call
 - `get_gsc_insights`: owned GSC statistics for 7–180 days
-- `get_backlinks`: paginated imported/verified links
+- `get_backlinks`: paginated backlink and mention inventory, with search, category and status filters
+- `get_backlink_evidence`: saved assessment, technical and editorial profiles with criteria coverage, and paginated link occurrences
+- `get_backlink_history`: recent stored verification events
+- `get_backlink_intelligence`: editorial reference and referring-domain counts per target
 - `get_keywords`: at most 100 keyword records
 - `get_bing_snapshots`: stored Bing snapshot metadata
 - `get_bing_snapshot`: one stored Bing snapshot

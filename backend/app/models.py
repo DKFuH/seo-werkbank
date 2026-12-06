@@ -235,6 +235,8 @@ class Backlink(Base):
     http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
     first_seen: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_checked: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    assessment: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class Monitor(Base):

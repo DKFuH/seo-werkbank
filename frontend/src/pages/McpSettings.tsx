@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { backlinkCategories } from "../components/BacklinkEditor";
 import { Badge, Button, Card, ErrorBox, Field, Input, Modal, Notice, Select, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth, type Site } from "../lib/context";
@@ -8,8 +9,40 @@ import { fmtDateTime } from "../lib/format";
 const TOKEN_STATUS = { active: "Aktiv", expired: "Abgelaufen", invalidated: "Ungültig" };
 type Token = { id: number; name: string; site_id: number; expires_at: string; status: keyof typeof TOKEN_STATUS; allow_action_requests?: boolean };
 type NewToken = Token & { token: string };
-const ACTION_LABEL = { crawl: "Crawl starten", report_snapshot: "Berichtssnapshot erstellen" };
-type ActionRequest = { id: number; action: keyof typeof ACTION_LABEL; site_name: string; site_url: string; token_name: string; expires_at: string };
+const ACTION_LABEL = {
+  crawl: "Crawl starten", report_snapshot: "Berichtssnapshot erstellen",
+  backlink_save: "Backlink speichern", backlink_verify: "Backlinks prüfen",
+};
+type BacklinkProposal = {
+  source_url: string; target_url: string | null; anchor: string | null;
+  assessment: {
+    category: string | null; acquisition: string | null; relevance: string | null; editorial: boolean | null;
+    domain_rating: number | null; rating_provider: string | null;
+  };
+};
+type ActionRequest = {
+  id: number; action: keyof typeof ACTION_LABEL; site_name: string; site_url: string; token_name: string; expires_at: string;
+  backlink?: BacklinkProposal; backlink_id?: number | null;
+};
+
+function BacklinkProposalDetails({ proposal, backlinkId }: { proposal: BacklinkProposal; backlinkId?: number | null }) {
+  const assessment = proposal.assessment;
+  const fields = [
+    ["Quelle", proposal.source_url], ["Ziel", proposal.target_url], ["Anker", proposal.anchor],
+    ["Kategorie", assessment.category && backlinkCategories[assessment.category]],
+    ["Entstehung", assessment.acquisition && ({ organic: "Organisch", self_published: "Selbst veröffentlicht",
+      paid: "Bezahlt", partner: "Partnerschaft" } as Record<string, string>)[assessment.acquisition]],
+    ["Relevanz", assessment.relevance && ({ low: "Niedrig", medium: "Mittel", high: "Hoch" } as Record<string, string>)[assessment.relevance]],
+    ["Quellenreferenz", assessment.editorial == null ? null : assessment.editorial ? "Ja" : "Nein"],
+    ["Domain Rating", assessment.domain_rating], ["Anbieter", assessment.rating_provider],
+  ];
+  return <div className="mt-2 text-sm">
+    <p>{backlinkId ? `Backlink #${backlinkId} aktualisieren` : "Neuen Backlink anlegen"}</p>
+    <dl className="grid gap-x-3 gap-y-1 break-all sm:grid-cols-[auto_1fr]">
+      {fields.map(([label, value]) => <div key={label} className="contents"><dt>{label}</dt><dd>{value ?? "–"}</dd></div>)}
+    </dl>
+  </div>;
+}
 
 export default function McpSettings() {
   const { user } = useAuth();
@@ -46,6 +79,7 @@ export default function McpSettings() {
     onSettled: async () => {
       await client.invalidateQueries({ queryKey: approvalKey });
       await client.invalidateQueries({ queryKey: ["sites"] });
+      await client.invalidateQueries({ queryKey: ["backlinks"] });
     },
   });
   const origin = window.location.origin;
@@ -80,7 +114,7 @@ export default function McpSettings() {
         </Select></Field>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={allowActions}
-        onChange={(event) => setAllowActions(event.target.checked)} /> Anfragen für Crawls und Berichtssnapshots erlauben</label>
+        onChange={(event) => setAllowActions(event.target.checked)} /> Aktionsanfragen für Crawls, Berichtssnapshots und Backlinks erlauben</label>
       <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim() || !siteId}>Token erstellen</Button>
       {create.error && <ErrorBox error={create.error} />}
     </form>
@@ -106,8 +140,11 @@ export default function McpSettings() {
       {approvals.error && <ErrorBox error={approvals.error} />}
       {approvals.data?.length === 0 && <p className="text-sm text-slate-500">Keine offenen Anfragen.</p>}
       {approvals.data?.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-3 dark:border-slate-700">
-        <div><p className="font-medium">{ACTION_LABEL[row.action]} · {row.site_name}</p>
-          <p className="text-sm text-slate-500">{row.site_url} · {row.token_name} · bis {fmtDateTime(row.expires_at)}</p></div>
+        <div className="min-w-0"><p className="font-medium">{ACTION_LABEL[row.action]} · {row.site_name}</p>
+          <p className="text-sm text-slate-500">{row.site_url} · {row.token_name} · bis {fmtDateTime(row.expires_at)}</p>
+          {row.backlink && <BacklinkProposalDetails proposal={row.backlink} backlinkId={row.backlink_id} />}
+          {row.action === "backlink_verify" && <p className="mt-1 text-sm">Prüft bis zu 300 erfasste Quellen per HTTP.</p>}
+        </div>
         <div className="flex gap-2">
           <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: row.id, decision: "reject" })}>Ablehnen</Button>
           <Button size="sm" variant="primary" disabled={decide.isPending}
@@ -116,7 +153,9 @@ export default function McpSettings() {
       </div>)}
       {decide.error && <ErrorBox error={decide.error} />}
       {decide.isSuccess && decide.data?.status === "approved" && <Notice tone="info">
-        {decide.data.crawl_id ? "Der Crawl wurde gestartet." : "Der Berichtssnapshot wurde erstellt."}
+        {decide.data.crawl_id ? "Der Crawl wurde gestartet."
+          : decide.data.verification_job_id ? "Die Backlink-Prüfung wurde gestartet."
+          : decide.data.backlink_id ? "Der Backlink wurde gespeichert." : "Der Berichtssnapshot wurde erstellt."}
       </Notice>}
     </section>
     {issued && <Modal open onClose={close} title="MCP-Token erstellt" wide footer={<Button onClick={close}>Fertig</Button>}>

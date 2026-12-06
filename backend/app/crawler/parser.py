@@ -69,12 +69,13 @@ class ParsedPage:
     simhash: str | None = None
     text_ratio: float = 0.0
     parse_error: str | None = None
+    unlinked_brand: bool | None = None
 
     def to_data(self) -> dict:
         """JSON-serialisable subset stored in ``Page.data``."""
         d = asdict(self)
         for key in ("text", "links", "title", "meta_description", "canonical", "meta_robots", "lang",
-                    "word_count", "content_hash", "simhash"):
+                    "word_count", "content_hash", "simhash", "unlinked_brand"):
             d.pop(key, None)
         d["images"] = d["images"][:300]
         d["headings"] = d["headings"][:300]
@@ -147,7 +148,8 @@ def _flatten_jsonld(doc) -> list[dict]:
     return out
 
 
-def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPage:
+def parse_html(body: bytes, url: str, content_type_header: str = "", *, link_context: bool = False,
+               brand: str = "") -> ParsedPage:
     page = ParsedPage()
     encoding = detect_encoding(body, content_type_header)
     head_bytes = body[:2048].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
@@ -238,7 +240,12 @@ def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPa
     for h in doc.xpath("//h1|//h2|//h3|//h4|//h5|//h6"):
         page.headings.append({"level": int(h.tag[1]), "text": clean(h.text_content())[:300]})
 
-    for a in doc.iter("a"):
+    heading = ""
+    heading_tags = ("h1", "h2", "h3", "h4", "h5", "h6")
+    for a in doc.iter("a", *heading_tags) if link_context else doc.iter("a"):
+        if a.tag != "a":
+            heading = clean(a.text_content())[:300]
+            continue
         href = a.get("href")
         if href is None:
             continue
@@ -257,6 +264,21 @@ def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPa
             "url": target, "anchor": anchor[:300],
             "nofollow": "nofollow" in rel, "sponsored": "sponsored" in rel, "ugc": "ugc" in rel,
         })
+        if link_context:
+            ancestors = list(a.iterancestors())
+            region = next((el.tag for el in ancestors if el.tag in ("nav", "footer", "aside", "header", "main", "article")), None)
+            source_section = bool(re.fullmatch(
+                r"(?:quellen(?:verzeichnis|angaben)?|literatur(?:verzeichnis)?|sources|references|bibliography)\s*:?",
+                heading, re.I,
+            ))
+            comment = any(re.search(r"(?:^|[\s_-])(?:comments?|kommentare?)(?:$|[\s_-])",
+                                    f"{el.get('id', '')} {el.get('class', '')}", re.I) for el in ancestors)
+            placement = ("comment" if comment else region if region in ("nav", "footer", "aside", "header") else
+                         "references" if source_section else
+                         "body" if region or any(el.tag == "p" for el in ancestors) else "unknown")
+            page.links[-1].update(rel=sorted(set(word[:80] for word in rel[:32])), placement=placement,
+                                  section=heading if placement in ("references", "body") else "",
+                                  position=len(page.links))
 
     for img in doc.iter("img"):
         src = img.get("src") or img.get("data-src") or ""
@@ -316,6 +338,9 @@ def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPa
     page.duplicate_ids = [i for i, n in ids.items() if n > 1 and i][:20]
 
     main_text = _visible_text(doc, _DROP_ALWAYS + _BOILERPLATE)
+    if brand:
+        unlinked_text = _visible_text(doc, (*_DROP_ALWAYS, *_BOILERPLATE, "a"))
+        page.unlinked_brand = bool(re.search(rf"(?<!\w){re.escape(brand)}(?!\w)", unlinked_text, re.I))
     if len(main_text) < 200:
         main_text = _visible_text(doc, _DROP_ALWAYS)
     words = tokenize(main_text)

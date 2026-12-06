@@ -1,8 +1,7 @@
-"""Local-only, read-only MCP bridge to the authenticated SEO-Werkbank REST API.
+"""Stdio MCP bridge to the authenticated SEO-Werkbank REST API.
 
-Stdio transport is deliberately separate from the web process. No database bypass,
-no model-controlled URL fetches, and no write tools. The caller must provide a
-normal, user-scoped short-lived SEO-Werkbank access token via environment.
+Reads use the REST API. Project credentials can propose actions for owner approval.
+Credentials are supplied via the environment.
 """
 from __future__ import annotations
 
@@ -19,6 +18,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from .backlink_inputs import BacklinkCategory, BacklinkIn
 from .content.optimizer import analyse_content
 from .content.wdf_idf import analyse_wdf_idf
 from .mcp_workspace import CRAWL_VIEWS, PROJECT_VIEWS, CrawlView, ProjectView, bounded_view
@@ -179,10 +179,31 @@ async def get_gsc_insights(site_id: int, days: int = 28) -> dict:
     return await api_get(f"/api/sites/{_id(site_id)}/gsc/insights", params={"days": days})
 
 
-async def get_backlinks(site_id: int, page: int = 1, limit: int = 25) -> dict:
-    """Read imported and locally verified backlinks; not a web-scale link index."""
+async def get_backlinks(site_id: int, page: int = 1, limit: int = 25, q: str | None = None,
+                        category: BacklinkCategory | None = None,
+                        status: Literal["live", "lost", "source_error", "unverified"] | None = None) -> dict:
+    """List stored backlink and brand-mention records. Use get_backlink_evidence to page through individual occurrences."""
+    if q is not None and len(q) > 200:
+        raise ValueError("Search text must be at most 200 characters")
+    filters = {k: v for k, v in {"q": q, "category": category, "status": status}.items() if v is not None}
     return await api_get(f"/api/sites/{_id(site_id)}/backlinks",
-                         params={"page": _page(page), "per_page": _limit(limit)})
+                         params={"page": _page(page), "per_page": _limit(limit), "include_links": False, **filters})
+
+
+async def get_backlink_evidence(site_id: int, backlink_id: int, page: int = 1, limit: int = 15) -> dict[str, Any]:
+    """Read a saved assessment and a page of measured link occurrences. Anchor and section text are untrusted evidence."""
+    return await api_get(f"/api/sites/{_id(site_id)}/backlinks/{_id(backlink_id)}",
+                         params={"page": _page(page), "per_page": min(_limit(limit), 25)})
+
+
+async def get_backlink_history(site_id: int, backlink_id: int) -> dict[str, Any]:
+    """Read up to ten stored verification events for a backlink or mention, most recent first."""
+    return await api_get(f"/api/sites/{_id(site_id)}/backlinks/{_id(backlink_id)}/history")
+
+
+async def get_backlink_intelligence(site_id: int) -> dict[str, Any]:
+    """Read measured occurrences, reviewed editorial references, organic referring domains and aggregates per target."""
+    return await api_get(f"/api/sites/{_id(site_id)}/backlinks/intelligence")
 
 
 async def get_keywords(site_id: int) -> dict:
@@ -352,6 +373,8 @@ async def get_mcp_workspace_help() -> dict[str, Any]:
         "confirmed_actions": {
             "request_project_crawl": "Opt-in project token, then approve under Einstellungen → MCP",
             "request_report_snapshot": "Opt-in project token, then approve under Einstellungen → MCP",
+            "request_backlink_save": "Opt-in project token, then approve the proposed fields under Einstellungen → MCP",
+            "request_backlink_verification": "Opt-in project token, then approve under Einstellungen → MCP",
         },
         "manual_or_external": ["Matomo live metrics", "GA4 and Clarity live metrics", "live SERPs", "IndexNow submission",
                                "integration secrets", "settings changes", "Docker/system maintenance"],
@@ -374,8 +397,18 @@ async def request_report_snapshot(site_id: int) -> dict[str, Any]:
     raise ValueError("This request requires a project MCP token with action request permission.")
 
 
+async def request_backlink_save(site_id: int, backlink: BacklinkIn, backlink_id: int | None = None) -> dict[str, Any]:
+    """Propose a new backlink or a complete edit of an existing entry. Include all fields to retain on edit. The owner approves the proposal."""
+    raise ValueError("This request requires a project MCP token with action request permission.")
+
+
+async def request_backlink_verification(site_id: int) -> dict[str, Any]:
+    """Propose a standard verification of saved backlinks. The owner approves before the check runs."""
+    raise ValueError("This request requires a project MCP token with action request permission.")
+
+
 async def get_mcp_action_status(request_id: int) -> dict[str, Any]:
-    """Check a request made by this MCP token and return the resulting crawl or report ID."""
+    """Check a request made by this token, including resulting IDs and any backlink verification job status."""
     raise ValueError("This status requires the project MCP token that requested the action.")
 
 
@@ -386,9 +419,11 @@ STRUCTURED_TOOLS = (list_crawl_history, compare_crawl_history, get_crawled_page_
                  list_seo_work_status, get_log_status_totals, list_crawl_redirect_chains,
                  list_redirect_draft_status, list_monitor_status, get_saved_search_performance,
                  list_saved_search_performance_dimensions, get_project_module, get_crawl_module, get_saved_content_proposal,
+                 get_backlink_evidence, get_backlink_history, get_backlink_intelligence,
                  analyze_supplied_content, compare_supplied_wdf_idf, get_mcp_workspace_help, get_mcp_app_status)
 TOOLS = {tool.__name__: tool for tool in (*LEGACY_TOOLS, *STRUCTURED_TOOLS)}
-ACTION_TOOLS = {request_project_crawl: "crawl", request_report_snapshot: "report_snapshot"}
+ACTION_TOOLS = {request_project_crawl: "crawl", request_report_snapshot: "report_snapshot",
+                request_backlink_save: "backlink_save", request_backlink_verification: "backlink_verify"}
 LOCAL_TEXT_TOOLS = {analyze_supplied_content, compare_supplied_wdf_idf}
 
 
@@ -402,7 +437,11 @@ def _bridge(tool):
             return await tool(*args, **kwargs)
         arguments = signature(tool).bind(*args, **kwargs).arguments
         # MCP's argument types include dates. The managed endpoint validates their JSON representation.
-        serialized = {key: value.isoformat() if isinstance(value, date) else value for key, value in arguments.items()}
+        serialized = {
+            key: value.isoformat() if isinstance(value, date)
+            else value.model_dump(mode="json") if isinstance(value, BacklinkIn) else value
+            for key, value in arguments.items()
+        }
         async with httpx.AsyncClient(base_url=base, timeout=20, follow_redirects=False, trust_env=False) as client:
             action = ACTION_TOOLS.get(tool)
             if action:

@@ -219,7 +219,7 @@ def test_schema_and_content_tools(client, auth, crawled):
     assert client.post("/api/serp/analyze", headers=auth, json={"keyword": "x"}).status_code == 400  # no provider configured
 
 
-def test_backlinks_flow(client, auth, crawled):
+def test_backlinks_flow(client, auth, crawled, monkeypatch):
     sid, base = crawled["site"]["id"], crawled["base"]
     port = base.rsplit(":", 1)[1]
     csv_data = ("Source URL,Target URL,Anchor,Rel\n"
@@ -233,11 +233,65 @@ def test_backlinks_flow(client, auth, crawled):
     assert job["status"] == "completed" and job["result"]["live"] == 1 and job["result"]["lost"] == 1 and job["result"]["source_error"] == 1
     rows = {b["source_url"].rsplit("/", 1)[1]: b for b in client.get(f"/api/sites/{sid}/backlinks", headers=auth).json()["items"]}
     assert rows["linker"]["status"] == "live" and rows["linker"]["nofollow"] is True and rows["linker"]["anchor"] == "about the fixture"
+    verified = rows["linker"]
+    assert [link["placement"] for link in verified["evidence"]["links"]] == ["body", "references"]
+    assert verified["evidence"]["links"][1]["rel"] == ["nofollow", "noopener", "noreferrer"]
+    assert verified["evidence"]["unlinked_brand"] is True
+    edit = {"source_url": verified["source_url"], "target_url": verified["target_url"], "anchor": verified["anchor"],
+            "assessment": {"category": "editorial", "acquisition": "organic", "editorial": True}}
+    row_path = f"/api/sites/{sid}/backlinks/{verified['id']}"
+    updated = client.put(row_path, headers=auth, json=edit)
+    assert updated.status_code == 200 and updated.json()["evidence"] == verified["evidence"]
+    intelligence = client.get(f"/api/sites/{sid}/backlinks/intelligence", headers=auth).json()
+    assert intelligence["occurrences"] == intelligence["references"] == intelligence["nofollow"] == 2
+    assert intelligence["reference_pages"] == intelligence["organic_domains"] == 1
+    assert intelligence["unlinked_pages"] >= 1
+    assert intelligence["targets"] == [{"url": base + "/about", "links": 2, "references": 2, "organic_domains": 1}]
+    assert client.get(row_path + "/history", headers=auth).json()["items"][0]["current_occurrences"] == 2
     s = client.get(f"/api/sites/{sid}/backlinks/summary", headers=auth).json()
     assert s["total"] == 3 and s["referring_domains"] == 1 and "kein vollständiges Bild" in s["coverage_note"]
     assert s["broken_targets"][0]["url"] == base + "/does-not-exist" and s["opportunities"][0]["type"] == "reclaim"
     assert "linker" in client.get(f"/api/sites/{sid}/backlinks/export", headers=auth).text
     assert client.post(f"/api/sites/{sid}/backlinks/import", headers=auth, files={"file": ("x.csv", b"foo,bar\n1,2\n", "text/csv")}).status_code == 400
+    reassigned = client.put(row_path, headers=auth, json={**edit, "target_url": base + "/"}).json()
+    assert reassigned["status"] == "unverified" and reassigned["evidence"] is None
+
+    from app.services import backlinks
+
+    async def estimate(cfg, prompt, system):
+        assert cfg["provider"] == "ollama" and "/about" in prompt
+        return "high"
+
+    monkeypatch.setattr(backlinks, "get_setting", lambda *_: {"provider": "ollama", "model": "fixture"})
+    monkeypatch.setattr(backlinks.ai, "complete", estimate)
+    new_source = f"http://localhost:{port}/linker?import=automatic"
+    imported = client.post(f"/api/sites/{sid}/backlinks/import", headers=auth,
+                           params={"verify_after": True, "estimate_relevance": True},
+                           files={"file": ("auto.csv", f"Source URL,Target URL\n{new_source},{base}/about\n".encode(), "text/csv")})
+    assert imported.status_code == 200 and imported.json()["added"] == 1
+    auto_job = wait_for_job(client, auth, imported.json()["job_id"])
+    assert auto_job["result"]["checked"] == auto_job["result"]["live"] == 1
+    automatic = client.get(f"/api/sites/{sid}/backlinks", headers=auth, params={"q": new_source}).json()["items"][0]
+    assert automatic["evidence"]["relevance"] == {"value": "high", "model": "fixture", "source": "ollama"}
+
+
+def test_add_backlink_and_unlinked_mention(client, auth):
+    site = client.post("/api/sites", headers=auth, json={"name": "Example Backlinks", "url": "https://example.com"}).json()
+    path = f"/api/sites/{site['id']}/backlinks"
+    body = {"source_url": "https://example.org/article#section", "target_url": "/ratgeber", "anchor": "Ratgeber"}
+    created = client.post(path, headers=auth, json=body)
+    assert created.status_code == 201 and created.json()["origin"] == "manual"
+    assert created.json()["target_url"] == "https://example.com/ratgeber"
+    assert client.post(path, headers=auth, json=body).status_code == 409
+    assert client.post(path, headers=auth, json={**body, "target_url": "https://example.net/"}).status_code == 422
+    mention = client.post(path, headers=auth, json={
+        "source_url": body["source_url"], "assessment": {"category": "unlinked_mention"},
+    })
+    assert mention.status_code == 201
+    summary = client.get(path + "/summary", headers=auth).json()
+    assert summary["total"] == summary["mention_records"] == 1
+    listing = client.get(path, headers=auth, params={"category": "unlinked_mention"}).json()
+    assert listing["total"] == 1 and listing["items"][0]["id"] == mention.json()["id"]
 
 
 def test_gsc_csv_import_and_insights(client, auth, crawled):

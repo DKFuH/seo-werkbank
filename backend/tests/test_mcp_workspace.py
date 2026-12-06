@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from app.api import mcp_tokens
+from tests.conftest import wait_for_job
 
 
 def _token(client, headers, site_id, *, allow=False):
@@ -82,3 +83,52 @@ def test_crawl_requires_owner_confirmation_and_token_permission(client, auth, cr
     assert all(row["id"] != second for row in client.get(route, headers=auth).json())
     assert client.post(f"{route}/{second}/approve", headers=auth).status_code == 409
     assert starts == [site]
+
+
+def test_backlink_mcp_read_and_approved_actions(client, auth, crawled):
+    site = client.post("/api/sites", headers=auth, json={
+        "name": "MCP Backlink Fixture", "url": "https://mcp-backlinks.example.org",
+    }).json()["id"]
+    _, read_only = _token(client, auth, site)
+    _, allowed = _token(client, auth, site, allow=True)
+    actions = "/api/mcp/action-requests"
+    reads = "/api/mcp/read/"
+    path = f"/api/sites/{site}/backlinks"
+
+    check = client.post(actions, headers=allowed, json={"site_id": site, "action": "backlink_verify"}).json()
+    started = client.post(f"{actions}/{check['id']}/approve", headers=auth).json()
+    wait_for_job(client, auth, started["verification_job_id"])
+    status = client.post("/api/mcp/action-status", headers=allowed, json={"request_id": check["id"]}).json()
+    assert status["verification"]["status"] == "completed" and status["verification"]["counts"]["checked"] == 0
+
+    backlink = {"source_url": "https://example.net/article", "target_url": "/ratgeber",
+                "assessment": {"category": "editorial", "editorial": True}}
+    body = {"site_id": site, "action": "backlink_save", "backlink": backlink}
+    assert client.post(actions, headers=read_only, json=body).status_code == 403
+    requested = client.post(actions, headers=allowed, json=body).json()
+    assert client.post(actions, headers=allowed, json=body).json()["id"] == requested["id"]
+    assert client.get(path, headers=auth).json()["total"] == 0
+    approval = f"{actions}/{requested['id']}/approve"
+    assert client.post(approval, headers=allowed).status_code == 401
+    review = next(row for row in client.get(actions, headers=auth).json() if row["id"] == requested["id"])
+    assert review["backlink"]["source_url"] == backlink["source_url"]
+    backlink_id = client.post(approval, headers=auth).json()["backlink_id"]
+    records = client.post(reads + "get_backlinks", headers=read_only, json={"site_id": site, "category": "editorial"}).json()
+    assert records["items"][0]["id"] == backlink_id
+    args = {"site_id": site, "backlink_id": backlink_id}
+    details = client.post(reads + "get_backlink_evidence", headers=read_only, json=args).json()
+    assert details["assessment"]["editorial"] is True and details["occurrences"]["total"] == 0
+    assert details["profiles"]["editorial"]["coverage"] == 30 and details["profiles"]["editorial"]["score"] is None
+    assert client.post(reads + "get_backlink_history", headers=read_only, json=args).json()["items"] == []
+    assert client.post(reads + "get_backlink_intelligence", headers=read_only, json={"site_id": site}).json()["pending"] == 1
+    assert client.post(reads + "get_backlink_evidence", headers=read_only,
+                       json={**args, "site_id": crawled["site"]["id"]}).status_code == 404
+
+    edit = {**body, "backlink_id": backlink_id, "backlink": {**backlink, "anchor": "Neue Fassung"}}
+    request_id = client.post(actions, headers=allowed, json=edit).json()["id"]
+    assert client.put(f"{path}/{backlink_id}", headers=auth,
+                      json={**backlink, "anchor": "Zwischenzeitlich bearbeitet"}).status_code == 200
+    assert client.post(f"{actions}/{request_id}/approve", headers=auth).status_code == 409
+    fresh_id = client.post(actions, headers=allowed, json=edit).json()["id"]
+    assert client.post(f"{actions}/{fresh_id}/approve", headers=auth).json()["backlink_id"] == backlink_id
+    assert client.get(f"{path}/{backlink_id}", headers=auth).json()["anchor"] == "Neue Fassung"

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Backlink, ReportSnapshot, SeoResearchRecord, SeoWorkItem, User
 from ..security.auth import current_user, get_site_for
+from ..services.backlinks import MENTION_ORIGIN
 from ..services.report_snapshots import capture, render_html, render_pdf
 
 router = APIRouter(tags=["intelligence-reports-links"])
@@ -79,19 +80,19 @@ def recovery_candidates(site_id: int, user: User = Depends(current_user),
                         db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
     lost = list(db.scalars(select(Backlink).where(
-        Backlink.site_id == site.id, Backlink.status == "lost"
+        Backlink.site_id == site.id, Backlink.status == "lost", Backlink.origin != MENTION_ORIGIN,
     ).order_by(Backlink.last_checked.desc()).limit(500)))
     events = list(db.scalars(select(SeoResearchRecord).where(
         SeoResearchRecord.site_id == site.id, SeoResearchRecord.kind == "link_transition",
         SeoResearchRecord.source == "verification"
     ).order_by(SeoResearchRecord.id.desc()).limit(2000)))
-    proven_lost = {e.payload.get("backlink_id") for e in events
+    proven_lost = {(e.payload.get("backlink_id"), e.payload.get("source_url"), e.payload.get("target_url")) for e in events
                    if e.payload.get("previous_status") == "live"
                    and e.payload.get("current_status") == "lost"}
     rows = [{"id": b.id, "source_url": b.source_url, "source_domain": b.source_domain,
              "target_url": b.target_url, "last_checked": b.last_checked.isoformat() if b.last_checked else None,
-             "confirmed_live_before": b.id in proven_lost,
-             "evidence": "Verifizierter Wechsel live → lost" if b.id in proven_lost
+             "confirmed_live_before": (b.id, b.source_url, b.target_url) in proven_lost,
+             "evidence": "Verifizierter Wechsel live → lost" if (b.id, b.source_url, b.target_url) in proven_lost
              else "Link derzeit nicht gefunden, früheres live nicht nachgewiesen"} for b in lost]
     rows.sort(key=lambda x: (not x["confirmed_live_before"], x["source_domain"], x["source_url"]))
     return {"items": rows[:100], "total_lost": len(rows),

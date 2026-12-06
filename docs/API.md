@@ -70,7 +70,7 @@ Sämtliche Pfade in dieser Tabelle haben das Präfix `/api`, benötigen ein auth
 | Schema tools | `GET /schema/types`, `POST /schema/validate`, `POST /schema/generate` |
 | Page speed | `GET /pagespeed/status`, `POST /pagespeed/run`, `GET /pagespeed/history`, `GET /pagespeed/{id}` |
 | Competitors | `GET/POST /sites/{id}/competitors`, `GET .../portfolio` (paginated metadata), `DELETE .../{cid}`, `POST .../{cid}/crawl`, `GET .../report.pdf` |
-| Backlinks | `GET /sites/{id}/backlinks`, `/backlinks/summary`, `POST /backlinks/import`, `/backlinks/verify`, `GET /backlinks/export`, `DELETE /backlinks` |
+| Backlinks | `GET/POST /sites/{id}/backlinks`, `PUT /backlinks/{backlink_id}`, `GET /backlinks/{backlink_id}/history`, `/backlinks/summary`, `/backlinks/intelligence`, `POST /backlinks/import`, `/backlinks/verify`, `GET /backlinks/export`, `DELETE /backlinks` |
 | Search Console | `GET /gsc/status`, `/gsc/auth-url`, `/gsc/properties`, `POST /gsc/disconnect`; `POST /sites/{id}/gsc/sync`, `/gsc/import`, `GET /gsc/performance`, `/gsc/insights`, `DELETE /gsc/data` |
 | Monitoring | `GET /monitoring/kinds`, `GET/POST /sites/{id}/monitors`, `PATCH/DELETE /monitors/{id}`, `POST /monitors/{id}/run`, `GET /alerts`, `POST /alerts/read`, `GET /alerts/export` |
 | Link context | `GET /crawls/{id}/link-opportunities/context` |

@@ -16,12 +16,13 @@ from sqlalchemy.orm import Session
 
 from ..audit.explanation_evidence import explanation_evidence
 from ..audit.rules import RULES, rule_dict
+from ..backlink_inputs import BacklinkIn
 from ..config import get_settings
 from ..db import get_db, session_scope
 from ..integrations import ai, bing, gsc
 from ..integrations import matomo as mt
 from ..jobs import JobContext, JobLimitError, jobs
-from ..models import Alert, Backlink, Citation, Crawl, GscRow, Issue, Job, Link, Monitor, Page, Site, User, utcnow
+from ..models import Alert, Backlink, Citation, Crawl, GscRow, Issue, Job, Link, Monitor, Page, SeoResearchRecord, Site, User, utcnow
 from ..reports.exports import to_csv, to_xlsx
 from ..security.auth import admin_user, current_user, get_site_for
 from ..services import backlinks as bl
@@ -184,9 +185,72 @@ def backlink_summary(site_id: int, user: User = Depends(current_user), db: Sessi
     return bl.summary(db, get_site_for(db, user, site_id))
 
 
+@router.get("/sites/{site_id}/backlinks/intelligence")
+def backlink_intelligence(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return bl.intelligence_summary(db, get_site_for(db, user, site_id))
+
+
+def _save_backlink(db: Session, site: Site, body: BacklinkIn, row: Backlink | None = None) -> dict:
+    data = body.model_dump()
+    data["assessment"] = {k: v for k, v in data["assessment"].items() if v is not None}
+    if body.assessment.domain_rating is not None and not (body.assessment.rating_provider or "").strip():
+        raise HTTPException(422, "Bitte den Anbieter des Domain Ratings angeben.")
+    try:
+        return _backlink_out(bl.save_manual(db, site, data, row))
+    except FileExistsError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/sites/{site_id}/backlinks", status_code=201)
+def backlink_create(site_id: int, body: BacklinkIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return _save_backlink(db, get_site_for(db, user, site_id), body)
+
+
+@router.put("/sites/{site_id}/backlinks/{backlink_id}")
+def backlink_update(site_id: int, backlink_id: int, body: BacklinkIn,
+                    user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    row = db.scalar(select(Backlink).where(Backlink.site_id == site.id, Backlink.id == backlink_id).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Eintrag nicht gefunden.")
+    return _save_backlink(db, site, body, row)
+
+
+@router.get("/sites/{site_id}/backlinks/{backlink_id:int}")
+def backlink_detail(site_id: int, backlink_id: int, page: int = 1, per_page: int = 25,
+                    user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    row = db.scalar(select(Backlink).where(Backlink.site_id == site.id, Backlink.id == backlink_id))
+    if row is None:
+        raise HTTPException(404, "Eintrag nicht gefunden.")
+    data = _backlink_out(row, include_links=False)
+    offset, limit = page_params(page, per_page)
+    links = (row.evidence or {}).get("links", [])
+    return {**data, "profiles": bl.quality_profiles(row),
+            "occurrences": {"items": links[offset:offset + limit], "total": len(links), "page": page, "per_page": limit}}
+
+
+@router.get("/sites/{site_id}/backlinks/{backlink_id:int}/history")
+def backlink_history(site_id: int, backlink_id: int, user: User = Depends(current_user),
+                     db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    if db.scalar(select(Backlink.id).where(Backlink.site_id == site.id, Backlink.id == backlink_id)) is None:
+        raise HTTPException(404, "Eintrag nicht gefunden.")
+    records = db.scalars(select(SeoResearchRecord).where(
+        SeoResearchRecord.site_id == site.id, SeoResearchRecord.kind == "link_transition",
+        SeoResearchRecord.source == "verification",
+        SeoResearchRecord.payload["backlink_id"].as_integer() == backlink_id,
+    ).order_by(SeoResearchRecord.id.desc()).limit(10))
+    return {"items": [record.payload for record in records]}
+
+
 @router.get("/sites/{site_id}/backlinks")
 def backlink_list(site_id: int, q: str | None = Query(None, max_length=200), status: str | None = None, rel: str | None = None,
-                  page: int = 1, per_page: int = 50, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+                  category: str | None = Query(None, max_length=30),
+                  page: int = 1, per_page: int = 50, include_links: bool = True,
+                  user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
     stmt = select(Backlink).where(Backlink.site_id == site.id)
     if q:
@@ -196,38 +260,64 @@ def backlink_list(site_id: int, q: str | None = Query(None, max_length=200), sta
         stmt = stmt.where(Backlink.status == status)
     if rel in ("follow", "nofollow"):
         stmt = stmt.where(Backlink.nofollow.is_(rel == "nofollow"))
+    if category:
+        stmt = stmt.where(Backlink.assessment["category"].as_string() == category)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     offset, limit = page_params(page, per_page)
     rows = db.scalars(stmt.order_by(Backlink.source_domain, Backlink.id).offset(offset).limit(limit)).all()
-    return {"total": total, "page": page, "per_page": limit, "items": [_backlink_out(b) for b in rows]}
+    items = [_backlink_out(b, include_links=include_links) for b in rows]
+    if include_links:
+        for item, row in zip(items, rows, strict=True):
+            item["profiles"] = bl.quality_profiles(row)
+    return {"total": total, "page": page, "per_page": limit, "items": items}
 
 
-def _backlink_out(b: Backlink) -> dict:
+def _backlink_out(b: Backlink, *, include_links: bool = True) -> dict:
+    evidence = b.evidence
+    if evidence is not None and not include_links:
+        evidence = {k: v for k, v in evidence.items() if k != "links"}
+        evidence["occurrence_count"] = len(b.evidence.get("links", []))
     return {"id": b.id, "source_url": b.source_url, "source_domain": b.source_domain, "target_url": b.target_url, "anchor": b.anchor,
             "nofollow": b.nofollow, "origin": b.origin, "status": b.status, "http_status": b.http_status,
+            "evidence": evidence, "assessment": b.assessment,
             "first_seen": b.first_seen.isoformat(), "last_checked": b.last_checked.isoformat() if b.last_checked else None}
 
 
 @router.post("/sites/{site_id}/backlinks/import")
 async def backlink_import(site_id: int, file: UploadFile, origin: str = Query("import", max_length=20, pattern=r"^[a-z0-9_-]+$"),
                           mapping: str | None = Form(None, max_length=2000),
+                          verify_after: bool = False, estimate_relevance: bool = False,
                           user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
+    ids: list[int] = []
     try:
-        return bl.import_csv(db, site, await read_upload(file), origin, mapping)
+        result = bl.import_csv(db, site, await read_upload(file), origin, mapping, verification_ids=ids if verify_after else None)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    if ids:
+        async def _job(ctx):
+            return await bl.verify_backlinks(site_id, ctx, len(ids), estimate_relevance=estimate_relevance, backlink_ids=ids)
+
+        try:
+            result["job_id"] = jobs.start("backlink_verify", _job, owner_id=user.id, site_id=site_id)
+        except JobLimitError:
+            result["verification_note"] = "Import gespeichert. Die automatische Prüfung konnte wegen des Joblimits nicht starten."
+    return result
 
 
 @router.post("/sites/{site_id}/backlinks/verify", status_code=202)
-async def backlink_verify(site_id: int, limit: int = Query(300, ge=1, le=5000), user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+async def backlink_verify(site_id: int, limit: int = Query(300, ge=1, le=5000), estimate_relevance: bool = False,
+                          user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
     sid = site.id
 
     async def _job(ctx):
-        return await bl.verify_backlinks(sid, ctx, limit)
+        return await bl.verify_backlinks(sid, ctx, limit, estimate_relevance=estimate_relevance)
 
-    return {"job_id": jobs.start("backlink_verify", _job, owner_id=user.id, site_id=site.id)}
+    try:
+        return {"job_id": jobs.start("backlink_verify", _job, owner_id=user.id, site_id=site.id, dedupe_key=str(site.id))}
+    except JobLimitError as exc:
+        raise HTTPException(429, str(exc)) from exc
 
 
 @router.delete("/sites/{site_id}/backlinks", status_code=204)

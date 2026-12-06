@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link2, ShieldCheck, Trash2 } from "lucide-react";
+import { Link2, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip } from "recharts";
@@ -10,27 +10,29 @@ import {
 import { CsvImportButton, type ImportFields } from "../components/CsvImport";
 import { api } from "../lib/api";
 import LinkRecoveryPanel from "../components/LinkRecoveryPanel";
+import BacklinkEditor, { backlinkCategories, type BacklinkRow } from "../components/BacklinkEditor";
 import { type Job, useJob, useSite } from "../lib/context";
 import { fmtDate, fmtInt, shortUrl, timeAgo } from "../lib/format";
 
-type Tab = "links" | "domains" | "anchors" | "targets" | "opportunities";
+type Tab = "links" | "intelligence" | "domains" | "anchors" | "targets" | "opportunities";
 const PER_PAGE = 50;
 const STATUS_TONE: Record<string, string> = { live: "green", lost: "red", unverified: "gray", source_error: "orange" };
-const FALLBACK_COVERAGE = "Gezeigt werden nur Links aus importierten Datensätzen. Das ist kein vollständiges Bild aller Links auf deine Website.";
+const FALLBACK_COVERAGE = "Die Auswertung beruht auf erfassten Quellseiten.";
 
 function RelBadge({ nofollow }: { nofollow: boolean | null }) {
   return nofollow === null || nofollow === undefined ? <Badge title="Die importierte Datei enthielt keine rel-Angabe und der Link wurde noch nicht geprüft">unbekannt</Badge>
     : nofollow ? <Badge tone="amber">nofollow</Badge> : <Badge tone="green">follow</Badge>;
 }
 
-function LinksTab({ siteId, siteUrl }: { siteId: number; siteUrl: string }) {
+function LinksTab({ siteId, siteUrl, onEdit }: { siteId: number; siteUrl: string; onEdit: (row: BacklinkRow) => void }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [rel, setRel] = useState("");
+  const [category, setCategory] = useState("");
   const [page, setPage] = useState(1);
   const list = useQuery({
-    queryKey: ["backlinks", siteId, "list", q, status, rel, page],
-    queryFn: () => api.get(`/sites/${siteId}/backlinks`, { q, status, rel, page, per_page: PER_PAGE }),
+    queryKey: ["backlinks", siteId, "list", q, status, rel, category, page],
+    queryFn: () => api.get(`/sites/${siteId}/backlinks`, { q, status, rel, category, page, per_page: PER_PAGE }),
     placeholderData: keepPreviousData,
   });
   const columns: Column<any>[] = [
@@ -43,11 +45,14 @@ function LinksTab({ siteId, siteUrl }: { siteId: number; siteUrl: string }) {
     { key: "target", header: "Ziel", render: (b) => (b.target_url ? <Url href={b.target_url} label={shortUrl(b.target_url, siteUrl)} className="block max-w-xs" /> : <span className="text-slate-400">–</span>) },
     { key: "anchor", header: "Anker", render: (b) => (b.anchor ? <span className="block max-w-xs break-words">{b.anchor}</span> : <span className="text-slate-400">–</span>) },
     { key: "rel", header: "Rel", render: (b) => <RelBadge nofollow={b.nofollow} /> },
+    { key: "category", header: "Kategorie", render: (b) => backlinkCategories[b.assessment?.category] || "Offen" },
+    { key: "occurrences", header: "Fundstellen", align: "right", render: (b) => b.status === "live" && b.evidence ? fmtInt(b.evidence.links.length) : "–" },
     { key: "status", header: "Status", tooltip: "Aus Links prüfen: live = Link auf der Seite gefunden, verloren = Seite lädt, aber ohne Link, Quellfehler = Seite nicht ladbar",
       render: (b) => <span className="inline-flex items-center gap-1"><Badge tone={STATUS_TONE[b.status] ?? "gray"}>{String(b.status).replace("_", " ")}</Badge>{b.http_status ? <StatusCode code={b.http_status} /> : null}</span> },
     { key: "origin", header: "Herkunft", render: (b) => <Badge tone="blue" title="Datensatz, aus dem diese Zeile stammt">{String(b.origin).split(":")[0]}</Badge> },
-    { key: "first", header: "Erstmals gesehen", tooltip: "Wann die Zeile zuerst in dieses Tool importiert wurde", render: (b) => fmtDate(b.first_seen) },
+    { key: "first", header: "Erstmals erfasst", tooltip: "Datum des Imports oder der manuellen Eingabe", render: (b) => fmtDate(b.first_seen) },
     { key: "checked", header: "Zuletzt geprüft", render: (b) => (b.last_checked ? timeAgo(b.last_checked) : <span className="text-slate-400">nie</span>) },
+    { key: "edit", header: "Aktion", render: (b) => <Button size="sm" onClick={() => onEdit(b)}>Bearbeiten</Button> },
   ];
   return (
     <Card padded={false}>
@@ -59,6 +64,10 @@ function LinksTab({ siteId, siteUrl }: { siteId: number; siteUrl: string }) {
           <option value="lost">Verloren</option>
           <option value="unverified">Ungeprüft</option>
           <option value="source_error">Quellfehler</option>
+        </Select>
+        <Select className="w-auto" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }} aria-label="Nach Kategorie filtern">
+          <option value="">Alle Kategorien</option>
+          {Object.entries(backlinkCategories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </Select>
         <Select className="w-auto" value={rel} onChange={(e) => { setRel(e.target.value); setPage(1); }} aria-label="Nach rel filtern">
           <option value="">Follow + nofollow</option>
@@ -77,7 +86,54 @@ function LinksTab({ siteId, siteUrl }: { siteId: number; siteUrl: string }) {
   );
 }
 
+type TargetEvidence = { url: string; links: number; references: number; organic_domains: number };
+type Intelligence = {
+  occurrences: number; references: number; reference_pages: number; organic_domains: number;
+  unlinked_pages: number; pending: number; follow: number; nofollow: number; rel: Record<string, number>;
+  targets: TargetEvidence[];
+};
+
+function BacklinkIntelligence({ siteId }: { siteId: number }) {
+  const query = useQuery<Intelligence>({
+    queryKey: ["backlinks", siteId, "intelligence"],
+    queryFn: () => api.get(`/sites/${siteId}/backlinks/intelligence`),
+  });
+  if (query.error) return <ErrorBox error={query.error} onRetry={() => query.refetch()} />;
+  if (!query.data) return <Spinner />;
+  const data = query.data;
+  const columns: Column<TargetEvidence>[] = [
+    { key: "url", header: "Zielseite", render: (row) => <Url href={row.url} label={shortUrl(row.url)} /> },
+    { key: "links", header: "Linkvorkommen", align: "right", render: (row) => fmtInt(row.links) },
+    { key: "references", header: "Bestätigte Referenzen", align: "right", render: (row) => fmtInt(row.references) },
+    { key: "domains", header: "Organische Referenzdomains", align: "right", render: (row) => fmtInt(row.organic_domains) },
+  ];
+  const share = (value: number) => data.occurrences ? `${Math.round(value / data.occurrences * 100)} %` : "–";
+  return <div className="space-y-4">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <Stat label="Geprüfte Linkvorkommen" value={fmtInt(data.occurrences)} hint={`${fmtInt(data.pending)} prüfbare Einträge offen`} />
+      <Stat label="Bestätigte Referenzen" value={fmtInt(data.references)} hint={`auf ${fmtInt(data.reference_pages)} Quellseiten`} />
+      <Stat label="Organische Referenzdomains" value={fmtInt(data.organic_domains)} hint="Manuell bestätigte Entstehung" />
+      <Stat label="Unverlinkte Markennennungen" value={fmtInt(data.unlinked_pages)} hint="Quellseiten mit erkanntem Projektnamen" />
+      <Stat label="Follow / nofollow" value={`${share(data.follow)} / ${share(data.nofollow)}`} hint="Anteil an geprüften Vorkommen" />
+    </div>
+    {!!Object.keys(data.rel).length && <Card title="Gemessene Linkattribute">
+      <div className="flex flex-wrap gap-2">
+        {Object.entries(data.rel).map(([token, count]) => <Badge key={token}>{token} · {fmtInt(count)}</Badge>)}
+      </div>
+    </Card>}
+    <Card title="Quellenreferenzen je Zielseite" description="Bis zu 100 Zielseiten, sortiert nach bestätigten Referenzen." padded={false}>
+      <DataTable columns={columns} rows={data.targets} rowKey={(row) => row.url}
+        empty={<EmptyState title="Noch keine geprüften Linkvorkommen" description="Starte eine Linkprüfung, um die Zielseiten auszuwerten." />} />
+    </Card>
+  </div>;
+}
+
 export default function Backlinks() {
+  const { site } = useSite();
+  return site ? <SiteBacklinks key={site.id} /> : <NeedsCrawl hasSite={false} />;
+}
+
+function SiteBacklinks() {
   const { site } = useSite();
   const qc = useQueryClient();
   const siteId = site?.id;
@@ -86,13 +142,22 @@ export default function Backlinks() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [jobId, setJobId] = useState<number | null>(null);
   const [verifyResult, setVerifyResult] = useState<Job | null>(null);
+  const [editor, setEditor] = useState<BacklinkRow | "new" | null>(null);
+  const [estimateRelevance, setEstimateRelevance] = useState(false);
 
   const summary = useQuery({ queryKey: ["backlinks", siteId, "summary"], queryFn: () => api.get(`/sites/${siteId}/backlinks/summary`), enabled: !!siteId });
   const refresh = () => void qc.invalidateQueries({ queryKey: ["backlinks", siteId] });
-  const importCsv = useMutation({ mutationFn: ({ file, fields }: { file: File; fields: ImportFields }) => api.upload(`/sites/${siteId}/backlinks/import`, file, { origin }, fields), onSuccess: refresh });
   const verify = useMutation({
-    mutationFn: () => api.post(`/sites/${siteId}/backlinks/verify`),
+    mutationFn: () => api.post(`/sites/${siteId}/backlinks/verify`, undefined, { estimate_relevance: estimateRelevance }),
     onSuccess: (r) => { setVerifyResult(null); setJobId(r.job_id); },
+  });
+  const importCsv = useMutation({
+    mutationFn: ({ file, fields }: { file: File; fields: ImportFields }) =>
+      api.upload(`/sites/${siteId}/backlinks/import`, file, { origin, verify_after: true, estimate_relevance: estimateRelevance }, fields),
+    onSuccess: (result) => {
+      refresh();
+      if (result.job_id) { setVerifyResult(null); setJobId(result.job_id); }
+    },
   });
   const clear = useMutation({
     mutationFn: () => api.del(`/sites/${siteId}/backlinks`),
@@ -104,6 +169,7 @@ export default function Backlinks() {
 
   const s = summary.data;
   const total: number = s?.total ?? 0;
+  const inventory = total + (s?.mention_records ?? 0);
   const statuses = (s?.statuses ?? {}) as Record<string, number>;
   const anchorTypes = Object.entries((s?.anchor_types ?? {}) as Record<string, number>).map(([name, value]) => ({ name, value }));
   const verifying = verify.isPending || !!jobId;
@@ -136,39 +202,45 @@ export default function Backlinks() {
       <PageHeader title="Backlinks"
         description="Vorhandene Backlink-Daten analysieren und prüfen. Dieses Tool hat keinen eigenen Linkindex, hier wird also nichts geschätzt."
         actions={<>
+          <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEditor("new")}>Backlink eintragen</Button>
           <Select className="w-auto" value={origin} onChange={(e) => setOrigin(e.target.value)} aria-label="Herkunft der Importdatei" title="Kennzeichnung, die mit den Zeilen gespeichert wird">
             <option value="import">Herkunft: allgemeiner Import</option>
             <option value="gsc">Herkunft: Search Console</option>
             <option value="other">Herkunft: anderes Tool</option>
           </Select>
-          <CsvImportButton kind="backlinks" loading={importCsv.isPending} onImport={(file, fields) => importCsv.mutateAsync({ file, fields })} />
-          <Button icon={<ShieldCheck className="h-4 w-4" />} loading={verifying} disabled={!total} onClick={() => verify.mutate()}>Links prüfen</Button>
+          <CsvImportButton kind="backlinks" loading={importCsv.isPending || verifying} onImport={(file, fields) => importCsv.mutateAsync({ file, fields })} />
+          <Button icon={<ShieldCheck className="h-4 w-4" />} loading={verifying} disabled={!inventory} onClick={() => verify.mutate()}>Links prüfen</Button>
           <ExportMenu formats={[
             { label: "CSV", path: `/sites/${site.id}/backlinks/export`, query: { format: "csv" } },
             { label: "Excel (XLSX)", path: `/sites/${site.id}/backlinks/export`, query: { format: "xlsx" } },
           ]} />
-          <Button variant="ghost" icon={<Trash2 className="h-4 w-4" />} disabled={!total} onClick={() => setConfirmDelete(true)}>Alle löschen</Button>
+          <Button variant="ghost" icon={<Trash2 className="h-4 w-4" />} disabled={!inventory} onClick={() => setConfirmDelete(true)}>Alle löschen</Button>
         </>} />
 
       <div className="space-y-4">
         <Notice tone="warn">
           <p className="font-medium">{s?.coverage_note ?? FALLBACK_COVERAGE}</p>
-          <p className="mt-1">Daten stammen nur aus deinen Importen: Links-Export der Search Console, Exporte anderer Backlink-Tools oder eine CSV mit Quelle, Ziel und Anker. Importierte Zeilen sind <DataBadge kind="imported" />; Status, Anker und rel werden <DataBadge kind="measured" />, sobald du Links prüfen ausführst.</p>
+          <p className="mt-1">Import und manuelle Eingabe erfassen bekannte Quellen. Die Prüfung misst <DataBadge kind="measured" /> Linkvorkommen und Attribute. Kategorie und Entstehung kannst du pro Eintrag bestätigen.</p>
         </Notice>
+        <label className="inline-flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={estimateRelevance} onChange={(event) => setEstimateRelevance(event.target.checked)} />
+          Thematische Relevanz bei der Prüfung mit eingerichtetem Ollama schätzen
+        </label>
 
         {importCsv.error && <ErrorBox error={importCsv.error} />}
-        {importCsv.data && <Notice tone="success">Import finished: {fmtInt(importCsv.data.added)} links added, {fmtInt(importCsv.data.skipped)} skipped (duplicates or invalid URLs). Columns detected: {(importCsv.data.columns_detected ?? []).join(", ") || "none"}.</Notice>}
+        {importCsv.data && <Notice tone="success">{fmtInt(importCsv.data.added)} Einträge importiert, {fmtInt(importCsv.data.skipped)} übersprungen (Dubletten oder ungültige URLs).</Notice>}
+        {importCsv.data?.verification_note && <Notice tone="warn">{importCsv.data.verification_note}</Notice>}
         {verify.error && <ErrorBox error={verify.error} onRetry={() => verify.mutate()} />}
         {jobId && <Card><ProgressBar value={job?.progress ?? 0} label={job?.message ?? "Prüfung startet…"} /></Card>}
         {verifyResult && (verifyResult.status === "completed" ? (
-          <Notice tone="success">Verification finished: {fmtInt(verifyResult.result?.checked ?? 0)} linking pages checked, {fmtInt(verifyResult.result?.live ?? 0)} live, {fmtInt(verifyResult.result?.lost ?? 0)} lost, {fmtInt(verifyResult.result?.source_error ?? 0)} could not be loaded. Each run checks up to 300 links, least recently checked first.</Notice>
+          <Notice tone="success">{fmtInt(verifyResult.result?.checked ?? 0)} Einträge geprüft. {fmtInt(verifyResult.result?.live ?? 0)} gefunden, {fmtInt(verifyResult.result?.lost ?? 0)} nicht gefunden, {fmtInt(verifyResult.result?.source_error ?? 0)} Quellfehler.</Notice>
         ) : <ErrorBox error={verifyResult.error ?? `Verification ${verifyResult.status}.`} />)}
 
-        {summary.isLoading ? <Card><Spinner /></Card> : summary.error ? <ErrorBox error={summary.error} onRetry={() => summary.refetch()} /> : !total ? (
+        {summary.isLoading ? <Card><Spinner /></Card> : summary.error ? <ErrorBox error={summary.error} onRetry={() => summary.refetch()} /> : !inventory ? (
           <Card>
-            <EmptyState icon={<Link2 className="h-6 w-6" />} title="Noch keine Backlink-Daten importiert"
-              description="Linkdatei importieren, um verweisende Domains, Anker und Linkziele auszuwerten und zu prüfen, welche Links noch live sind."
-              action={<CsvImportButton kind="backlinks" loading={importCsv.isPending} onImport={(file, fields) => importCsv.mutateAsync({ file, fields })} />} />
+            <EmptyState icon={<Link2 className="h-6 w-6" />} title="Noch keine Backlinks erfasst"
+              description="Trage eine bekannte Quellseite ein oder importiere eine Linkdatei."
+              action={<Button onClick={() => setEditor("new")}>Ersten Backlink eintragen</Button>} />
             <div className="mx-auto max-w-2xl border-t border-slate-100 px-2 pb-4 pt-4 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
               <h3 className="font-semibold text-slate-900 dark:text-slate-100">So bekommst du den Links-Export aus der Google Search Console</h3>
               <ol className="mt-2 list-decimal space-y-1 pl-5">
@@ -188,21 +260,23 @@ export default function Backlinks() {
               <Stat label="Backlinks" value={fmtInt(total)} hint={<span className="inline-flex flex-wrap items-center gap-1"><DataBadge kind="imported" />{Object.entries((s.origins ?? {}) as Record<string, number>).map(([o, c]) => `${o}: ${fmtInt(c)}`).join(" · ")}</span>} />
               <Stat label="Verweisende Domains" value={fmtInt(s.referring_domains)} />
               <Stat label="Follow / nofollow" value={<>{fmtInt(s.follow)} <span className="text-slate-400">/</span> {fmtInt(s.nofollow)}</>} hint={`${fmtInt(s.rel_unknown)} mit unbekanntem rel`} />
-              <Stat label="Neu, letzte 30 Tage" value={fmtInt(s.new_last_30_days)} tooltip="In den letzten 30 Tagen erstmals importierte Zeilen. Das ist das Importdatum, nicht das Entstehungsdatum des Links." />
+              <Stat label="Neu, letzte 30 Tage" value={fmtInt(s.new_last_30_days)} tooltip="In den letzten 30 Tagen durch Import oder manuelle Eingabe erstmals erfasste Links." />
               <Stat label="Live / verloren" value={<><span className="text-emerald-600 dark:text-emerald-400">{fmtInt(statuses.live ?? 0)}</span> <span className="text-slate-400">/</span> <span className={statuses.lost ? "text-red-600 dark:text-red-400" : ""}>{fmtInt(statuses.lost ?? 0)}</span></>}
                 hint={<span className="inline-flex items-center gap-1"><DataBadge kind="measured" />{statuses.source_error ? `${fmtInt(statuses.source_error)} Quellfehler` : "über Links prüfen"}</span>} />
               <Stat label="Ungeprüft" value={fmtInt(statuses.unverified ?? 0)} hint="Noch nicht geprüft" />
             </div>
 
             <Tabs<Tab> value={tab} onChange={setTab} tabs={[
-              { id: "links", label: "Links", count: total },
+              { id: "links", label: "Einträge", count: inventory },
+              { id: "intelligence", label: "Quellenanalyse" },
               { id: "domains", label: "Verweisende Domains", count: s.referring_domains },
               { id: "anchors", label: "Anker" },
               { id: "targets", label: "Linkziele", count: (s.broken_targets ?? []).length ? (s.top_targets ?? []).length : undefined },
               { id: "opportunities", label: "Chancen", count: (s.opportunities ?? []).length },
             ]} />
 
-            {tab === "links" && <LinksTab siteId={site.id} siteUrl={site.url} />}
+            {tab === "links" && <LinksTab key={site.id} siteId={site.id} siteUrl={site.url} onEdit={setEditor} />}
+            {tab === "intelligence" && <BacklinkIntelligence siteId={site.id} />}
 
             {tab === "domains" && (
               <Card padded={false} title="Verweisende Domains" description="Top 100 Domains nach Anzahl importierter Links">
@@ -257,12 +331,15 @@ export default function Backlinks() {
       </div>
 
       <LinkRecoveryPanel />
+      {editor && <BacklinkEditor key={editor === "new" ? "new" : editor.id} siteId={site.id}
+        row={editor === "new" ? null : editor} onClose={() => setEditor(null)}
+        onSaved={() => { setEditor(null); setTab("links"); refresh(); }} />}
       <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Alle Backlinks löschen?"
         footer={<>
           <Button onClick={() => setConfirmDelete(false)}>Abbrechen</Button>
-          <Button variant="danger" loading={clear.isPending} onClick={() => clear.mutate()}>Delete {fmtInt(total)} backlinks</Button>
+          <Button variant="danger" loading={clear.isPending} onClick={() => clear.mutate()}>{fmtInt(inventory)} Einträge löschen</Button>
         </>}>
-        <p className="text-sm text-slate-600 dark:text-slate-300">This permanently removes every imported backlink and all verification results for {site.name}. You can import the files again afterwards.</p>
+        <p className="text-sm text-slate-600 dark:text-slate-300">Das löscht die erfassten Backlinks, Markennennungen und Bewertungen für {site.name} dauerhaft.</p>
         {clear.error && <div className="mt-3"><ErrorBox error={clear.error} /></div>}
       </Modal>
     </div>
