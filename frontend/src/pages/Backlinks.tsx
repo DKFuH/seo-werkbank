@@ -209,6 +209,10 @@ function SiteBacklinks() {
             <option value="other">Herkunft: anderes Tool</option>
           </Select>
           <CsvImportButton kind="backlinks" loading={importCsv.isPending || verifying} onImport={(file, fields) => importCsv.mutateAsync({ file, fields })} />
+          <label className="inline-flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
+            <input type="checkbox" checked={estimateRelevance} onChange={(event) => setEstimateRelevance(event.target.checked)} />
+            Ollama-Relevanz
+          </label>
           <Button icon={<ShieldCheck className="h-4 w-4" />} loading={verifying} disabled={!inventory} onClick={() => verify.mutate()}>Links prüfen</Button>
           <ExportMenu formats={[
             { label: "CSV", path: `/sites/${site.id}/backlinks/export`, query: { format: "csv" } },
@@ -222,11 +226,6 @@ function SiteBacklinks() {
           <p className="font-medium">{s?.coverage_note ?? FALLBACK_COVERAGE}</p>
           <p className="mt-1">Import und manuelle Eingabe erfassen bekannte Quellen. Die Prüfung misst <DataBadge kind="measured" /> Linkvorkommen und Attribute. Kategorie und Entstehung kannst du pro Eintrag bestätigen.</p>
         </Notice>
-        <label className="inline-flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={estimateRelevance} onChange={(event) => setEstimateRelevance(event.target.checked)} />
-          Thematische Relevanz bei der Prüfung mit eingerichtetem Ollama schätzen
-        </label>
-
         {importCsv.error && <ErrorBox error={importCsv.error} />}
         {importCsv.data && <Notice tone="success">{fmtInt(importCsv.data.added)} Einträge importiert, {fmtInt(importCsv.data.skipped)} übersprungen (Dubletten oder ungültige URLs).</Notice>}
         {importCsv.data?.verification_note && <Notice tone="warn">{importCsv.data.verification_note}</Notice>}
