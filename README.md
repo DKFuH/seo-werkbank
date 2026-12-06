@@ -21,6 +21,8 @@ eigener Konfiguration angebunden. SEO-Werkbank ist eine Weiterentwicklung von
 
 ![Dashboard der SEO-Werkbank mit Demo-Daten](docs/screenshots/dashboard.png)
 
+[Alle Funktionsbereiche als Screenshots ansehen →](docs/screenshots/README.md)
+
 ## Von der Analyse zur umsetzbaren Maßnahme
 
 | Dein Ziel | Was die Werkbank dafür bietet |

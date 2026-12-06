@@ -1,12 +1,138 @@
-# Screenshots
+# Screenshots der SEO-Werkbank
 
-Screenshots in this folder must come from a real running instance, never from mock data.
+Aufnahmen vom **6. Dezember 2026** aus einer isolierten, lokalen Demo-Installation. Der Crawl erfasste 46 URLs der
+mitgelieferten Testwebsite und lieferte 63 Audit-Befunde. Es werden keine echten Kunden- oder Zugangsdaten gezeigt.
+Die Screenshots decken alle 49 Navigationsbereiche, den Linkgraph und zwei Detailansichten ab. Screens ohne angebundene
+externe Datenquellen zeigen deren tatsächlichen Einrichtungs- oder Leerzustand statt erfundener Messwerte.
 
-To regenerate them:
+Die Ansichten werden mit `scripts/capture_screenshots.py` erstellt. Das Skript bildet die Workspace-Navigation ab und sollte
+bei neuen Hauptbereichen ergänzt werden. Es nimmt die vorhandenen Daten auf; verwende deshalb ausschließlich eine eigene
+Demo-Installation, prüfe alle Bilder vor dem Commit und veröffentliche keine Screenshots aus Produktivsystemen.
 
-1. Start the bundled flawed test website: `cd backend && python -m tests.fixture_site 8765`
-2. Start the app with `SEO_ALLOW_PRIVATE_NETWORKS=true` and add `http://127.0.0.1:8765/` as a website.
-3. Run a crawl, then capture the Dashboard, Site Audit, Crawler, Internal Linking and Content Optimizer pages in light and dark mode.
-4. Save them here as PNG and reference them from the main `README.md`.
+## Übersicht
 
-Because the data comes from the test website, the captures are clearly demo data: the site name and URL are visible in every screenshot.
+![Dashboard](dashboard.png)
+
+![Websites](sites.png)
+
+![SEO-Assistent](seo-assistant.png)
+
+![KI-Ergebnisse](ai-results.png)
+
+## Analyse
+
+![Website-Audit](site-audit.png)
+
+![Audit-Befunddetail](issue-detail.png)
+
+![Gecrawlte Seitendetails](page-detail.png)
+
+![Crawler](crawler.png)
+
+![Weiterleitungen](redirects.png)
+
+![Tracking und Rendering](diagnostics.png)
+
+![Interne Verlinkung](internal-links.png)
+
+![Interner Linkgraph](link-graph.png)
+
+![Sitemaps und Indexierung](sitemaps.png)
+
+![Strukturierte Daten](schema.png)
+
+![PageSpeed](pagespeed.png)
+
+![Internationales SEO](international.png)
+
+![Lokales SEO](local.png)
+
+## Sichtbarkeit
+
+![Google Search Console](search-console.png)
+
+![Suchmaschinen-Performance](search-performance.png)
+
+![Bing und IndexNow](bing.png)
+
+![Logfile und 404](logs.png)
+
+![Ranktracker](rank-tracking.png)
+
+![Keyword-Recherche](keywords.png)
+
+![SERP-Analyse](serp.png)
+
+![KI-Erwähnungen](ai-visibility.png)
+
+![KI-Empfehlungen und Referrals](ai-intelligence.png)
+
+![GEO-Check](geo.png)
+
+![SEO-Verlauf und GEO](research-monitoring.png)
+
+![Wettbewerber](competitors.png)
+
+![Wettbewerber-Themenradar](competitor-radar.png)
+
+![Backlinks](backlinks.png)
+
+## Content
+
+![SEO-Research](research.png)
+
+![Content-Optimierung](content-optimizer.png)
+
+![WDF*IDF](wdf-idf.png)
+
+![Content-Refresh](content-refresh.png)
+
+![Content-Gaps](content-gaps.png)
+
+![Content Intelligence](content-intelligence.png)
+
+![Content-Entwürfe](content-proposals.png)
+
+![Content Studio](content-studio.png)
+
+![Qualität und CRO](research-quality.png)
+
+## Conversion
+
+![Matomo](matomo.png)
+
+![GA4, Clarity und lokale SERPs](external-analytics.png)
+
+![Conversion und Trust](conversion-trust.png)
+
+![Wirtschaftliche Chancen](opportunity-value.png)
+
+## Maßnahmen
+
+![SEO-Maßnahmen](seo-work.png)
+
+![Lokale Nachweise](seo-evidence.png)
+
+![Website Health](health.png)
+
+![Monitoring](monitoring.png)
+
+![Berichte](reports.png)
+
+## System
+
+![Einstellungen](settings.png)
+
+![System und Wartung](maintenance.png)
+
+![Hilfe und Handbuch](help.png)
+
+## Dunkles Design
+
+![Dashboard im dunklen Design](dashboard-dark.png)
+
+![Website-Audit im dunklen Design](site-audit-dark.png)
+
+![Interne Verlinkung im dunklen Design](internal-links-dark.png)
+
+![Linkgraph im dunklen Design](link-graph-dark.png)
