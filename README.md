@@ -16,10 +16,9 @@ mit Google- und Bing-Daten verbinden, konkrete Ansatzpunkte prüfen und Änderun
 
 Open Source unter MIT-Lizenz. Für Crawling, Audits, Datenimporte und viele Auswertungen ist kein bezahlter API-Zugang nötig.
 Projekt- und Messdaten liegen bei selbst gehostetem Betrieb in deiner Installation; optionale Anbieter werden nur mit
-eigener Konfiguration angebunden. SEO-Werkbank ist eine Weiterentwicklung von
-[OpenSEOSuite](https://github.com/Sushang-Agnihotri/OpenSEOSuite).
+eigener Konfiguration angebunden.
 
-![Dashboard der SEO-Werkbank mit Demo-Daten](docs/screenshots/dashboard.png)
+![Aktuelles Dashboard der SEO-Werkbank mit Demo-Daten](docs/screenshots/dashboard-2026-12.png)
 
 [Alle Funktionsbereiche als Screenshots ansehen →](docs/screenshots/README.md)
 
@@ -129,4 +128,4 @@ npm run build
 
 ## Lizenz
 
-MIT, siehe [LICENSE](LICENSE). Der Copyright-Vermerk der OpenSEOSuite-Mitwirkenden bleibt erhalten.
+MIT, siehe [LICENSE](LICENSE).

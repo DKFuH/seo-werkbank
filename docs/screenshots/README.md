@@ -11,7 +11,7 @@ Demo-Installation, prüfe alle Bilder vor dem Commit und veröffentliche keine S
 
 ## Übersicht
 
-![Dashboard](dashboard.png)
+![Dashboard](dashboard-2026-12.png)
 
 ![Websites](sites.png)
 
