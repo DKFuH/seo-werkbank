@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from .db import Base
@@ -581,3 +581,31 @@ class SearchProviderSnapshot(Base):
     parameters: Mapped[dict[str, Any]] = mapped_column(JSON)
     payload: Mapped[dict[str, Any]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SearchProviderRow(Base):
+    """Normalized provider metrics per period exactly as reported (Bing weeks stay weeks).
+
+    One row per site, provider, dimension, granularity, key and period start; re-imports update it in place.
+    Missing provider values stay NULL and are never read as zero. Google data remains in ``gsc_rows``.
+    """
+    __tablename__ = "search_provider_rows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"))
+    provider: Mapped[str] = mapped_column(String(24))
+    dimension: Mapped[str] = mapped_column(String(10))  # total|query|page
+    granularity: Mapped[str] = mapped_column(String(10))  # day|week
+    key: Mapped[str] = mapped_column(String(2048), default="")
+    key_hash: Mapped[str] = mapped_column(String(64))
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    clicks: Mapped[float | None] = mapped_column(Float, nullable=True)
+    impressions: Mapped[float | None] = mapped_column(Float, nullable=True)
+    position: Mapped[float | None] = mapped_column(Float, nullable=True)
+    snapshot_id: Mapped[int | None] = mapped_column(ForeignKey("search_provider_snapshots.id", ondelete="SET NULL"), nullable=True)
+    imported_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    __table_args__ = (
+        UniqueConstraint("site_id", "provider", "dimension", "granularity", "key_hash", "period_start",
+                         name="uq_search_provider_rows_period"),
+        Index("ix_search_provider_rows_lookup", "site_id", "provider", "dimension", "period_start"),
+    )

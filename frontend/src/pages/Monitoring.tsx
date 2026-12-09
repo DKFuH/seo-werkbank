@@ -11,7 +11,7 @@ import { type Job, useJob, useSite } from "../lib/context";
 import { fmtDateTime, fmtInt, fmtMs, shortUrl, timeAgo, titleCase } from "../lib/format";
 
 type TabId = "monitors" | "alerts";
-const KIND_ORDER = ["uptime", "audit", "sitemap", "metadata", "competitor", "gsc"];
+const KIND_ORDER = ["uptime", "audit", "sitemap", "metadata", "competitor", "gsc", "bing"];
 const KIND_SHORT: Record<string, string> = { uptime: "Erreichbarkeit", audit: "Audit", sitemap: "Sitemap", metadata: "Metadaten", competitor: "Wettbewerber", gsc: "Keywords (GSC)" };
 
 function fmtInterval(hours: number): string {
@@ -50,6 +50,15 @@ function Summary({ m }: { m: any }) {
       <div className="max-w-xs text-xs">
         <div>{fmtInt(s.tracked)} {s.tracked === 1 ? "Keyword" : "Keywords"} beobachtet{s.as_of ? ` (Stand ${s.as_of})` : ""}</div>
         {s.note && <div className="text-amber-700 dark:text-amber-300">{s.note}</div>}
+      </div>
+    );
+  }
+  if (m.kind === "bing") {
+    if (!s.last_attempt_at) return none;
+    return (
+      <div className="max-w-xs text-xs">
+        <div>{s.last_success_at ? `Zuletzt erfolgreich ${fmtDateTime(s.last_success_at)}` : "Noch kein erfolgreicher Abruf"}</div>
+        {s.last_error && <div className="text-red-600 dark:text-red-400">{s.last_error}</div>}
       </div>
     );
   }

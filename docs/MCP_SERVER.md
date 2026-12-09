@@ -113,7 +113,8 @@ approval of its outstanding requests.
 - `list_redirect_draft_status`: stored rule state, status code, origin and last change
 - `list_monitor_status`: enabled state, recorded result and run times, without monitor configuration
 - `get_saved_search_performance`: Google and Bing observations for an explicit period of up to 90 days
-- `list_saved_search_performance_dimensions`: up to 25 stored queries or URLs per provider for the requested period
+- `list_saved_search_performance_dimensions`: up to 25 stored queries or URLs per provider for the requested period; `provider=google|bing|both` (also on `get_saved_search_performance`) limits the answer to one provider
+- `get_search_capabilities`: which search features are implemented, missing, unsupported or not yet live-verified per provider
 
 ### Crawl and audit capability mapping
 
@@ -147,6 +148,7 @@ The crawl and audit tools in the table publish structured MCP results.
 | `list_monitor_status` | `GET /sites/{site_id}/monitors?status_only=true` | Saved schedule and outcome fields, up to 30 monitors per project. Omits names, target configuration and detailed results. |
 | `get_saved_search_performance` | `GET /sites/{site_id}/search-performance` | Provider-specific dated observations, requested period and evidence coverage |
 | `list_saved_search_performance_dimensions` | `GET /sites/{site_id}/search-performance/dimensions` | Query or URL observations with provider-specific coverage and truncation markers, using stored data |
+| `get_search_capabilities` | `GET /search-capabilities` | Capability matrix per provider; no project data |
 
 The new tools use fixed GET endpoints. Ports, tokens, arbitrary URLs and REST paths cannot be supplied
 through tool arguments. A successful response with no observations means the project has no stored

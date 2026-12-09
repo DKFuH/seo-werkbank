@@ -25,7 +25,7 @@ router = APIRouter(tags=["rank-tracking"])
 
 class TargetIn(BaseModel):
     keyword: str = Field(min_length=2, max_length=500)
-    engine: Literal["google", "brave", "searxng", "google_cse"] = "google"
+    engine: Literal["google", "bing", "brave", "searxng", "google_cse"] = "google"
     country: str = Field("de", pattern=r"^[a-z]{2}$")
     language: str = Field("de", pattern=r"^[a-z]{2}$")
     device: Literal["desktop", "mobile"] = "desktop"

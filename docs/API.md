@@ -36,6 +36,12 @@ Sämtliche Pfade in dieser Tabelle haben das Präfix `/api`, benötigen ein auth
 | Bing | `GET /sites/{site_id}/bing/content-analysis` | Begrenzte Stichprobe realer Page-Query-Wochenwerte plus letzter Crawl; zeitliche Signale nur bei vollständiger Serienabdeckung |
 | Bing | `POST/GET /sites/{site_id}/bing/snapshots` | Bing-Antwort ausdrücklich abrufen und unveränderlich site-scoped speichern bzw. Metadaten auflisten |
 | Bing | `GET /sites/{site_id}/bing/snapshots/{snapshot_id}` | Eigenen gespeicherten Snapshot lesen; Providerdaten bleiben von GSC getrennt |
+| Bing | `POST /sites/{site_id}/bing/history/rebuild` | Normalisierte Bing-Historie aus gespeicherten Snapshots neu aufbauen, ohne API-Abruf; Snapshots bleiben unverändert |
+| Bing | `POST /sites/{site_id}/bing/history/sync` | Hintergrundjob: Traffic-, Query- und Seiten-Snapshot speichern und idempotent importieren; Kontingentfehler → Job-Fehler ohne Schlüssel |
+| Bing | `GET /sites/{site_id}/bing/history/coverage` | Gespeicherte Bing-Perioden je Dimension und Granularität |
+| Suche | `GET /sites/{site_id}/search-performance/combined` | Google + Bing: Klicks und Impressionen nur über gemeinsam vollständig abgedeckte Tage, CTR aus den Summen, keine Position; sonst `reason` |
+| Suche | `GET /sites/{site_id}/search-performance/coverage` | Abdeckung je Anbieter, letzter Erfolg und letzter Fehler des Bing-Monitors, nicht importierte Snapshots |
+| Suche | `GET /search-capabilities` | Funktionsmatrix je Anbieter (`implemented`, `unverified_live`, `missing`, `unsupported`) |
 | IndexNow | `GET /sites/{site_id}/indexnow/status` | Schlüsseldatei prüfen und Kandidaten seit dem vorherigen Crawl: `new`, `changed`, `removed` (404/410, vorher indexierbar) mit Zählern |
 | IndexNow | `POST /sites/{site_id}/indexnow/submit` | Body `source`: `manual\|new\|changed\|removed\|new_changed\|all`, bei `manual` zusätzlich `urls`; nur URLs des eigenen Hosts, Antwort mit IndexNow-Status. Hinweis, keine Indexierungsgarantie |
 | Schema | `POST /sites/{site_id}/schema-manager/templates/{template_id}/preview` | Bis zu 30 passende Seiten vorbefüllt ansehen, keine Veröffentlichung |

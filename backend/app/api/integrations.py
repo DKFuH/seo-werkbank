@@ -384,7 +384,7 @@ async def citations_import(site_id: int, file: UploadFile, mapping: str | None =
 
 # ----------------------------------------------------------------------------- monitoring & alerts
 class MonitorIn(BaseModel):
-    kind: Literal["uptime", "audit", "sitemap", "metadata", "competitor", "gsc"]
+    kind: Literal["uptime", "audit", "sitemap", "metadata", "competitor", "gsc", "bing"]
     name: str | None = Field(None, max_length=255)
     interval_hours: float | None = Field(None, ge=0.25, le=24 * 60)
     config: dict[str, Any] = Field(default_factory=dict)
@@ -409,6 +409,8 @@ def _monitor_out(m: Monitor) -> dict:
         summary = {k: state.get(k) for k in ("last_crawl_id", "score")}
     elif m.kind == "gsc":
         summary = {"tracked": len(state.get("positions", {})), "as_of": state.get("as_of"), "note": state.get("note")}
+    elif m.kind == "bing":
+        summary = {k: state.get(k) for k in ("last_attempt_at", "last_success_at", "last_error", "last_result")}
     return {"id": m.id, "site_id": m.site_id, "kind": m.kind, "kind_label": monitoring.KINDS[m.kind], "name": m.name,
             "interval_hours": m.interval_hours, "config": m.config, "enabled": m.enabled, "last_status": m.last_status,
             "last_run": m.last_run.isoformat() if m.last_run else None, "next_run": m.next_run.isoformat() if m.next_run else None,

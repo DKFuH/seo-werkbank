@@ -41,6 +41,20 @@ class BingError(RuntimeError):
     pass
 
 
+class BingQuotaError(BingError):
+    """Bing throttled the request or the daily quota is used up. Retry later; never retried automatically."""
+
+
+_QUOTA_MARKERS = ("throttl", "quota")
+
+
+def _is_quota_error(status: int, body: object) -> bool:
+    if status == 429:
+        return True
+    code = body.get("ErrorCode") if isinstance(body, dict) else None
+    return isinstance(code, str) and any(marker in code.lower() for marker in _QUOTA_MARKERS)
+
+
 # ----------------------------------------------------------------------------- helpers
 def host_of(url: str) -> str:
     return (urlsplit(url).hostname or "").lower()
@@ -113,6 +127,9 @@ async def call(settings: dict, method: str, *, params: dict | None = None, body:
         out = r.json() if r.content else {}
     except ValueError:
         out = {}
+    if _is_quota_error(r.status_code, out):
+        # Only the status is reported: provider error bodies can echo the key-bearing request URL.
+        raise BingQuotaError(f"Bing Webmaster API: Kontingent erschöpft oder gedrosselt (HTTP {r.status_code}). Später erneut versuchen.")
     if r.status_code != 200:
         msg = None  # Provider errors may echo credential-bearing URLs.
         if r.status_code in (401, 403):

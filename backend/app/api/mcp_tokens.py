@@ -130,7 +130,7 @@ def revoke_mcp_token(token_id: int, user: User = Depends(current_user), db: Sess
 
 
 def _project_path(db: Session, path: str, site_id: int) -> str:
-    if path == "/api/health":
+    if path in ("/api/health", "/api/search-capabilities"):
         return path
     if path == "/api/sites":
         return f"/api/sites/{site_id}"

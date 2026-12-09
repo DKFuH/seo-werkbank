@@ -7,6 +7,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Optional Linux Docker overlay for JavaScript rendering with Playwright and sandboxed Chromium.
 
+### Added (Google/Bing-Parität, #77)
+- Normalisierte Bing-Historie (`search_provider_rows`, Migration `0019`): Import aus Snapshots ist idempotent, der neuere Snapshot gewinnt, Konflikte werden gezählt, fehlende Werte bleiben leer. Wochenwerte bleiben Wochen.
+- Monitor-Art `bing` für den geplanten Abruf; Drosselung und erschöpftes Kontingent werden als eigener Fehler erkannt und gemeldet.
+- Ansicht „Gesamt“ (Summe über gemeinsam abgedeckte Tage, keine Position), Abdeckung je Anbieter und eine Funktionsmatrix in Code, API, MCP und Doku.
+- MCP: `provider=google|bing|both` für gespeicherte Search-Performance, neues Werkzeug `get_search_capabilities`. Ranktracking akzeptiert `engine=bing`.
+
 ### Changed (SEO-Assistent, #68)
 - Quellen-IDs `[S#]` im Projektkontext; Antworten werden auf Zahlen ohne Beleg und unbekannte Quellen geprüft und im UI gewarnt.
 - Nicht vertrauenswürdige Daten stehen in einer Nonce-geschützten Umrahmung; die Nutzernotiz gehört dazu.

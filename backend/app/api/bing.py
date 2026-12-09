@@ -1,7 +1,6 @@
 """Bing Webmaster Tools data and IndexNow submissions per site."""
 from __future__ import annotations
 
-import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,11 +8,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
 
-from ..db import get_db
+from ..db import get_db, session_scope
 from ..integrations import bing
-from ..models import Crawl, Page, SearchProviderSnapshot, User
+from ..jobs import JobContext, JobLimitError, jobs
+from ..models import Crawl, Page, SearchProviderSnapshot, Site, User
 from ..security.auth import current_user, get_site_for
 from ..security.ssrf import UnsafeURLError
+from ..services import bing_history
 from ..services.bing_content import analyze_sample, normalize_page_queries
 from ..services.settings_store import get_setting
 
@@ -213,22 +214,54 @@ async def capture_bing_snapshot(site_id: int, body: BingSnapshotRequest,
     site = get_site_for(db, user, site_id)
     settings = get_setting(db, "bing")
     try:
-        property_url = bing.match_site([s for s in await bing.sites(settings) if s.get("verified")], site.url)
-        if property_url is None:
-            raise HTTPException(400, "Keine verifizierte Bing-Website gefunden.")
-        payload = await bing.read_intelligence(settings, property_url, body.operation,
-                                               keyword=body.keyword, url=body.url)
-        if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > 2_000_000:
-            raise HTTPException(413, "Bing-Antwort zu groß für einen Snapshot.")
-        snapshot = SearchProviderSnapshot(site_id=site.id, provider="bing",
-                                          operation=body.operation, property_url=property_url,
-                                          parameters={"keyword": body.keyword, "url": body.url}, payload=payload)
-        db.add(snapshot)
+        snapshot = await bing_history.capture_snapshot(db, site, settings, body.operation, keyword=body.keyword, url=body.url)
+        imported = bing_history.import_snapshot(db, snapshot) if body.operation in bing_history.OPERATIONS else None
         db.commit()
-        db.refresh(snapshot)
-        return {"id": snapshot.id, "provider": snapshot.provider, "operation": snapshot.operation}
+        return {"id": snapshot.id, "provider": snapshot.provider, "operation": snapshot.operation,
+                "imported": imported.as_dict() if imported else None}
+    except LookupError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except OverflowError as exc:
+        raise HTTPException(413, str(exc)) from exc
+    except bing.BingQuotaError as exc:
+        raise HTTPException(429, str(exc)) from exc
     except bing.BingError as exc:
         raise _bad(exc) from exc
+
+
+@router.post("/sites/{site_id}/bing/history/rebuild")
+def rebuild_bing_history(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Rebuild the normalized Bing history from stored snapshots. No Bing request; snapshots stay unchanged."""
+    site = get_site_for(db, user, site_id)
+    return bing_history.rebuild(db, site.id)
+
+
+@router.post("/sites/{site_id}/bing/history/sync", status_code=202)
+def sync_bing_history(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Capture traffic, query and page snapshots in a background job and import them."""
+    site = get_site_for(db, user, site_id)
+    target = site.id
+
+    async def work(ctx: JobContext) -> dict:
+        ctx.update(0.1, "Bing-Daten abrufen", force=True)
+        with session_scope() as work_db:
+            work_site = work_db.get(Site, target)
+            try:
+                return await bing_history.sync(work_db, work_site, get_setting(work_db, "bing"))
+            except LookupError as exc:
+                raise bing.BingError(str(exc)) from exc
+
+    try:
+        job_id = jobs.start("bing_history_sync", work, owner_id=user.id, site_id=site.id, dedupe_key=str(site.id))
+    except JobLimitError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    return {"job_id": job_id}
+
+
+@router.get("/sites/{site_id}/bing/history/coverage")
+def bing_history_coverage(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    return {"items": bing_history.coverage(db, site.id)}
 
 
 @router.get("/sites/{site_id}/bing/snapshots")

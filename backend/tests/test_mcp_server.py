@@ -202,6 +202,12 @@ async def test_crawl_tools_use_saved_data_and_enforce_rest_ownership(client, aut
     dimensions = await m.list_saved_search_performance_dimensions(site_id, start, end, q="Fixture", limit=1)
     assert not dimensions["google"]["truncated"] and dimensions["bing"]["truncated"]
     assert dimensions["google"]["items"][0]["clicks"] == 0 and dimensions["bing"]["items"][0]["clicks"] == 3
+    only_bing = await m.get_saved_search_performance(site_id, start, end, provider="bing")
+    assert "google" not in only_bing and only_bing["provider"] == "bing" and only_bing["bing"]["series"]
+    only_google = await m.list_saved_search_performance_dimensions(site_id, start, end, provider="google")
+    assert "bing" not in only_google and only_google["google"]["items"]
+    capabilities = await m.get_search_capabilities()
+    assert {item["key"] for item in capabilities["items"]} >= {"performance", "device_country", "combined"}
     num_requests = len(seen)
     with pytest.raises(ValueError, match="1–90 days"):
         await m.get_saved_search_performance(site_id, start, date(2027, 11, 26))
@@ -286,10 +292,10 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
                     assert not monitor_status.is_error and monitor_status.structured_content["source"] == "saved_monitor_status"
                     performance = await session.call_tool("get_saved_search_performance", {"site_id": site_id, **period})
                     assert not performance.is_error
-                    assert performance.structured_content == {**expected_performance, "requested_period": period}
+                    assert performance.structured_content == {**expected_performance, "requested_period": period, "provider": "both"}
                     dimensions = await session.call_tool("list_saved_search_performance_dimensions", {"site_id": site_id, **period, "limit": 1})
                     assert not dimensions.is_error
-                    assert dimensions.structured_content == {**expected_dimensions, "requested_period": period}
+                    assert dimensions.structured_content == {**expected_dimensions, "requested_period": period, "provider": "both"}
                 env["SEO_MCP_API_TOKEN"] = issued.json()["token"]
                 params = sdk.StdioServerParameters(
                     command=sys.executable, args=["-m", "app.mcp_server"],
@@ -298,7 +304,7 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
                 async with sdk.stdio_client(params) as streams, sdk.ClientSession(streams[0], streams[1]) as session:
                     await session.initialize()
                     result = await session.call_tool("get_saved_search_performance", {"site_id": site_id, **period})
-                    assert not result.is_error and result.structured_content == {**expected_performance, "requested_period": period}
+                    assert not result.is_error and result.structured_content == {**expected_performance, "requested_period": period, "provider": "both"}
                     module = await session.call_tool("get_project_module", {"site_id": site_id, "view": "tracking_rendering"})
                     assert not module.is_error and module.structured_content["view"] == "tracking_rendering"
                     denied = await session.call_tool("request_project_crawl", {"site_id": site_id})
