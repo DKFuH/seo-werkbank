@@ -1,16 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Maximize2, Minus, Plus } from "lucide-react";
+import { ArrowRight, Maximize2, Minus, PinOff, Plus } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
-  Badge, Button, Card, chartColors, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, Notice, PageHeader, Pagination,
+  Badge, Button, Card, chartColors, type Column, DataTable, EmptyState, ErrorBox, Input, NeedsCrawl, Notice, PageHeader, Pagination,
   Spinner, Stat, StatusCode, Tabs, Url,
 } from "../components/ui";
 import { PaginationPanel } from "../components/AdvancedSeoPanels";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtInt, fmtNum, shortUrl } from "../lib/format";
+import { createSimulation, prTemperature, type Simulation, TEMPERATURE_STOPS } from "../lib/forceLayout";
 
 type TabId = "overview" | "top" | "weak" | "orphans" | "anchors" | "opportunities" | "pagination" | "graph";
 
@@ -139,20 +140,97 @@ const EdgeLayer = memo(function EdgeLayer({ edges, pos }: { edges: GraphEdge[]; 
 interface View { x: number; y: number; w: number; h: number }
 const FULL_VIEW: View = { x: -EXTENT, y: -EXTENT, w: EXTENT * 2, h: EXTENT * 2 };
 
+type LayoutMode = "network" | "radial";
+type ColorMode = "pagerank" | "status";
+const NODE_LIMITS = [150, 250, 400] as const;
+
+function Segmented<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400" role="group" aria-label={label}>
+      <span>{label}</span>
+      <div className="inline-flex overflow-hidden rounded-md border border-slate-200 dark:border-slate-700">
+        {options.map((o) => (
+          <button key={String(o.id)} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)}
+            className={value === o.id
+              ? "bg-brand-600 px-2 py-1 font-medium text-white"
+              : "bg-white px-2 py-1 text-slate-600 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function LinkGraph({ crawlId }: { crawlId: number }) {
   const navigate = useNavigate();
-  const q = useQuery({ queryKey: ["graph", crawlId], queryFn: () => api.get(`/crawls/${crawlId}/graph`, { limit: 150 }) });
-  const nodes: GraphNode[] = q.data?.nodes ?? [];
-  const edges: GraphEdge[] = q.data?.edges ?? [];
-  const { placed, rings } = useMemo(() => layoutGraph(nodes, edges), [nodes, edges]);
+  const [limit, setLimit] = useState<number>(150);
+  const [layout, setLayout] = useState<LayoutMode>("network");
+  const [colorMode, setColorMode] = useState<ColorMode>("pagerank");
+  const [search, setSearch] = useState("");
+  const q = useQuery({ queryKey: ["graph", crawlId, limit], queryFn: () => api.get(`/crawls/${crawlId}/graph`, { limit }) });
+  const nodes: GraphNode[] = useMemo(() => q.data?.nodes ?? [], [q.data]);
+  const edges: GraphEdge[] = useMemo(() => q.data?.edges ?? [], [q.data]);
+  const { placed: radialPlaced, rings } = useMemo(() => layoutGraph(nodes, edges), [nodes, edges]);
+  const prRange = useMemo(() => {
+    const prs = nodes.map((n) => n.pagerank ?? 0).filter((p) => p > 0);
+    return prs.length ? { min: Math.min(...prs), max: Math.max(...prs) } : { min: 0, max: 0 };
+  }, [nodes]);
+
+  /* ---- force simulation (network layout) */
+  const simRef = useRef<Simulation | null>(null);
+  const alphaRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
+  const [frame, setFrame] = useState(0);
+  const runSim = useCallback((alpha: number) => {
+    alphaRef.current = Math.max(alphaRef.current, alpha);
+    if (rafRef.current !== null) return;
+    const step = () => {
+      const sim = simRef.current;
+      if (!sim) { rafRef.current = null; return; }
+      for (let k = 0; k < 2; k++) {
+        sim.tick(alphaRef.current);
+        alphaRef.current *= 0.985;
+      }
+      setFrame((f) => f + 1);
+      rafRef.current = alphaRef.current > 0.02 ? requestAnimationFrame(step) : null;
+    };
+    rafRef.current = requestAnimationFrame(step);
+  }, []);
+  useEffect(() => {
+    if (layout !== "network" || !radialPlaced.length) { simRef.current = null; return; }
+    const radius = new Map(radialPlaced.map((p) => [p.id, p.r]));
+    const ids = [...nodes].sort((a, b) => (b.pagerank ?? 0) - (a.pagerank ?? 0)).map((n) => n.id);
+    simRef.current = createSimulation(ids, edges, { radius: (id) => radius.get(id) ?? 5 });
+    alphaRef.current = 0;
+    runSim(1);
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+      simRef.current = null;
+    };
+  }, [layout, nodes, edges, radialPlaced, runSim]);
+
+  const placed: Placed[] = useMemo(() => {
+    const sim = simRef.current;
+    return radialPlaced.map((p) => {
+      const s = layout === "network" ? sim?.byId.get(p.id) : undefined;
+      const color = colorMode === "pagerank" ? prTemperature(p.pagerank, prRange.min, prRange.max) : p.color;
+      return s ? { ...p, x: s.x, y: s.y, color } : { ...p, color };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [radialPlaced, layout, colorMode, prRange, frame]);
   const pos = useMemo(() => new Map(placed.map((p) => [p.id, p])), [placed]);
 
   const [view, setView] = useState<View>(FULL_VIEW);
   const [hover, setHover] = useState<number | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+  const [pinned, setPinned] = useState(0);
   const svgRef = useRef<SVGSVGElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ px: number; py: number; view: View; moved: boolean } | null>(null);
+  const nodeDrag = useRef<{ id: number; px: number; py: number; moved: boolean } | null>(null);
+  const nodeMoved = useRef(false);
 
   const zoomAt = useCallback((factor: number, cx = 0.5, cy = 0.5) => {
     setView((v) => {
@@ -176,21 +254,69 @@ function LinkGraph({ crawlId }: { crawlId: number }) {
     return () => svg.removeEventListener("wheel", onWheel);
   }, [zoomAt, hasGraph]);
 
-  if (q.isLoading) return <Spinner label="Linkgraph wird aufgebaut…" />;
-  if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
-  if (!placed.length) return <EmptyState title="Keine Seiten zum Zeichnen" description="Der Crawl enthält keine HTML-Seiten, daher gibt es keinen Linkgraphen." />;
+  useEffect(() => { setPinned(0); }, [layout, q.data]);
+
+  const toolbar = (
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <Segmented label="Layout" value={layout} onChange={setLayout}
+        options={[{ id: "network", label: "Netzwerk" }, { id: "radial", label: "Radial (Tiefe)" }]} />
+      <Segmented label="Farbe" value={colorMode} onChange={setColorMode}
+        options={[{ id: "pagerank", label: "PageRank-Temperatur" }, { id: "status", label: "HTTP-Status" }]} />
+      <Segmented label="Knoten" value={limit} onChange={setLimit} options={NODE_LIMITS.map((n) => ({ id: n, label: String(n) }))} />
+      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="URL oder Titel hervorheben" aria-label="URL oder Titel hervorheben" className="h-8 w-56" />
+    </div>
+  );
+
+  if (q.isLoading) return <>{toolbar}<Spinner label="Linkgraph wird aufgebaut…" /></>;
+  if (q.error) return <>{toolbar}<ErrorBox error={q.error} onRetry={() => q.refetch()} /></>;
+  if (!placed.length) return <>{toolbar}<EmptyState title="Keine Seiten zum Zeichnen" description="Der Crawl enthält keine HTML-Seiten, daher gibt es keinen Linkgraphen." /></>;
 
   const hovered = hover !== null ? pos.get(hover) : undefined;
   const hoverEdges = hover !== null ? edges.filter((e) => e.source === hover || e.target === hover) : [];
   const linked = new Set<number>(hoverEdges.flatMap((e) => [e.source, e.target]));
   const outCount = hoverEdges.filter((e) => e.source === hover).length;
+  const term = search.trim().toLocaleLowerCase("de");
+  const matches = term ? new Set(placed.filter((n) => `${n.path} ${n.url} ${n.title ?? ""}`.toLocaleLowerCase("de").includes(term)).map((n) => n.id)) : null;
+  const visible = (id: number) => (hover !== null ? hover === id || linked.has(id) : matches ? matches.has(id) : true);
+  const isPinned = (id: number) => !!simRef.current?.byId.get(id)?.fixed;
+
+  const toSvg = (clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    const ctm = svg?.getScreenCTM();
+    if (!svg || !ctm) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX; pt.y = clientY;
+    return pt.matrixTransform(ctm.inverse());
+  };
 
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     drag.current = { px: e.clientX, py: e.clientY, view, moved: false };
   };
+  const onNodePointerDown = (e: React.PointerEvent<SVGCircleElement>, n: Placed) => {
+    if (layout !== "network") return; // radial: the click opens the page, the background drag pans
+    e.stopPropagation();
+    nodeDrag.current = { id: n.id, px: e.clientX, py: e.clientY, moved: false };
+  };
   const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const wrap = wrapRef.current?.getBoundingClientRect();
     if (wrap) setTip({ x: e.clientX - wrap.left, y: e.clientY - wrap.top });
+    const nd = nodeDrag.current;
+    if (nd) {
+      if (!nd.moved && Math.hypot(e.clientX - nd.px, e.clientY - nd.py) < 4) return;
+      if (!nd.moved) {
+        nd.moved = true;
+        nodeMoved.current = true;
+        svgRef.current?.setPointerCapture(e.pointerId);
+      }
+      const p = toSvg(e.clientX, e.clientY);
+      const s = simRef.current?.byId.get(nd.id);
+      if (p && s) {
+        if (!s.fixed) setPinned((c) => c + 1);
+        s.x = p.x; s.y = p.y; s.fixed = true;
+        runSim(0.3);
+      }
+      return;
+    }
     const d = drag.current;
     const rect = svgRef.current?.getBoundingClientRect();
     if (!d || !rect) return;
@@ -204,25 +330,41 @@ function LinkGraph({ crawlId }: { crawlId: number }) {
     setView({ ...d.view, x: d.view.x - dx * scale, y: d.view.y - dy * scale });
   };
   const endDrag = (e: React.PointerEvent<SVGSVGElement>) => {
-    const d = drag.current;
-    if (d?.moved && svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId);
-    // keep the "moved" flag until the click event that follows pointerup has been handled
-    setTimeout(() => { drag.current = null; }, 0);
+    if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId);
+    nodeDrag.current = null;
+    // keep the "moved" flags until the click event that follows pointerup has been handled
+    setTimeout(() => { drag.current = null; nodeMoved.current = false; }, 0);
   };
   const open = (n: Placed) => {
-    if (drag.current?.moved) return;
+    if (drag.current?.moved || nodeMoved.current) return;
     navigate(`/pages/${crawlId}/${n.id}`);
+  };
+  const releasePins = () => {
+    simRef.current?.nodes.forEach((n) => { n.fixed = false; });
+    setPinned(0);
+    runSim(0.5);
+  };
+
+  /** Line between two nodes, shortened at the target so an arrow head stays visible. */
+  const arrowLine = (a: Placed, b: Placed) => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const cut = Math.min(b.r + 2, d * 0.45);
+    return { x1: a.x, y1: a.y, x2: b.x - (dx / d) * cut, y2: b.y - (dy / d) * cut };
   };
 
   return (
     <div>
+      {toolbar}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          Showing <span className="font-semibold tabular-nums">{fmtInt(q.data.shown)}</span> of{" "}
-          <span className="font-semibold tabular-nums">{fmtInt(q.data.total_pages)}</span> pages (highest internal PageRank first) and{" "}
-          <span className="tabular-nums">{fmtInt(edges.length)}</span> links between them.
+          <span className="font-semibold tabular-nums">{fmtInt(q.data.shown)}</span> von{" "}
+          <span className="font-semibold tabular-nums">{fmtInt(q.data.total_pages)}</span> Seiten (höchster interner PageRank zuerst) und{" "}
+          <span className="tabular-nums">{fmtInt(edges.length)}</span> Links zwischen ihnen.
+          {matches && <> <span className="font-medium">{fmtInt(matches.size)}</span> Treffer hervorgehoben.</>}
         </p>
         <div className="flex items-center gap-1">
+          {layout === "network" && pinned > 0 && <Button size="sm" variant="ghost" icon={<PinOff className="h-3.5 w-3.5" />} onClick={releasePins}>Fixierungen lösen ({fmtInt(pinned)})</Button>}
           <Button size="sm" variant="ghost" aria-label="Vergrößern" onClick={() => zoomAt(1 / 1.3)}><Plus className="h-4 w-4" /></Button>
           <Button size="sm" variant="ghost" aria-label="Verkleinern" onClick={() => zoomAt(1.3)}><Minus className="h-4 w-4" /></Button>
           <Button size="sm" variant="ghost" icon={<Maximize2 className="h-3.5 w-3.5" />} onClick={() => setView(FULL_VIEW)}>Zurücksetzen</Button>
@@ -231,29 +373,37 @@ function LinkGraph({ crawlId }: { crawlId: number }) {
       <div ref={wrapRef} className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950">
         <svg ref={svgRef} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} preserveAspectRatio="xMidYMid meet"
           className="block h-[560px] w-full cursor-grab touch-none select-none active:cursor-grabbing sm:h-[640px]"
-          role="img" aria-label={`Interner Linkgraph aus ${placed.length} Seiten, nach Crawltiefe angeordnet`}
+          role="img" aria-label={layout === "network" ? `Interner Linkgraph aus ${placed.length} Seiten als Netzwerk` : `Interner Linkgraph aus ${placed.length} Seiten, nach Crawltiefe angeordnet`}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}
           onPointerLeave={() => { setHover(null); setTip(null); }}>
-          {rings.map((ring) => (
+          <defs>
+            <marker id="lg-arrow-out" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3866f5" /></marker>
+            <marker id="lg-arrow-in" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9333ea" /></marker>
+          </defs>
+          {layout === "radial" && rings.map((ring) => (
             <g key={ring.label}>
               <circle cx={0} cy={0} r={ring.radius} fill="none" strokeDasharray="3 5" strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-slate-300 dark:stroke-slate-700" />
               <text x={0} y={-ring.radius - 4} textAnchor="middle" fontSize={10} className="fill-slate-400 dark:fill-slate-500">{ring.label}</text>
             </g>
           ))}
-          <g opacity={hover === null ? 0.22 : 0.05}><EdgeLayer edges={edges} pos={pos} /></g>
+          <g opacity={hover === null && !matches ? 0.22 : 0.05}><EdgeLayer edges={edges} pos={pos} /></g>
           {hovered && (
             <g strokeWidth={1.2} pointerEvents="none">
               {hoverEdges.map((e, i) => {
                 const a = pos.get(e.source), b = pos.get(e.target);
-                return a && b ? <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={e.source === hover ? "#3866f5" : "#9333ea"} opacity={0.85} vectorEffect="non-scaling-stroke" /> : null;
+                const out = e.source === hover;
+                return a && b ? <line key={i} {...arrowLine(a, b)} stroke={out ? "#3866f5" : "#9333ea"} opacity={0.85}
+                  markerEnd={`url(#${out ? "lg-arrow-out" : "lg-arrow-in"})`} vectorEffect="non-scaling-stroke" /> : null;
               })}
             </g>
           )}
           {placed.map((n) => (
             <circle key={n.id} cx={n.x} cy={n.y} r={n.r} fill={n.color}
-              opacity={hover === null || hover === n.id || linked.has(n.id) ? 1 : 0.2}
-              strokeWidth={hover === n.id ? 2.5 : 1} vectorEffect="non-scaling-stroke"
-              className={hover === n.id ? "cursor-pointer stroke-slate-900 dark:stroke-white" : "cursor-pointer stroke-white dark:stroke-slate-950"}
+              opacity={visible(n.id) ? 1 : 0.15}
+              strokeWidth={hover === n.id ? 2.5 : isPinned(n.id) ? 2 : 1} strokeDasharray={isPinned(n.id) && hover !== n.id ? "2 2" : undefined}
+              vectorEffect="non-scaling-stroke"
+              className={hover === n.id || isPinned(n.id) ? "cursor-pointer stroke-slate-900 dark:stroke-white" : "cursor-pointer stroke-white dark:stroke-slate-950"}
+              onPointerDown={(e) => onNodePointerDown(e, n)}
               onPointerEnter={() => setHover(n.id)} onPointerLeave={() => setHover((h) => (h === n.id ? null : h))} onClick={() => open(n)} />
           ))}
         </svg>
@@ -263,22 +413,33 @@ function LinkGraph({ crawlId }: { crawlId: number }) {
             <div className="break-all font-medium">{hovered.path}</div>
             {hovered.title && <div className="mt-0.5 line-clamp-2 text-slate-300">{hovered.title}</div>}
             <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums text-slate-200">
-              <span>Inlinks: {fmtInt(hovered.inlinks)}</span>
+              <span>Eingehend: {fmtInt(hovered.inlinks)}</span>
               <span>PageRank: {fmtNum(hovered.pagerank, 2)}</span>
-              <span>Depth: {hovered.depth ?? "unreachable"}</span>
+              <span>Tiefe: {hovered.depth ?? "nicht erreichbar"}</span>
               <span>Status: {hovered.status ?? "–"}</span>
             </div>
             <div className="mt-1.5 text-slate-400">
-              In this view: <span className="text-violet-300">{hoverEdges.length - outCount} in</span>, <span className="text-brand-200">{outCount} out</span>. Click to open.
+              In dieser Ansicht: <span className="text-violet-300">{hoverEdges.length - outCount} eingehend</span>, <span className="text-brand-200">{outCount} ausgehend</span>. Klicken zum Öffnen{layout === "network" ? ", ziehen zum Fixieren" : ""}.
             </div>
           </div>
         )}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-300">
-        {NODE_KINDS.map((k) => (
+        {colorMode === "pagerank" ? (
+          <span className="inline-flex items-center gap-2">
+            <span className="tabular-nums">{fmtNum(prRange.min, 2)}</span>
+            <span className="h-2.5 w-40 rounded-full" style={{ background: `linear-gradient(to right, ${TEMPERATURE_STOPS.join(", ")})` }}
+              role="img" aria-label="Farbskala von niedrigem (blau) zu hohem (rot) internem PageRank" />
+            <span className="tabular-nums">{fmtNum(prRange.max, 2)}</span>
+            <span>interner PageRank (log. Skala, blau = schwach, rot = stark)</span>
+          </span>
+        ) : NODE_KINDS.map((k) => (
           <span key={k.id} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: k.color }} />{k.label}</span>
         ))}
-        <span className="text-slate-500 dark:text-slate-400">Kreisgröße = interner PageRank. Ringe = Klicks ab der Start-URL. Scrollen zum Zoomen, ziehen zum Verschieben.</span>
+        <span className="text-slate-500 dark:text-slate-400">
+          Kreisgröße = interner PageRank. {layout === "radial" ? "Ringe = Klicks ab der Start-URL. " : "Verlinkte Seiten ziehen sich an, Knoten lassen sich verschieben und bleiben dann fixiert. "}
+          Scrollen zum Zoomen, Hintergrund ziehen zum Verschieben.
+        </span>
       </div>
     </div>
   );
@@ -461,7 +622,7 @@ export default function InternalLinks() {
       )}
       {tab === "pagination" && site && <PaginationPanel siteId={site.id} />}
       {tab === "graph" && (
-        <Card title="Linkgraph" description="Radiale Ansicht nach Crawltiefe: Startseite in der Mitte, jeder Ring einen Klick weiter entfernt">
+        <Card title="Linkgraph" description="Interaktives Netz der internen Verlinkung: Farbe zeigt den internen PageRank als Temperatur (blau = schwach, rot = stark). Alternativ radial nach Crawltiefe.">
           <LinkGraph crawlId={crawlId} />
         </Card>
       )}

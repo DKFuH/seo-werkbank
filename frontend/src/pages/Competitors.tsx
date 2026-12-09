@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileDown, Play, Plus, Sparkles, Trash2, Users } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
@@ -10,6 +10,7 @@ import { api, ApiError, errorMessage } from "../lib/api";
 import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
 import { type Job, useJob, useSite } from "../lib/context";
 import { fmtDate, fmtInt, fmtMs, fmtNum, fmtPct, shortUrl } from "../lib/format";
+import { COMPETITOR_ORDERS, type CompetitorOrder, sortCompetitors } from "../lib/competitorSort";
 
 function Chip({ children, title }: { children: ReactNode; title?: string }) {
   return <span title={title} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">{children}</span>;
@@ -67,7 +68,7 @@ function AiPanel({ siteId }: { siteId: number }) {
   );
 }
 
-function CompetitorRow({ siteId, comp, onChanged }: { siteId: number; comp: any; onChanged: () => void }) {
+function CompetitorRow({ siteId, comp, onChanged, selected, onSelect }: { siteId: number; comp: any; onChanged: () => void; selected: boolean; onSelect: (() => void) | null }) {
   const [maxUrls, setMaxUrls] = useState(150);
   const [jobId, setJobId] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -85,12 +86,20 @@ function CompetitorRow({ siteId, comp, onChanged }: { siteId: number; comp: any;
   const validMax = Number.isInteger(maxUrls) && maxUrls >= 1 && maxUrls <= 5000;
 
   return (
-    <li className="space-y-2 px-4 py-3">
+    <li className={`space-y-2 px-4 py-3 ${selected ? "bg-brand-50 shadow-[inset_3px_0_0] shadow-brand-500 dark:bg-brand-900/40" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{comp.name}</span>
+            {onSelect ? (
+              <button type="button" aria-pressed={selected} onClick={onSelect} title="Auswertung dieses Wettbewerbers anzeigen"
+                className="text-left text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">{comp.name}</button>
+            ) : <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{comp.name}</span>}
             {running ? <Badge tone="blue">Crawl läuft</Badge> : comp.profile ? <Badge tone="green">gecrawlt {fmtDate(comp.profile.crawled_at)}</Badge> : <Badge>nicht gecrawlt</Badge>}
+            {comp.profile && <>
+              <Chip title="Technischer Score">Score {comp.profile.score === null || comp.profile.score === undefined ? "–" : Math.round(comp.profile.score)}</Chip>
+              {comp.profile.keyword_overlap && <Chip title="Themenüberschneidung">Überschneidung {fmtPct(comp.profile.keyword_overlap.overlap_share)}</Chip>}
+              {comp.profile.keyword_overlap && <Chip title="Begriffe bei ihnen, nicht bei dir">Lücken {fmtInt((comp.profile.keyword_overlap.gaps ?? []).length)}</Chip>}
+            </>}
           </div>
           <Url href={comp.url} className="text-xs" />
         </div>
@@ -116,7 +125,11 @@ function OverlapCard({ comp, siteUrl }: { comp: any; siteUrl: string }) {
   const ov = comp.profile?.keyword_overlap;
   const opps: any[] = comp.profile?.content_opportunities ?? [];
   const [allGaps, setAllGaps] = useState(false);
+  const [allOwn, setAllOwn] = useState(false);
+  const [oppPage, setOppPage] = useState(1);
   if (!ov) return null;
+  const ownTerms: any[] = ov.your_unique_terms ?? [];
+  const oppPerPage = 10;
   const gaps: any[] = ov.gaps ?? [];
   const oppColumns: Column<any>[] = [
     { key: "page", header: "Wettbewerberseite", render: (o) => (
@@ -148,7 +161,10 @@ function OverlapCard({ comp, siteUrl }: { comp: any; siteUrl: string }) {
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Deine eigenen Begriffe</div>
-            {(ov.your_unique_terms ?? []).length ? <div className="flex flex-wrap gap-1">{ov.your_unique_terms.map((g: any) => <Chip key={g.term} title={`${g.your_pages} deiner Seiten`}>{g.term} <span className="font-semibold tabular-nums">{g.your_pages}</span></Chip>)}</div>
+            {ownTerms.length ? <div className="flex flex-wrap gap-1">
+              {(allOwn ? ownTerms : ownTerms.slice(0, 30)).map((g: any) => <Chip key={g.term} title={`${g.your_pages} deiner Seiten`}>{g.term} <span className="font-semibold tabular-nums">{g.your_pages}</span></Chip>)}
+              {ownTerms.length > 30 && <button className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => setAllOwn((a) => !a)}>{allOwn ? "Weniger anzeigen" : `+${ownTerms.length - 30} weitere`}</button>}
+            </div>
               : <span className="text-sm text-slate-500 dark:text-slate-400">Keine.</span>}
           </div>
           <div>
@@ -163,8 +179,9 @@ function OverlapCard({ comp, siteUrl }: { comp: any; siteUrl: string }) {
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Inhaltschancen</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">Their most internally linked pages covering topics missing from your titles and H1s ({shortUrl(siteUrl)}).</p>
         </div>
-        <DataTable dense columns={oppColumns} rows={opps} rowKey={(o) => o.url}
+        <DataTable dense columns={oppColumns} rows={opps.slice((oppPage - 1) * oppPerPage, oppPage * oppPerPage)} rowKey={(o) => o.url}
           empty={<EmptyState title="Keine Inhaltschancen" description="Keine Wettbewerberseite behandelt ein Zwei-Wort-Thema, das bei dir fehlt." />} />
+        {opps.length > oppPerPage && <Pagination page={oppPage} perPage={oppPerPage} total={opps.length} onPage={setOppPage} />}
       </div>
     </Card>
   );
@@ -179,7 +196,10 @@ export default function Competitors() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [portfolioQuery, setPortfolioQuery] = useState("");
-  const [portfolioOrder, setPortfolioOrder] = useState<"added" | "name">("added");
+  const [portfolioOrder, setPortfolioOrder] = useState<CompetitorOrder>("added");
+  const [onlyCrawled, setOnlyCrawled] = useState(false);
+  const [detail, setDetail] = useState<{ siteId: number; id: number } | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
   const [portfolioPage, setPortfolioPage] = useState(1);
   const [comparisonSelection, setComparisonSelection] = useState<{ siteId: number; ids: number[] } | null>(null);
 
@@ -202,12 +222,18 @@ export default function Competitors() {
   const competitors: any[] = data?.competitors ?? [];
   const competitorLimit: number | undefined = data?.competitor_limit;
   const portfolioTerm = portfolioQuery.trim().toLocaleLowerCase("de");
-  const portfolio = competitors.filter((c) => `${c.name} ${c.domain} ${c.url}`.toLocaleLowerCase("de").includes(portfolioTerm));
-  if (portfolioOrder === "name") portfolio.sort((a, b) => a.name.localeCompare(b.name, "de"));
+  const portfolio = sortCompetitors(competitors.filter((c) => (!onlyCrawled || c.profile)
+    && `${c.name} ${c.domain} ${c.url}`.toLocaleLowerCase("de").includes(portfolioTerm)), portfolioOrder);
   const portfolioPageSize = 10;
   const activePortfolioPage = Math.min(portfolioPage, Math.max(1, Math.ceil(portfolio.length / portfolioPageSize)));
   const visibleCompetitors = portfolio.slice((activePortfolioPage - 1) * portfolioPageSize, activePortfolioPage * portfolioPageSize);
   const profiled = competitors.filter((c) => c.profile);
+  const profiledSorted = sortCompetitors(profiled, portfolioOrder);
+  const detailComp = (detail?.siteId === site.id ? profiled.find((c) => c.id === detail.id) : undefined) ?? profiledSorted[0];
+  const showDetail = (id: number, scroll: boolean) => {
+    setDetail({ siteId: site.id, id });
+    if (scroll) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   const comparisonLimit = 4;
   const profiledIds = new Set<number>(profiled.map((c) => c.id));
   const selectedIds: number[] = comparisonSelection?.siteId === site.id
@@ -274,20 +300,25 @@ export default function Competitors() {
               {add.error && <div className="p-4 pb-0"><ErrorBox error={add.error} /></div>}
               {competitors.length ? (
                 <>
-                  <div className="grid gap-2 p-4 sm:grid-cols-2">
+                  <div className="grid gap-2 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                     <Field label="Wettbewerber suchen">
                       <Input value={portfolioQuery} onChange={(e) => { setPortfolioQuery(e.target.value); setPortfolioPage(1); }} />
                     </Field>
                     <Field label="Sortierung">
-                      <Select value={portfolioOrder} onChange={(e) => { setPortfolioOrder(e.target.value === "name" ? "name" : "added"); setPortfolioPage(1); }}>
-                        <option value="added">Reihenfolge der Anlage</option>
-                        <option value="name">Name A–Z</option>
+                      <Select value={portfolioOrder} onChange={(e) => { setPortfolioOrder(e.target.value as CompetitorOrder); setPortfolioPage(1); }}>
+                        {COMPETITOR_ORDERS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                       </Select>
                     </Field>
+                    <label className="flex h-9 items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                      <input type="checkbox" checked={onlyCrawled} onChange={(e) => { setOnlyCrawled(e.target.checked); setPortfolioPage(1); }} />
+                      Nur gecrawlte
+                    </label>
                   </div>
+                  {own && profiled.length > 0 && <p className="px-4 pb-2 text-xs text-slate-500 dark:text-slate-400">Auf einen Namen klicken, um die Themenauswertung dieses Wettbewerbers unten anzuzeigen.</p>}
                   {visibleCompetitors.length ? (
                     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {visibleCompetitors.map((c) => <CompetitorRow key={c.id} siteId={site.id} comp={c} onChanged={refresh} />)}
+                      {visibleCompetitors.map((c) => <CompetitorRow key={c.id} siteId={site.id} comp={c} onChanged={refresh}
+                        selected={!!own && detailComp?.id === c.id} onSelect={own && c.profile ? () => showDetail(c.id, true) : null} />)}
                     </ul>
                   ) : <EmptyState title="Keine passenden Wettbewerber" description="Ändere den Suchbegriff, um weitere Einträge zu sehen." />}
                   <Pagination page={activePortfolioPage} perPage={portfolioPageSize} total={portfolio.length} onPage={setPortfolioPage} />
@@ -358,7 +389,20 @@ export default function Competitors() {
               </Card>
             )}
 
-            {own && profiled.map((c) => <OverlapCard key={c.id} comp={c} siteUrl={site.url} />)}
+            {own && detailComp && (
+              <div ref={detailRef} className="scroll-mt-4 space-y-2">
+                {profiled.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                    <label htmlFor="competitor-detail">Auswertung für</label>
+                    <Select id="competitor-detail" className="h-9 w-auto min-w-[14rem]" value={detailComp.id} onChange={(e) => showDetail(Number(e.target.value), false)}>
+                      {profiledSorted.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </Select>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">{profiled.length} gecrawlte Wettbewerber</span>
+                  </div>
+                )}
+                <OverlapCard key={detailComp.id} comp={detailComp} siteUrl={site.url} />
+              </div>
+            )}
             {own && competitors.length > 0 && !profiled.length && (
               <Card><EmptyState title="Noch kein Wettbewerber gecrawlt" description="Neben einem Wettbewerber auf Crawlen klicken. Überschneidung und Inhaltschancen erscheinen nach Abschluss." /></Card>
             )}
