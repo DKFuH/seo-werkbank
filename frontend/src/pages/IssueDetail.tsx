@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, Notice, PageHeader, Pagination, SeverityBadge, Spinner, StatusCode, Url } from "../components/ui";
 import { ClassificationBadge, ProvenanceCard } from "../components/AuditProvenance";
-import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, AiStoppedPartial, useAiJob } from "../components/AiJob";
 import { SnippetEvidence } from "../components/SnippetEvidence";
 import { api } from "../lib/api";
 import { useAuth, useSite } from "../lib/context";
@@ -140,7 +140,7 @@ function ExplanationSources({ evidence }: { evidence: ExplanationEvidence }) {
 
 export function AiResult({ run, title = "AI suggestion" }: { run: { data?: any; error: unknown; isPending: boolean; progress?: ReturnType<typeof useAiJob>["progress"] }; title?: string }) {
   if (run.isPending) return <Card title={title}>{run.progress ? <AiJobProgress progress={run.progress} /> : <Spinner label="KI-Anbieter wird gefragt…" />}</Card>;
-  if (run.error) return <ErrorBox error={run.error} />;
+  if (run.error) return <><ErrorBox error={run.error} /><AiStoppedPartial progress={run.progress} /></>;
   if (!run.data) return null;
   return (
     <Card title={title} description={aiResultLabel(run.data) || undefined}>

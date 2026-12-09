@@ -129,10 +129,20 @@ in the supplied data. Quality itself still needs a human read of the stored answ
 Administrators can enable `stream_responses` for background jobs. The API reads
 [Ollama NDJSON](https://docs.ollama.com/api/streaming) or
 [Chat Completions events](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events).
-Keep polling the authenticated job URL. Running jobs can include an incomplete `result.partial_output`, while
-completed jobs contain the full response. Polling does not depend on a proxy flushing a streaming response.
-A compatible provider that returns ordinary JSON still returns a final result. If the provider rejects
-streaming, disable it in settings for subsequent requests. Requests are never automatically repeated.
+Keep polling the authenticated job URL (`GET /jobs/{id}` answers with `Cache-Control: no-store`). Running jobs
+can include an incomplete `result.partial_output`, while completed jobs contain the full response. Polling does
+not depend on a proxy flushing a streaming response, so no `proxy_buffering`/`X-Accel-Buffering` change is needed.
+A compatible provider that returns ordinary JSON still returns a final result. If the provider rejects the
+streaming request before sending any content (HTTP 400, 404, 405, 415, 422 or 501), the job asks the same provider
+and model once without streaming and marks the result `streaming_fallback: true`; no other model or provider is used,
+and nothing is repeated once content has arrived.
+
+When a job is cancelled, times out, fails at the provider, its stream ends without a completion signal, or the
+server restarts, any text streamed so far is kept as `{partial_output, incomplete: true, stop_reason}` with
+`stop_reason` one of `cancelled`, `timeout`, `provider_error`, `stream_ended`, `interrupted`. Such results never
+contain `output` and are not listed as saved answers. The UI shows them as an incomplete partial answer. A running
+or finished job is resumed after a page reload of the same tab and account (sessionStorage); the project assistant
+also keeps its conversation there.
 
 The project assistant uses `task: "project_chat"`, an explicit `site_id`, a `question` up to 800 characters,
 and up to four previous `history` entries with `question` and `answer`. Its context contains bounded local

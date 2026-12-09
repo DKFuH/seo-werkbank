@@ -7,7 +7,7 @@ import {
   Badge, Button, Card, chartColors, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, NeedsCrawl, Notice, PageHeader, Pagination, ProgressBar, Select, Spinner, Stat, Url,
 } from "../components/ui";
 import { api, ApiError, errorMessage } from "../lib/api";
-import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, AiStoppedPartial, useAiJob, useAiResumeKey } from "../components/AiJob";
 import { type Job, useJob, useSite } from "../lib/context";
 import { fmtDate, fmtInt, fmtMs, fmtNum, fmtPct, shortUrl } from "../lib/format";
 import { COMPETITOR_ORDERS, type CompetitorOrder, sortCompetitors } from "../lib/competitorSort";
@@ -39,7 +39,7 @@ const CHART_METRICS: [string, string][] = [
 ];
 
 function AiPanel({ siteId }: { siteId: number }) {
-  const run = useAiJob((task: string) => ({ task, site_id: siteId }));
+  const run = useAiJob((task: string) => ({ task, site_id: siteId }), useAiResumeKey(`competitors:${siteId}`));
   return (
     <Card title="KI-Analyse" description="Vom eingerichteten KI-Anbieter aus den Vergleichsdaten dieser Seite erstellt."
       actions={<>
@@ -49,6 +49,7 @@ function AiPanel({ siteId }: { siteId: number }) {
       {run.isPending ? <AiJobProgress progress={run.progress} /> : run.error ? (
         <div className="space-y-2">
           <ErrorBox error={run.error} />
+          <AiStoppedPartial progress={run.progress} />
           {run.error instanceof ApiError && run.error.status === 400 && (
             <p className="text-xs text-slate-500 dark:text-slate-400">KI-Funktionen sind optional und brauchen einen Anbieter. <Link to="/settings" className="font-medium text-brand-700 hover:underline dark:text-brand-300">In den Einstellungen einrichten</Link>.</p>
           )}

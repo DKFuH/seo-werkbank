@@ -107,6 +107,17 @@ class AIError(RuntimeError):
     pass
 
 
+class StreamingUnsupported(AIError):
+    """The provider rejected a streaming request before sending any content."""
+
+
+class StreamEnded(AIError):
+    """The answer stream stopped without a completion signal."""
+
+
+STREAMING_REJECTED = {400, 404, 405, 415, 422, 501}
+
+
 class AIBusyError(AIError):
     """All AI slots are taken and the caller did not want to wait longer."""
 
@@ -285,6 +296,8 @@ async def stream_completion(cfg: dict, prompt: str, on_partial: Callable[[str], 
     answer = ""
     async with httpx.AsyncClient(timeout=get_settings().ai_timeout_seconds) as client:
         async with client.stream("POST", url, headers=headers, json=body) as response:
+            if response.status_code in STREAMING_REJECTED:
+                raise StreamingUnsupported(f"Der KI-Anbieter lehnt Streaming ab (HTTP {response.status_code})")
             if response.status_code != 200:
                 raise AIError(f"Der KI-Anbieter antwortete mit HTTP {response.status_code}")
             if not ollama and response.headers.get("content-type", "").split(";")[0] == "application/json":
@@ -297,7 +310,10 @@ async def stream_completion(cfg: dict, prompt: str, on_partial: Callable[[str], 
                 raw = line if ollama else line.removeprefix("data:").strip()
                 if raw == "[DONE]":
                     break
-                item = json.loads(raw)
+                try:
+                    item = json.loads(raw)
+                except ValueError:
+                    raise AIError("Der KI-Anbieter hat einen ungültigen Antwortstrom gesendet.") from None
                 if item.get("error"):
                     raise AIError("Der KI-Anbieter hat den Antwortstrom abgebrochen.")
                 if ollama:
@@ -319,7 +335,7 @@ async def stream_completion(cfg: dict, prompt: str, on_partial: Callable[[str], 
                     on_partial(answer)
                 if finished:
                     return Completion(answer.strip(), truncated=reason == "length")
-    raise AIError("Der Antwortstrom endete ohne Abschluss.")
+    raise StreamEnded("Der Antwortstrom endete ohne Abschluss.")
 
 
 def build_prompt(task: str, data: dict, extra: str = "") -> str:

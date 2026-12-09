@@ -844,24 +844,52 @@ async def start_ai_job(body: AITaskIn, user: User = Depends(current_user), db: S
     async def ask(ctx: JobContext) -> dict:
         ctx.update(message="KI-Anbieter wird gefragt", force=True)
         first_partial = True
+        partial = ""
+        fallback = False
 
         def publish_partial(answer: str) -> None:
-            nonlocal first_partial
+            nonlocal first_partial, partial
+            partial = answer
             ctx.update(message="Teilantwort verfügbar", partial_output=answer, force=first_partial)
             first_partial = False
 
+        def stopped(reason: str) -> None:
+            # Whatever was streamed stays visible after a stop, marked as incomplete, never as an answer.
+            if partial:
+                ctx.result_on_stop = {**metadata, "partial_output": partial, "incomplete": True,
+                                      "stop_reason": reason, **_run_identity(cfg, profile)}
+
+        async def generate() -> ai.Completion:
+            nonlocal fallback
+            if cfg.get("stream_responses") != "true":
+                return await ai.complete_with_metadata(cfg, prompt)
+            try:
+                return await ai.stream_completion(cfg, prompt, publish_partial)
+            except ai.StreamingUnsupported:
+                if partial:
+                    raise
+                # Same provider and model, once, without streaming. Never another model or provider.
+                fallback = True
+                ctx.update(message="Anbieter ohne Streaming – vollständige Antwort wird abgewartet", force=True)
+                return await ai.complete_with_metadata(cfg, prompt)
+
         try:
-            if cfg.get("stream_responses") == "true":
-                operation = ai.stream_completion(cfg, prompt, publish_partial)
-            else:
-                operation = ai.complete_with_metadata(cfg, prompt)
-            completion = await asyncio.wait_for(operation, timeout=timeout)
+            completion = await asyncio.wait_for(generate(), timeout=timeout)
+        except asyncio.CancelledError:
+            stopped("cancelled")
+            raise
         except TimeoutError:
+            stopped("timeout")
             raise RuntimeError(f"Der KI-Anbieter hat innerhalb von {timeout} Sekunden nicht geantwortet.") from None
+        except ai.StreamEnded:
+            stopped("stream_ended")
+            raise RuntimeError("Der Antwortstrom des KI-Anbieters endete ohne Abschluss.") from None
         except Exception:
+            stopped("provider_error")
             # Provider failures can carry URLs, tokens or response bodies. Log only the local message.
             raise RuntimeError("Die KI-Anfrage ist fehlgeschlagen. Prüfe Anbieter, Modell und Verbindung.") from None
-        return {**metadata, "output": completion.text, "truncated": completion.truncated, **_run_identity(cfg, profile)}
+        return {**metadata, "output": completion.text, "truncated": completion.truncated, **_run_identity(cfg, profile),
+                **({"streaming_fallback": True} if fallback else {})}
 
     try:
         job_id = jobs.start("ai", perform, owner_id=user.id, site_id=site_id, dedupe_key=dedupe_key)

@@ -1,7 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, AiStoppedPartial, useAiJob, useAiResumeKey } from "../components/AiJob";
 import { Button, Card, EmptyState, ErrorBox, Field, PageHeader, Select, Spinner, Textarea } from "../components/ui";
 import { type Site, useSite } from "../lib/context";
 
@@ -15,21 +15,42 @@ type Answer = {
   missing_sources?: string[];
 };
 
+type Turn = { question: string; answer: Answer };
+type Stored = { turns: Turn[]; submitted: string };
+
+function readStored(key: string | undefined): Stored {
+  if (!key) return { turns: [], submitted: "" };
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (value && Array.isArray(value.turns) && typeof value.submitted === "string") return value;
+  } catch { /* storage disabled or invalid */ }
+  return { turns: [], submitted: "" };
+}
+
 function Conversation({ site }: { site: Site }) {
+  // The conversation and the running job survive a reload of this tab (sessionStorage, per account and project).
+  const resumeKey = useAiResumeKey(`project-chat:${site.id}`);
+  const storeKey = resumeKey && `${resumeKey}:conversation`;
+  const [initial] = useState(() => readStored(storeKey));
   const [question, setQuestion] = useState("");
-  const [submitted, setSubmitted] = useState("");
-  const [turns, setTurns] = useState<{ question: string; answer: Answer }[]>([]);
+  const [submitted, setSubmitted] = useState(initial.submitted);
+  const [turns, setTurns] = useState<Turn[]>(initial.turns);
   const run = useAiJob((text: string) => ({
     task: "project_chat", site_id: site.id, question: text,
     history: turns.slice(-4).map((turn) => ({ question: turn.question, answer: Array.from(turn.answer.output).slice(0, 1200).join("") })),
-  }));
+  }), resumeKey);
   const answer = run.data as Answer | undefined;
   useEffect(() => {
-    if (!answer || !submitted || run.variables !== submitted) return;
+    // After a reload the mutation variables are gone; the stored question then belongs to the resumed job.
+    if (!answer || !submitted || (run.variables !== undefined && run.variables !== submitted)) return;
     setTurns((previous) => [...previous, { question: submitted, answer }]);
     setSubmitted("");
     setQuestion("");
   }, [answer, run.variables, submitted]);
+  useEffect(() => {
+    if (!storeKey) return;
+    try { sessionStorage.setItem(storeKey, JSON.stringify({ turns: turns.slice(-20), submitted })); } catch { /* storage disabled */ }
+  }, [storeKey, turns, submitted]);
 
   return <div className="space-y-4">
     {turns.map((turn, index) => <Card key={index} title={turn.question} description={aiResultLabel(turn.answer)}>
@@ -47,7 +68,10 @@ function Conversation({ site }: { site: Site }) {
       </details>}
     </Card>)}
     {run.isPending && <Card title={submitted}><AiJobProgress progress={run.progress} /></Card>}
-    {run.error && <ErrorBox error={run.error} />}
+    {run.error && <>
+      <ErrorBox error={run.error} />
+      <AiStoppedPartial progress={run.progress} />
+    </>}
     <Card title={turns.length ? "Anschlussfrage" : "Frage zum Projekt"}>
       <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, object_session
@@ -277,10 +277,12 @@ def list_jobs(limit: int = 30, user: User = Depends(current_user), db: Session =
 
 
 @router.get("/jobs/{job_id}")
-def get_job(job_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def get_job(job_id: int, response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     job = db.get(Job, job_id)
     if job is None or job.owner_id != user.id:
         raise HTTPException(404, "Job not found")
+    # Polled while running (partial AI answers); proxies and browsers must not serve a stale copy.
+    response.headers["Cache-Control"] = "no-store"
     return job_out(job)
 
 

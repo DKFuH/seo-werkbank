@@ -6,7 +6,7 @@ import {
   Badge, Button, Card, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, ScoreRing, Spinner, Stat, Textarea, Url,
 } from "../components/ui";
 import { SerpOverlapCard } from "../components/AdvancedSeoPanels";
-import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, AiStoppedPartial, useAiJob, useAiResumeKey } from "../components/AiJob";
 import { api, ApiError } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtInt, fmtPct, titleCase } from "../lib/format";
@@ -36,13 +36,14 @@ const termColumns: Column<any>[] = [
 ];
 
 function AiBrief({ keyword, serp, siteId }: { keyword: string; serp: any; siteId?: number }) {
-  const run = useAiJob(() => ({ task: "content_brief", keyword, serp, site_id: siteId }));
+  const run = useAiJob(() => ({ task: "content_brief", keyword, serp, site_id: siteId }), useAiResumeKey(`brief:${siteId ?? 0}:${keyword}`));
   return (
     <Card title="KI-Content-Briefing" description="Vom eingerichteten KI-Anbieter ausschließlich aus der Analyse dieser Seite erstellt."
       actions={<Button size="sm" variant="primary" icon={<Sparkles className="h-3.5 w-3.5" />} loading={run.isPending} onClick={() => run.mutate()}>Briefing mit KI erstellen</Button>}>
       {run.isPending ? <AiJobProgress progress={run.progress} /> : run.error ? (
         <div className="space-y-2">
           <ErrorBox error={run.error} onRetry={() => run.mutate()} />
+          <AiStoppedPartial progress={run.progress} />
           {run.error instanceof ApiError && run.error.status === 400 && (
             <p className="text-xs text-slate-500 dark:text-slate-400">KI-Funktionen sind optional und brauchen einen Anbieter (Ollama oder einen OpenAI-kompatiblen Endpunkt). <Link to="/settings" className="font-medium text-brand-700 hover:underline dark:text-brand-300">In den Einstellungen einrichten</Link>.</p>
           )}

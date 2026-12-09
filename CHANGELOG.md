@@ -7,6 +7,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Optional Linux Docker overlay for JavaScript rendering with Playwright and sandboxed Chromium.
 
+### Changed (KI-Streaming, #70)
+- Bei Abbruch, Zeitlimit, Anbieterfehler, Strom ohne Abschluss oder Serverneustart bleibt die bisherige Teilantwort als unvollständig markiert erhalten (`stop_reason`).
+- Lehnt ein Anbieter Streaming vor dem ersten Token ab, folgt einmalig dieselbe Anfrage ohne Streaming (`streaming_fallback`).
+- KI-Aufträge und der Gesprächsverlauf des Assistenten überstehen ein Neuladen des Tabs; `GET /jobs/{id}` wird nicht zwischengespeichert.
+
 ### Changed (KI-Modellprofile, #72)
 - KI-Aufträge mit einem Modell, das der Anbieterkatalog nicht führt, werden vor dem Start abgelehnt; kein Ersatzmodell, kein Ersatzanbieter.
 - Eigenes Parallelitätslimit für alle KI-Aufrufe (`SEO_MAX_CONCURRENT_AI_JOBS`, Standard 1); `/ai/run` antwortet bei Überlast mit 429.

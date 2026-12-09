@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, AiStoppedPartial, useAiJob, useAiResumeKey } from "../components/AiJob";
 import { BarChart3, ExternalLink, RefreshCw, Sparkles, Trash2, Unplug } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -298,13 +298,14 @@ function PagedTable({ columns, rows, rowKey, empty }: { columns: Column<any>[]; 
 }
 
 function AiDecline({ siteId }: { siteId: number }) {
-  const run = useAiJob(() => ({ task: "ranking_decline", site_id: siteId }));
+  const run = useAiJob(() => ({ task: "ranking_decline", site_id: siteId }), useAiResumeKey(`ranking-decline:${siteId}`));
   return (
     <Card title="KI-Erklärung für Rückgänge" description="Nutzt die rückläufigen und verlorenen Suchanfragen oben sowie Audit-Befunde rückläufiger Seiten, falls ein Crawl existiert."
       actions={<Button size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} loading={run.isPending} onClick={() => run.mutate()}>Rückgang mit KI erklären</Button>}>
       {run.isPending ? <AiJobProgress progress={run.progress} /> : run.error ? (
         <div className="space-y-2">
           <ErrorBox error={run.error} onRetry={() => run.mutate()} />
+          <AiStoppedPartial progress={run.progress} />
           {run.error instanceof ApiError && run.error.status === 400 && (
             <p className="text-xs text-slate-500 dark:text-slate-400">Dafür braucht es einen KI-Anbieter in den <Link to="/settings" className="font-medium text-brand-700 hover:underline dark:text-brand-300">Einstellungen</Link> und datierte Search-Console-Daten für zwei Vergleichszeiträume.</p>
           )}

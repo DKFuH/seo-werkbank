@@ -10,7 +10,7 @@ import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtBytes, fmtInt, fmtMs, fmtNum, shortUrl, titleCase } from "../lib/format";
 import { AiResult, IssueDetails } from "./IssueDetail";
-import { useAiJob } from "../components/AiJob";
+import { useAiJob, useAiResumeKey } from "../components/AiJob";
 
 type TabId = "overview" | "issues" | "content" | "meta" | "schema" | "links";
 const AI_TASKS = [
@@ -73,7 +73,7 @@ export default function PageDetail() {
   const [tab, setTab] = useState<TabId>("overview");
   const [aiTitle, setAiTitle] = useState("AI suggestion");
   const q = useQuery({ queryKey: ["page", crawlId, pageId], queryFn: () => api.get(`/crawls/${crawlId}/pages/${pageId}`) });
-  const ai = useAiJob((task: string) => ({ task, crawl_id: Number(crawlId), page_id: Number(pageId) }));
+  const ai = useAiJob((task: string) => ({ task, crawl_id: Number(crawlId), page_id: Number(pageId) }), useAiResumeKey(`page:${crawlId}:${pageId}`));
 
   const back = (
     <button onClick={() => navigate(-1)} className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">
