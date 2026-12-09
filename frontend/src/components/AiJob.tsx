@@ -11,8 +11,9 @@ export const AI_PROFILE_LABELS: Record<string, string> = {
   content: "Content-Briefing",
 };
 
-export function aiResultLabel(result: { provider?: string; model?: string; profile?: string }) {
-  return [result.provider, result.model, result.profile && AI_PROFILE_LABELS[result.profile]].filter(Boolean).join(" · ");
+export function aiResultLabel(result: { provider?: string; model?: string; profile?: string; billing_note?: string }) {
+  return [result.provider, result.model, result.profile && AI_PROFILE_LABELS[result.profile],
+    result.billing_note && "über externe API abgerechnet"].filter(Boolean).join(" · ");
 }
 
 export function AiOutputLimitNotice() {
@@ -49,7 +50,7 @@ export function useAiJob<T = void>(payload: (input: T) => Record<string, unknown
     data: job?.status === "completed" ? job.result : undefined,
     error: start.error ?? query.error ?? jobError,
     progress: {
-      label: !jobId ? "KI-Auftrag wird gestartet…" : job?.status === "running" ? "KI-Anbieter wird gefragt…" : "KI-Auftrag wartet…",
+      label: !jobId ? "KI-Auftrag wird gestartet…" : job?.status === "running" ? `${job.message || "KI-Anbieter wird gefragt"}…` : "KI-Auftrag wartet…",
       cancel: jobId ? () => cancel.mutate() : undefined,
       cancelling: cancel.isPending,
       cancelError: cancel.error,

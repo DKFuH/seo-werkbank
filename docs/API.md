@@ -108,7 +108,14 @@ Administrators can configure task profiles using `model_summary`, `model_technic
 existing AI settings. Empty fields use the configured standard model. Profiles share the same provider, AI job
 limits and standard generation budgets. A failed model request never retries with a different model. `GET /ai/status`
 reports model-catalog availability when the provider supplies usable catalog data, and completed task responses
-include the effective model and profile.
+include the effective provider, model and profile. Before a run starts, the effective model is checked against the
+provider's catalog (cached for 60 seconds): a model the catalog does not list is refused with 422 and nothing is sent;
+unknown availability (provider unreachable or no catalog) does not block the run. Runs against an OpenAI-compatible
+API carry a `billing_note`, because that provider bills the configured key.
+
+All AI calls (jobs, `/ai/run`, prompt tests, backlink relevance) share `SEO_MAX_CONCURRENT_AI_JOBS` slots (default 1),
+independent of the general job limit. Queued AI jobs report "Wartet auf einen freien KI-Platz"; the synchronous
+`/ai/run` answers 429 after `SEO_AI_RUN_WAIT_SECONDS` (default 30) without a free slot.
 
 `technical_temperature` and `technical_max_output_tokens` override generation settings for technical tasks
 (`explain_issue`, `prioritise_fixes`, `internal_links`, `schema`, `ranking_decline`). They default to 0.15 and

@@ -671,7 +671,8 @@ class AITaskIn(BaseModel):
 
 @router.get("/ai/status")
 async def ai_status(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    st = await ai.status(get_setting(db, "ai"))
+    st = await ai.cached_status(get_setting(db, "ai"), refresh=True)
+    st = dict(st)
     st["tasks"] = {k: {"label": v["label"], "needs": v["needs"]} for k, v in ai.TASKS.items()}
     return st
 
@@ -792,17 +793,34 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
     return ai.build_prompt(body.task, data, body.note), metadata, site.id if site is not None else None
 
 
+async def _checked_model(cfg: dict, profile: str) -> None:
+    """Refuse a run whose model the provider's catalog does not list. Unknown availability is allowed."""
+    if await ai.model_available(cfg) is False:
+        label = "Standardmodell" if profile == "default" else f"Profil „{profile}“"
+        raise HTTPException(422, f"Das Modell „{cfg.get('model')}“ ({label}) ist beim KI-Anbieter nicht verfügbar. "
+                                 "In den Einstellungen ein vorhandenes Modell wählen; es wird kein anderes Modell ersatzweise genutzt.")
+
+
+def _run_identity(cfg: dict, profile: str) -> dict:
+    note = ai.billing_note(cfg)
+    return {"provider": cfg.get("provider"), "model": cfg.get("model"), "profile": profile,
+            **({"billing_note": note} if note else {})}
+
+
 @router.post("/ai/run")
 async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     """Compatibility endpoint for existing synchronous API clients."""
     prompt, metadata, _site_id = _prepare_ai_run(body, user, db)
     cfg, profile = ai.task_configuration(get_setting(db, "ai"), body.task)
+    await _checked_model(cfg, profile)
     try:
-        completion = await ai.complete_with_metadata(cfg, prompt)
+        async with ai.provider_slot(wait_seconds=get_settings().ai_run_wait_seconds):
+            completion = await ai.complete_with_metadata(cfg, prompt)
+    except ai.AIBusyError as exc:
+        raise HTTPException(429, str(exc)) from exc
     except ai.AIError as exc:
         raise HTTPException(400, str(exc)) from exc
-    return {**metadata, "output": completion.text, "truncated": completion.truncated,
-            "provider": cfg.get("provider"), "model": cfg.get("model"), "profile": profile}
+    return {**metadata, "output": completion.text, "truncated": completion.truncated, **_run_identity(cfg, profile)}
 
 
 @router.post("/ai/jobs", status_code=202)
@@ -811,12 +829,19 @@ async def start_ai_job(body: AITaskIn, user: User = Depends(current_user), db: S
     cfg, profile = ai.task_configuration(get_setting(db, "ai"), body.task)
     if cfg.get("provider", "none") == "none":
         raise HTTPException(400, "Kein KI-Anbieter eingerichtet (Einstellungen → KI-Anbieter).")
+    await _checked_model(cfg, profile)
     timeout = get_settings().ai_timeout_seconds
     controls = {key: cfg.get(key) for key in ("provider", "model", "temperature", "max_output_tokens", "stream_responses")}
     request_key = json.dumps([site_id, body.model_dump(mode="json"), controls], sort_keys=True)
     dedupe_key = hashlib.sha256(request_key.encode()).hexdigest()
 
     async def perform(ctx: JobContext) -> dict:
+        if ai.slots_busy():
+            ctx.update(message="Wartet auf einen freien KI-Platz", force=True)
+        async with ai.provider_slot():
+            return await ask(ctx)
+
+    async def ask(ctx: JobContext) -> dict:
         ctx.update(message="KI-Anbieter wird gefragt", force=True)
         first_partial = True
 
@@ -836,8 +861,7 @@ async def start_ai_job(body: AITaskIn, user: User = Depends(current_user), db: S
         except Exception:
             # Provider failures can carry URLs, tokens or response bodies. Log only the local message.
             raise RuntimeError("Die KI-Anfrage ist fehlgeschlagen. Prüfe Anbieter, Modell und Verbindung.") from None
-        return {**metadata, "output": completion.text, "truncated": completion.truncated,
-                "provider": cfg.get("provider"), "model": cfg.get("model"), "profile": profile}
+        return {**metadata, "output": completion.text, "truncated": completion.truncated, **_run_identity(cfg, profile)}
 
     try:
         job_id = jobs.start("ai", perform, owner_id=user.id, site_id=site_id, dedupe_key=dedupe_key)

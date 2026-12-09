@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..config import get_settings
 from ..db import get_db
 from ..integrations import ai
 from ..integrations import matomo as mt
@@ -129,11 +130,14 @@ async def run_sample(site_id: int, test_id: int, user: User = Depends(current_us
     if settings.get("provider") not in ("ollama", "openai_compatible"):
         raise HTTPException(422, "A chat model is not configured")
     try:
-        answer = await ai.complete(
-            settings, test.prompt,
-            system="Answer the user's prompt concisely. Do not claim access to live search unless actually available. "
-                   "Do not fabricate citations. You are completing a test prompt, not browsing the web.",
-        )
+        async with ai.provider_slot(wait_seconds=get_settings().ai_run_wait_seconds):
+            answer = await ai.complete(
+                settings, test.prompt,
+                system="Answer the user's prompt concisely. Do not claim access to live search unless actually available. "
+                       "Do not fabricate citations. You are completing a test prompt, not browsing the web.",
+            )
+    except ai.AIBusyError as exc:
+        raise HTTPException(429, str(exc)) from exc
     except ai.AIError as exc:
         raise HTTPException(502, "Configured chat model did not return a usable response") from exc
     if not answer:

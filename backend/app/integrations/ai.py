@@ -5,8 +5,13 @@ The platform works fully without an AI provider.
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
-from collections.abc import Callable
+import time
+import weakref
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -102,6 +107,54 @@ class AIError(RuntimeError):
     pass
 
 
+class AIBusyError(AIError):
+    """All AI slots are taken and the caller did not want to wait longer."""
+
+
+BILLING_NOTE = ("Dieser Lauf ging an eine externe API. Die Nutzung rechnet der Anbieter über den "
+                "eingerichteten Schlüssel ab.")
+
+
+def billing_note(cfg: dict) -> str | None:
+    """Every run against a non-local provider says so; profiles never switch providers."""
+    return BILLING_NOTE if cfg.get("provider") == "openai_compatible" else None
+
+
+# ---------------------------------------------------------------- concurrency
+# Local models slow down badly when several prompts run at once, so AI calls get their own limit,
+# independent of the general job semaphore that crawls and imports share.
+_slots: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
+
+
+def _slot_semaphore() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    if (sem := _slots.get(loop)) is None:
+        sem = _slots[loop] = asyncio.Semaphore(get_settings().max_concurrent_ai_jobs)
+    return sem
+
+
+@asynccontextmanager
+async def provider_slot(wait_seconds: float | None = None) -> AsyncIterator[None]:
+    """Hold one of ``max_concurrent_ai_jobs`` AI slots. ``wait_seconds=None`` waits indefinitely."""
+    sem = _slot_semaphore()
+    try:
+        if wait_seconds is None:
+            await sem.acquire()
+        else:
+            await asyncio.wait_for(sem.acquire(), timeout=wait_seconds)
+    except TimeoutError:
+        raise AIBusyError("Alle KI-Plätze sind belegt. Bitte gleich noch einmal versuchen "
+                          "oder die Hintergrundausführung nutzen.") from None
+    try:
+        yield
+    finally:
+        sem.release()
+
+
+def slots_busy() -> bool:
+    return _slot_semaphore().locked()
+
+
 class GenerationOptions(BaseModel):
     temperature: float = Field(default=0.3, ge=0, le=1, allow_inf_nan=False)
     max_output_tokens: int = Field(default=600, ge=64, le=4096)
@@ -120,14 +173,14 @@ async def status(cfg: dict) -> dict:
     try:
         async with httpx.AsyncClient(timeout=6) as client:
             if provider == "ollama":
-                r = await client.get(f"{cfg['base_url'].rstrip('/')}/api/tags")
+                r = await client.get(f"{(cfg.get('base_url') or '').rstrip('/')}/api/tags")
                 r.raise_for_status()
                 models = [m["name"] for m in r.json().get("models", [])]
                 ok = _ollama_tag(cfg.get("model", "")) in {_ollama_tag(model) for model in models}
                 return {"provider": provider, "available": True, "models": models, "model": cfg.get("model"),
                         "profiles": profile_availability(cfg, models),
                         "message": "Ollama ist erreichbar." if ok else f"Ollama ist erreichbar, aber das Modell '{cfg.get('model')}' ist nicht geladen."}
-            r = await client.get(f"{cfg['base_url'].rstrip('/')}/models", headers={"Authorization": f"Bearer {cfg.get('api_key', '')}"})
+            r = await client.get(f"{(cfg.get('base_url') or '').rstrip('/')}/models", headers={"Authorization": f"Bearer {cfg.get('api_key', '')}"})
             models = None
             if r.status_code == 200:
                 try:
@@ -137,10 +190,50 @@ async def status(cfg: dict) -> dict:
                 except ValueError:
                     pass
             return {"provider": provider, "available": r.status_code == 200, "model": cfg.get("model"),
-                    "profiles": profile_availability(cfg, models),
+                    "catalog": models, "profiles": profile_availability(cfg, models),
                     "message": "API erreichbar." if r.status_code == 200 else f"API antwortete mit HTTP {r.status_code}"}
     except httpx.HTTPError as exc:
         return {"provider": provider, "available": False, "message": f"KI-Anbieter nicht erreichbar: {exc}"}
+
+
+_STATUS_TTL = 60.0
+_status_cache: dict[str, tuple[float, dict]] = {}
+
+
+def _status_key(cfg: dict) -> str:
+    secret = hashlib.sha256((cfg.get("api_key") or "").encode()).hexdigest()[:16]
+    return json.dumps([cfg.get("provider"), cfg.get("base_url"), secret])
+
+
+def clear_status_cache() -> None:
+    _status_cache.clear()
+
+
+async def cached_status(cfg: dict, refresh: bool = False) -> dict:
+    """Provider status reused for 60 s, so the pre-flight check does not query the catalog on every run."""
+    key = _status_key(cfg)
+    hit = _status_cache.get(key)
+    if not refresh and hit and time.monotonic() - hit[0] < _STATUS_TTL:
+        return hit[1]
+    result = await status(cfg)
+    _status_cache[key] = (time.monotonic(), result)
+    return result
+
+
+async def model_available(cfg: dict) -> bool | None:
+    """True/False when the provider's catalog says so; None when unknown (unreachable or no catalog).
+
+    Unknown never blocks a run: the request itself then fails with a clear provider error. There is
+    deliberately no fallback to another model or provider.
+    """
+    if cfg.get("provider", "none") == "none":
+        return None
+    st = await cached_status(cfg)
+    catalog = st.get("models") if cfg.get("provider") == "ollama" else st.get("catalog")
+    if not st.get("available") or catalog is None:
+        return None
+    normalize = _ollama_tag if cfg.get("provider") == "ollama" else str
+    return normalize(cfg.get("model") or "") in {normalize(m) for m in catalog}
 
 
 async def complete(cfg: dict, prompt: str, system: str = SYSTEM_PROMPT) -> str:

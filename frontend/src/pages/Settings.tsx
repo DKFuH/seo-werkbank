@@ -374,8 +374,8 @@ function AiSettings({ server }: { server: Values }) {
             {Array.isArray(st.profiles) && <ul className="mt-2 space-y-1">
               {aiModelProfiles.map(([key, label]) => {
                 const profile = st.profiles.find((item: { profile: string }) => item.profile === key);
-                return profile && <li key={key}>{label} · {profile.model} · {profile.available === true
-                  ? "Im Modellkatalog" : profile.available === false ? "Nicht im Modellkatalog" : "Verfügbarkeit unbekannt"}</li>;
+                return profile && <li key={key}>{label} · {st.provider === "ollama" ? "Ollama (lokal)" : "externe API (kostenpflichtig möglich)"} · {profile.model} · {profile.available === true
+                  ? "Im Modellkatalog" : profile.available === false ? "Nicht im Modellkatalog – Aufträge werden abgelehnt" : "Verfügbarkeit unbekannt"}</li>;
               })}
             </ul>}
           </div>

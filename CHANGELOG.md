@@ -7,6 +7,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Optional Linux Docker overlay for JavaScript rendering with Playwright and sandboxed Chromium.
 
+### Changed (KI-Modellprofile, #72)
+- KI-Aufträge mit einem Modell, das der Anbieterkatalog nicht führt, werden vor dem Start abgelehnt; kein Ersatzmodell, kein Ersatzanbieter.
+- Eigenes Parallelitätslimit für alle KI-Aufrufe (`SEO_MAX_CONCURRENT_AI_JOBS`, Standard 1); `/ai/run` antwortet bei Überlast mit 429.
+- Ergebnisse externer APIs tragen einen Abrechnungshinweis; die Einstellungen zeigen je Profil Anbieter und Modell.
+
 ### Changed (KI-Antwortbudget, #71)
 - Technische KI-Aufgaben nutzen standardmäßig Temperatur 0,15 und 500 Ausgabetoken; leere Werte übernehmen weiter die allgemeinen Einstellungen.
 - `scripts/ai_profile_eval.py` vergleicht Budgets und Modellprofile reproduzierbar an echten Befunden (Dauer, Abschneiden, Länge, Zahlen ohne Beleg).

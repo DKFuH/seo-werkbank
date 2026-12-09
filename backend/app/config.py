@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     max_jobs_per_user: int = 8  # queued + running background jobs per account
     max_competitors_per_site: int = Field(default=50, ge=1, le=100)
     ai_timeout_seconds: int = Field(default=300, ge=5, le=900)
+    max_concurrent_ai_jobs: int = Field(default=1, ge=1, le=8)  # parallel calls to the AI provider (all AI features)
+    ai_run_wait_seconds: int = Field(default=30, ge=1, le=300)  # synchronous /ai/run waits this long for a free slot
     maintenance_status_file: str = "./data/maintenance-status.json"
     maintenance_request_dir: str = ""
 
