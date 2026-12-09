@@ -147,8 +147,21 @@ also keeps its conversation there.
 The project assistant uses `task: "project_chat"`, an explicit `site_id`, a `question` up to 800 characters,
 and up to four previous `history` entries with `question` and `answer`. Its context contains bounded local
 audit, Search Console, competitor, recorded SERP observations and SEO work data where available. It does
-not query Matomo or other live integrations. Results list the local sections supplied as context and name
-unavailable sources separately. Only the configured language model receives the prompt.
+not query Matomo or other live integrations; Matomo figures are not stored, so the assistant reports them as
+missing. Results list the local sections supplied as context, each with an id (`S1`, `S2`, …), `section`, label,
+link and period, and name unavailable sources separately. The model is asked to cite `[S#]` after claims and to
+state no figure that is not in the data. `evidence_check` then lists `unverified_numbers` (figures in the answer
+that occur nowhere in the supplied data, tolerating rounding and percent notation), the `cited` ids and `unknown`
+ids. The check is a heuristic warning, not proof of correctness. Only the configured language model receives
+the prompt.
+
+All task data is sent inside a fence `<<<UNTRUSTED_DATA nonce>>>` … `<<<END_UNTRUSTED_DATA nonce>>>` with a random
+nonce per request; `<<<`/`>>>` inside the data are defused so crawled text, the question, history and the free-text
+`note` (now `user_note` inside the fence) cannot close it. The data is fitted to the model's context instead of being
+cut mid-JSON: `SEO_AI_CONTEXT_TOKENS` (default 8192) is sent to Ollama as `num_ctx`, and the data budget is roughly
+three characters per token after reserving the instruction and output budget. Oldest conversation turns go first,
+then SERP notes, SEO work items and competitors, then the largest lists and texts are halved. The question, the
+source list and missing-data notes are kept. `context_trimmed` names what was shortened.
 
 Admins can set `ai.temperature` (0–1, default 0.3) and `ai.max_output_tokens` (64–4096, default 600)
 as strings through `PUT /settings`. Ollama receives `num_predict`. Chat Completions receives

@@ -2,7 +2,7 @@ import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, AiStoppedPartial, useAiJob, useAiResumeKey } from "../components/AiJob";
-import { Button, Card, EmptyState, ErrorBox, Field, PageHeader, Select, Spinner, Textarea } from "../components/ui";
+import { Button, Card, EmptyState, ErrorBox, Field, Notice, PageHeader, Select, Spinner, Textarea } from "../components/ui";
 import { type Site, useSite } from "../lib/context";
 
 type Answer = {
@@ -11,9 +11,41 @@ type Answer = {
   provider?: string;
   model?: string;
   profile?: string;
-  sources?: { label: string; href: string; period: string | null }[];
+  sources?: Source[];
   missing_sources?: string[];
+  context_trimmed?: string[];
+  evidence_check?: { unverified_numbers: string[]; cited?: string[]; unknown?: string[] };
 };
+type Source = { id?: string; label: string; href: string; period: string | null };
+
+/** Renders [S1]-style citations as links to the cited source; unknown ids stay visibly marked. */
+export function CitedText({ text, sources = [] }: { text: string; sources?: Source[] }) {
+  const byId = new Map(sources.filter((s) => s.id).map((s) => [s.id as string, s]));
+  return <>{text.split(/(\[S\d{1,3}\])/g).map((part, index) => {
+    const id = /^\[(S\d{1,3})\]$/.exec(part)?.[1];
+    if (!id) return part;
+    const source = byId.get(id);
+    return source
+      ? <Link key={index} to={source.href} title={`${source.label}${source.period ? ` · ${source.period}` : ""}`}
+        className="rounded bg-brand-50 px-1 text-xs font-medium text-brand-800 hover:underline dark:bg-brand-900/30 dark:text-brand-200">{id}</Link>
+      : <span key={index} title="Diese Quelle wurde nicht bereitgestellt" className="rounded bg-red-50 px-1 text-xs font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">{id}?</span>;
+  })}</>;
+}
+
+function EvidenceWarnings({ answer }: { answer: Answer }) {
+  const check = answer.evidence_check;
+  const numbers = check?.unverified_numbers ?? [];
+  const unknown = check?.unknown ?? [];
+  return <>
+    {numbers.length > 0 && <Notice tone="warn">
+      Diese Zahlen stehen nicht in den bereitgestellten Projektdaten: {numbers.join(", ")}. Vor dem Weiterverwenden prüfen.
+    </Notice>}
+    {unknown.length > 0 && <Notice tone="warn">Die Antwort verweist auf nicht bereitgestellte Quellen: {unknown.join(", ")}.</Notice>}
+    {!!answer.context_trimmed?.length && <p className="text-xs text-slate-500 dark:text-slate-400">
+      Für das Kontextfenster des Modells wurden Daten gekürzt ({answer.context_trimmed.join(", ")}).
+    </p>}
+  </>;
+}
 
 type Turn = { question: string; answer: Answer };
 type Stored = { turns: Turn[]; submitted: string };
@@ -55,11 +87,12 @@ function Conversation({ site }: { site: Site }) {
   return <div className="space-y-4">
     {turns.map((turn, index) => <Card key={index} title={turn.question} description={aiResultLabel(turn.answer)}>
       {turn.answer.truncated && <AiOutputLimitNotice />}
-      <p className="whitespace-pre-wrap break-words text-sm">{turn.answer.output}</p>
+      <p className="whitespace-pre-wrap break-words text-sm"><CitedText text={turn.answer.output} sources={turn.answer.sources} /></p>
+      <div className="mt-3 space-y-2"><EvidenceWarnings answer={turn.answer} /></div>
       {!!turn.answer.sources?.length && <ul aria-label="Bereitgestellte Quellen" className="mt-4 flex flex-wrap gap-2 text-sm">
         {turn.answer.sources.map((source) => <li key={source.href}>
           <Link className="block rounded-lg bg-brand-50 px-3 py-1.5 text-brand-800 hover:underline dark:bg-brand-900/30 dark:text-brand-200"
-            to={source.href}>{source.label}{source.period ? ` · ${source.period}` : ""}</Link>
+            to={source.href}>{source.id ? `[${source.id}] ` : ""}{source.label}{source.period ? ` · ${source.period}` : ""}</Link>
         </li>)}
       </ul>}
       {!!turn.answer.missing_sources?.length && <details className="mt-3 text-xs text-slate-600 dark:text-slate-300">

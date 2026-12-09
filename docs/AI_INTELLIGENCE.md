@@ -26,3 +26,15 @@ UI: `/ai-intelligence`; endpoints:
 
 Requires migration 0007 (stacked on migrations 0001–0006).
 No ongoing monitoring or hidden automatic paid model calls.
+
+## Project assistant and AI jobs
+
+- The SEO assistant (`/project-assistant`) answers questions about one selected project from stored audit,
+  Search Console, competitor, SEO work and SERP-note data. Sections are numbered `S1`, `S2`, … and the answer
+  cites them; figures that do not occur in the data and unknown citations are shown as a warning.
+- Untrusted text (crawled pages, questions, history, notes) is sent inside a nonce-protected data fence and is
+  fitted to the model's context window (`SEO_AI_CONTEXT_TOKENS`) instead of being cut mid-JSON.
+- Answers can stream while a job runs. Cancelled, failed or interrupted jobs keep the streamed text, marked
+  incomplete. Jobs and the assistant conversation resume after a reload of the same tab.
+- AI calls share their own concurrency limit (`SEO_MAX_CONCURRENT_AI_JOBS`) and are refused when the configured
+  model is missing from the provider catalog. Details: `docs/API.md`.

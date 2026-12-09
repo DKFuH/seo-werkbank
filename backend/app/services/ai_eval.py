@@ -82,7 +82,7 @@ async def run_eval(base_cfg: dict, cases: list[EvalCase], configs: list[EvalConf
     run = complete or ai.complete_with_metadata
     results: list[EvalResult] = []
     for case in cases:
-        data_part = case.prompt.split("DATA (JSON):", 1)[-1]
+        data_part = ai.prompt_data(case.prompt)
         for config in configs:
             cfg, profile = config.apply(base_cfg, case.task)
             result = EvalResult(case.label, case.task, config.label, profile, cfg.get("model"),

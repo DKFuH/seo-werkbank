@@ -52,7 +52,7 @@ def build_cases(crawl_id: int, rule_ids: list[str], tasks: list[str], findings: 
             targets = rule_ids if task == "explain_issue" else [None]
             for rule in targets:
                 body = AITaskIn(task=task, crawl_id=crawl_id, rule_id=rule)
-                prompt, _meta, _site = _prepare_ai_run(body, owner, db)
+                prompt, _meta, _site, _data = _prepare_ai_run(body, owner, db)
                 cases.append(EvalCase(label=f"{task}:{rule}" if rule else task, task=task, prompt=prompt))
         return cases, get_setting(db, "ai")
 

@@ -15,7 +15,7 @@ def test_technical_defaults_apply_only_to_technical_tasks():
     content, other = ai.task_configuration(cfg, "content_brief")
     _, _, request = ai._chat_request(technical, "prompt", "system", stream=False)
     assert profile == "technical"
-    assert request["options"] == {"temperature": 0.15, "num_predict": 500}
+    assert request["options"] == {"temperature": 0.15, "num_predict": 500, "num_ctx": 8192}
     assert other == "default" and content["temperature"] == "0.3" and content["max_output_tokens"] == "600"
     # An administrator can still clear the technical budget to inherit the base values.
     inherited, _ = ai.task_configuration({**cfg, "technical_temperature": "", "technical_max_output_tokens": ""}, "explain_issue")

@@ -7,6 +7,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Optional Linux Docker overlay for JavaScript rendering with Playwright and sandboxed Chromium.
 
+### Changed (SEO-Assistent, #68)
+- Quellen-IDs `[S#]` im Projektkontext; Antworten werden auf Zahlen ohne Beleg und unbekannte Quellen geprüft und im UI gewarnt.
+- Nicht vertrauenswürdige Daten stehen in einer Nonce-geschützten Umrahmung; die Nutzernotiz gehört dazu.
+- Strukturierte Kürzung auf das Kontextfenster statt Schnitt mitten im JSON; Ollama erhält `num_ctx` (`SEO_AI_CONTEXT_TOKENS`).
+
 ### Changed (KI-Streaming, #70)
 - Bei Abbruch, Zeitlimit, Anbieterfehler, Strom ohne Abschluss oder Serverneustart bleibt die bisherige Teilantwort als unvollständig markiert erhalten (`stop_reason`).
 - Lehnt ein Anbieter Streaming vor dem ersten Token ab, folgt einmalig dieselbe Anfrage ohne Streaming (`streaming_fallback`).

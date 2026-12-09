@@ -79,7 +79,7 @@ def test_technical_budget_only_overrides_technical_tasks():
     default, other_profile = ai.task_configuration(cfg, "content_brief")
     _, _, request = ai._chat_request(technical, "technical fixture", "system", stream=False)
     assert profile == "technical" and technical["model"] == cfg["model"]
-    assert request["options"] == {"temperature": 0.15, "num_predict": 500}
+    assert request["options"] == {"temperature": 0.15, "num_predict": 500, "num_ctx": 8192}
     assert other_profile == "default" and default["max_output_tokens"] == "800"
 
 

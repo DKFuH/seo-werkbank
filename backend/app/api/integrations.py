@@ -28,6 +28,7 @@ from ..security.auth import admin_user, current_user, get_site_for
 from ..services import backlinks as bl
 from ..services import competitors as comp_service
 from ..services import monitoring
+from ..services.ai_evidence import grounding_report
 from ..services.project_ai_context import build_context as build_project_ai_context
 from ..services.settings_store import DEFAULTS, get_setting, masked, set_setting
 from .deps import download, get_crawl_for, latest_crawl, page_params, read_upload
@@ -698,7 +699,7 @@ def _page_context(db: Session, crawl: Crawl, page_id: int) -> dict:
             "content_excerpt": text[:5000]}
 
 
-def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict, int | None]:
+def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict, int | None, dict]:
     if body.task not in ai.TASKS:
         raise HTTPException(404, "Unbekannte KI-Aufgabe")
     needs = ai.TASKS[body.task]["needs"]
@@ -790,7 +791,18 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
     }
     if "portfolio_coverage" in data:
         metadata["portfolio_coverage"] = data["portfolio_coverage"]
-    return ai.build_prompt(body.task, data, body.note), metadata, site.id if site is not None else None
+    prompt, trimmed = ai.build_prompt_with_report(body.task, data, body.note)
+    if trimmed:
+        metadata["context_trimmed"] = trimmed
+    return prompt, metadata, site.id if site is not None else None, data
+
+
+def _evidence_check(task: str, answer: str, data: dict, metadata: dict) -> dict:
+    """For project answers: figures and [S#] citations that the supplied data does not back."""
+    if task != "project_chat":
+        return {}
+    ids = [source["id"] for source in metadata.get("sources", []) if source.get("id")]
+    return {"evidence_check": grounding_report(answer, data, ids)}
 
 
 async def _checked_model(cfg: dict, profile: str) -> None:
@@ -810,7 +822,7 @@ def _run_identity(cfg: dict, profile: str) -> dict:
 @router.post("/ai/run")
 async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     """Compatibility endpoint for existing synchronous API clients."""
-    prompt, metadata, _site_id = _prepare_ai_run(body, user, db)
+    prompt, metadata, _site_id, data = _prepare_ai_run(body, user, db)
     cfg, profile = ai.task_configuration(get_setting(db, "ai"), body.task)
     await _checked_model(cfg, profile)
     try:
@@ -820,12 +832,13 @@ async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session
         raise HTTPException(429, str(exc)) from exc
     except ai.AIError as exc:
         raise HTTPException(400, str(exc)) from exc
-    return {**metadata, "output": completion.text, "truncated": completion.truncated, **_run_identity(cfg, profile)}
+    return {**metadata, "output": completion.text, "truncated": completion.truncated, **_run_identity(cfg, profile),
+            **_evidence_check(body.task, completion.text, data, metadata)}
 
 
 @router.post("/ai/jobs", status_code=202)
 async def start_ai_job(body: AITaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    prompt, metadata, site_id = _prepare_ai_run(body, user, db)
+    prompt, metadata, site_id, data = _prepare_ai_run(body, user, db)
     cfg, profile = ai.task_configuration(get_setting(db, "ai"), body.task)
     if cfg.get("provider", "none") == "none":
         raise HTTPException(400, "Kein KI-Anbieter eingerichtet (Einstellungen → KI-Anbieter).")
@@ -889,7 +902,7 @@ async def start_ai_job(body: AITaskIn, user: User = Depends(current_user), db: S
             # Provider failures can carry URLs, tokens or response bodies. Log only the local message.
             raise RuntimeError("Die KI-Anfrage ist fehlgeschlagen. Prüfe Anbieter, Modell und Verbindung.") from None
         return {**metadata, "output": completion.text, "truncated": completion.truncated, **_run_identity(cfg, profile),
-                **({"streaming_fallback": True} if fallback else {})}
+                **({"streaming_fallback": True} if fallback else {}), **_evidence_check(body.task, completion.text, data, metadata)}
 
     try:
         job_id = jobs.start("ai", perform, owner_id=user.id, site_id=site_id, dedupe_key=dedupe_key)
