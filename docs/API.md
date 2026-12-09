@@ -110,10 +110,14 @@ limits and standard generation budgets. A failed model request never retries wit
 reports model-catalog availability when the provider supplies usable catalog data, and completed task responses
 include the effective model and profile.
 
-`technical_temperature` and `technical_max_output_tokens` optionally override generation settings for
-technical tasks. The UI offers 0.15 and 500 tokens as a starting point. The provider payload is tested
-automatically. Confirm answer quality for the actual model and representative audit cases before adopting
-that budget as an operational default.
+`technical_temperature` and `technical_max_output_tokens` override generation settings for technical tasks
+(`explain_issue`, `prioritise_fixes`, `internal_links`, `schema`, `ranking_decline`). They default to 0.15 and
+500 tokens; an empty value inherits the general setting. The provider payload is tested automatically.
+Answer quality depends on the model: compare budgets and profiles on your own findings with
+`python scripts/ai_profile_eval.py --crawl-id <id> --config "name:temperature=0.15,max_output_tokens=500" ...`
+(optionally `--profiles`). The script runs sequentially against the configured provider only, never a fallback,
+and writes a JSON and Markdown report with duration, truncation, answer length and figures that do not occur
+in the supplied data. Quality itself still needs a human read of the stored answers.
 
 Administrators can enable `stream_responses` for background jobs. The API reads
 [Ollama NDJSON](https://docs.ollama.com/api/streaming) or

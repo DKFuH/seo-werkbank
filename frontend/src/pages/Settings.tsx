@@ -331,10 +331,12 @@ function AiSettings({ server }: { server: Values }) {
                 onChange={(e) => s.set("technical_max_output_tokens", e.target.value)} />
             </Field>
           </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Standard 0,15 und 500 Token: kurze, wörtliche Erklärungen für Audit-Befunde.
+            Mit <code>scripts/ai_profile_eval.py</code> lassen sich andere Werte an echten Befunden vergleichen.</p>
           <Button type="button" size="sm" onClick={() => {
             s.set("technical_temperature", "0.15");
             s.set("technical_max_output_tokens", "500");
-          }}>Richtwert 0,15 und 500 Token übernehmen</Button>
+          }}>Standard 0,15 und 500 Token wiederherstellen</Button>
         </fieldset>}
         {p !== "none" && <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={s.values.stream_responses === "true"}

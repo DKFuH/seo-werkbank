@@ -20,7 +20,8 @@ DEFAULTS: dict[str, dict] = {
     "pagespeed": {"api_key": ""},
     "ai": {"provider": "none", "base_url": "http://localhost:11434", "model": "llama3.1", "api_key": "",
            "temperature": "0.3", "max_output_tokens": "600",
-           "technical_temperature": "", "technical_max_output_tokens": "",
+           # Technical explanations stay short and literal by default; an empty value inherits the base setting.
+           "technical_temperature": "0.15", "technical_max_output_tokens": "500",
            "model_summary": "", "model_technical": "", "model_content": "", "stream_responses": "false"},
     "gsc": {"client_id": "", "client_secret": ""},
     "matomo": {"url": "", "token_auth": ""},

@@ -7,6 +7,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Optional Linux Docker overlay for JavaScript rendering with Playwright and sandboxed Chromium.
 
+### Changed (KI-Antwortbudget, #71)
+- Technische KI-Aufgaben nutzen standardmäßig Temperatur 0,15 und 500 Ausgabetoken; leere Werte übernehmen weiter die allgemeinen Einstellungen.
+- `scripts/ai_profile_eval.py` vergleicht Budgets und Modellprofile reproduzierbar an echten Befunden (Dauer, Abschneiden, Länge, Zahlen ohne Beleg).
+
 ### Added (Bing Webmaster intelligence)
 - Site-scoped, allowlisted Bing read operations for traffic, pages, query/URL mappings, URL information, sitemaps,
   backlinks, crawl settings and submission quota, always labelled separately from Google data.
