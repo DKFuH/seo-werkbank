@@ -26,7 +26,7 @@ PROMPT_VERSION = 1
 PROFILE_TASKS = {
     "summary": ("action_plan", "competitor_analysis", "project_chat"),
     "technical": ("explain_issue", "prioritise_fixes", "internal_links", "schema", "ranking_decline"),
-    "content": ("content_brief", "content_gaps", "titles", "meta_descriptions"),
+    "content": ("content_brief", "content_gaps", "titles", "meta_descriptions", "content_refresh_draft"),
 }
 
 
@@ -96,6 +96,18 @@ TASKS: dict[str, dict] = {
                        "instruction": "From the candidate pages listed, suggest up to 8 internal links to add to the target page, each with suggested anchor text and a one-line reason. Only use URLs from the candidate list."},
     "content_gaps": {"label": "Content gap analysis", "needs": "competitors",
                      "instruction": "Compare the site's topics with the competitors' topics in the data. List content gaps (topics competitors cover that this site does not) and recommend new article topics. Only use the terms and page titles provided."},
+    "content_refresh_draft": {
+        "label": "Content-Refresh-Entwurf", "needs": "work_item",
+        "instruction": "Draft additions or a revised section for current_page so it answers the questions behind the "
+                       "measured search_queries (prefer queries with intent transactional/commercial or local=true). "
+                       "Answer the information need; never just insert keywords or repeat query phrases unnaturally. "
+                       "Use only facts present in current_page, task.notes or editor_original_text. Never invent prices, "
+                       "measurements, distances, norms, opening hours, guarantees, customer stories or figures: where such "
+                       "a fact is needed write a placeholder like [PRÜFEN: Mindestabstand in cm]. Match the tone of the "
+                       "existing page. Output format: first the proposed text in Markdown (H2/H3, short paragraphs, a "
+                       "table only if it carries placeholders or given facts), then a line containing only ---, then 2 to "
+                       "5 bullet points that name which search queries each section answers and which facts must be "
+                       "checked. No introduction before the proposed text."},
     "content_brief": {"label": "Content brief", "needs": "serp",
                       "instruction": "Create a content brief for the keyword using the SERP analysis data: search intent, recommended structure (H2/H3 outline), topics to cover, questions to answer, suggested word-count range based on the analysed pages, and schema types to use."},
     "schema": {"label": "Schema markup suggestion", "needs": "page",

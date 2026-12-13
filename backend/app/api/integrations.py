@@ -30,6 +30,7 @@ from ..services import competitors as comp_service
 from ..services import monitoring
 from ..services.ai_evidence import grounding_report
 from ..services.project_ai_context import build_context as build_project_ai_context
+from ..services.refresh_draft import build_context as build_refresh_draft_context
 from ..services.settings_store import DEFAULTS, get_setting, masked, set_setting
 from .deps import download, get_crawl_for, latest_crawl, page_params, read_upload
 
@@ -670,6 +671,7 @@ class AITaskIn(BaseModel):
     note: str = Field("", max_length=500)
     question: str = Field("", max_length=800)
     history: list[ChatTurn] = Field(default_factory=list, max_length=4)
+    work_item_id: int | None = None
 
 
 @router.get("/ai/status")
@@ -766,6 +768,10 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
                 "common_terms": (s.get("common_terms") or [])[:30], "questions": (s.get("questions") or [])[:15],
                 "results": [{"position": r.get("position"), "title": r.get("title"), "url": r.get("url"), "word_count": r.get("word_count"),
                              "h2_count": r.get("h2_count")} for r in (s.get("results") or [])[:10]]}
+    elif needs == "work_item":
+        if site is None:
+            raise HTTPException(400, "site_id is required")
+        data = build_refresh_draft_context(db, site, crawl, body.work_item_id)
     elif needs == "gsc":
         if site is None:
             raise HTTPException(400, "site_id is required")
@@ -785,6 +791,7 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
             "crawl_id": crawl.id if crawl else None,
             "rule_id": body.rule_id,
             "page_id": body.page_id,
+            **({"work_item_id": body.work_item_id} if needs == "work_item" else {}),
             "prompt_version": ai.PROMPT_VERSION,
             "source_digest": hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest(),
         },

@@ -1,6 +1,8 @@
 """Store redaction-ready content revisions with explicit human approval.
 
-All input is supplied by a user. No AI-generated copy, remote CMS write, or publication.
+Texts come from the user or, on request, from an AI draft the user edits and saves
+(task content_refresh_draft). Approval stays a separate human step; no remote CMS
+write or publication.
 """
 from __future__ import annotations
 
