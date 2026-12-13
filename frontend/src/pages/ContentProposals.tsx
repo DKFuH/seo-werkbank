@@ -45,8 +45,9 @@ export default function ContentProposals() {
   const save = useMutation({ mutationFn: () => api.put(path, {
     original_text: original, proposed_text: proposed, rationale,
   }), onSuccess: invalidate });
-  const action = useMutation({ mutationFn: (operation: string) => api.post(path + "/" + operation),
-    onSuccess: invalidate });
+  const action = useMutation<{ experiment_id?: number | null }, Error, string>({
+    mutationFn: (operation: string) => api.post(path + "/" + operation),
+    onSuccess: () => { invalidate(); void qc.invalidateQueries({ queryKey: ["seo-experiments", site?.id] }); } });
   const selectedWork = choices.find((x) => x.id === id);
   const editable = !proposal.data?.exists || proposal.data.status === "draft";
 
@@ -119,6 +120,8 @@ export default function ContentProposals() {
       {dirty && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Ungespeicherte Änderungen: zum Freigeben zuerst speichern.</p>}
       {save.error && <ErrorBox error={save.error} />}
       {action.error && <ErrorBox error={action.error} />}
+      {action.data?.experiment_id && <p role="status" className="mt-2 text-sm">Erfolgsmessung gestartet: Vorher/Nachher nach 14, 28 und 56 Tagen.{" "}
+        <Link className="font-medium text-brand-700 underline dark:text-brand-300" to="/content-intelligence?tab=experiments">Zum Experiment</Link></p>}
       {proposal.data.diff && proposal.data.diff.length > 0 && <div className="mt-4">
         <h3 className="mb-2 text-sm font-semibold">Textvergleich des gespeicherten Entwurfs</h3>
         <pre className="max-h-80 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-100">{proposal.data.diff.join("\n")}</pre>

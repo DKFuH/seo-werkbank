@@ -108,6 +108,15 @@ def content_gap(
     return result
 
 
+def own_site_url(site, url: str) -> str:
+    """Accept only a plain http(s) URL on the project's own host; returns the GSC page key."""
+    target = urlsplit(url)
+    if (target.scheme not in ("https", "http") or target.hostname != urlsplit(site.url).hostname or
+            target.username or target.password or target.query or target.fragment):
+        raise HTTPException(422, "Ziel-URL muss zur eigenen Website gehören")
+    return page_key(url)
+
+
 class WorkFromGap(BaseModel):
     query: str = Field(min_length=2, max_length=700)
     target_url: str = Field(min_length=8, max_length=2048)
@@ -119,15 +128,11 @@ def save_gap_work(site_id: int, body: WorkFromGap, user: User = Depends(current_
                   db: Session = Depends(get_db)) -> dict:
     """Only create a reviewed *task*, never a page or publishing proposal."""
     site = get_site_for(db, user, site_id)
-    site_host = urlsplit(site.url).hostname
-    target = urlsplit(body.target_url)
-    if (target.scheme not in ("https", "http") or target.hostname != site_host or
-            target.username or target.password or target.query or target.fragment):
-        raise HTTPException(422, "Ziel-URL muss zur eigenen Website gehören")
+    target_url = own_site_url(site, body.target_url)
     item = SeoWorkItem(
         site_id=site.id, kind="content", status="planned",
         title=("Content-Gap prüfen: " + body.query)[:300],
-        target_url=page_key(body.target_url),
+        target_url=target_url,
         notes=f"Herkunft: Content-Gap; vorgeschlagene Aktion: {body.action}. "
               "Suchintention, bestehende Inhalte und mögliche Kannibalisierung manuell prüfen. "
               "Keine automatische Erstellung oder Veröffentlichung.",

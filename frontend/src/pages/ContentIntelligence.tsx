@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { ExperimentCheckpoints } from "../components/ExperimentCheckpoints";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Stat, Textarea } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -55,6 +57,8 @@ type SeoExperiment = {
   target_url: string | null;
   notes: string;
   conclusions: string;
+  work_item_id?: number | null;
+  checkpoints?: number[];
 };
 
 type ExperimentMetrics = {
@@ -80,7 +84,9 @@ export default function ContentIntelligence() {
   const { site } = useSite();
   const qc = useQueryClient();
   const [days, setDays] = useState(28);
-  const [tab, setTab] = useState<"decay" | "cannibalisation" | "trends" | "experiments">("decay");
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<"decay" | "cannibalisation" | "trends" | "experiments">(
+    params.get("tab") === "experiments" ? "experiments" : "decay");
 
   // Experiment form state
   const [showAddExp, setShowAddExp] = useState(false);
@@ -421,6 +427,7 @@ export default function ContentIntelligence() {
                       <div className="flex items-center gap-2">
                         <strong className="text-base">{exp.title}</strong>
                         <Badge tone="blue">{exp.category}</Badge>
+                        {exp.work_item_id && <Badge tone="green">aus Optimierung #{exp.work_item_id}</Badge>}
                         <span className="text-xs text-slate-500">Änderung: {exp.applied_date}</span>
                       </div>
                       {exp.target_url && (
@@ -446,6 +453,7 @@ export default function ContentIntelligence() {
                       </Button>
                     </div>
                   </div>
+                  {site && exp.checkpoints && exp.checkpoints.length > 0 && <ExperimentCheckpoints siteId={site.id} experimentId={exp.id} />}
                 </div>
               ))}
             </div>

@@ -1,9 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { BusinessBadges, BusinessProfileCard, type BusinessSignal } from "../components/BusinessWeighting";
 import { Badge, Button, Card, EmptyState, ErrorBox, PageHeader, Select, Spinner, Stat } from "../components/ui";
-import { api } from "../lib/api";
+import { api, errorMessage } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtInt, fmtNum, fmtPct, shortUrl } from "../lib/format";
 
@@ -28,6 +28,18 @@ export default function ContentRefresh() {
   const [days, setDays] = useState(28);
   const [sort, setSort] = useState<"business" | "potential">("business");
   const [copied, setCopied] = useState("");
+  const [adopted, setAdopted] = useState<Record<string, number | string>>({});
+  const adopt = useMutation({
+    mutationFn: (page: RefreshPage) => api.post<{ id: number }>(`/sites/${site!.id}/content-refresh/work`, {
+      page_url: page.url,
+      queries: page.queries.map((q) => ({
+        query: q.query, impressions: q.impressions, position: q.position,
+        signals: q.business ? [...q.business.intent_signals, ...q.business.local_signals, ...q.business.priority_signals].slice(0, 12) : [],
+      })),
+    }),
+    onSuccess: (x, page) => setAdopted((a) => ({ ...a, [page.url]: x.id })),
+    onError: (e, page) => setAdopted((a) => ({ ...a, [page.url]: errorMessage(e) })),
+  });
   const result = useQuery<RefreshResult>({
     queryKey: ["content-refresh", site?.id, days, sort],
     queryFn: () => api.get(`/sites/${site!.id}/content-refresh`, { days, sort }),
@@ -85,7 +97,13 @@ export default function ContentRefresh() {
         </Card>
         {d.pages.length === 0 && <Card><EmptyState title="Keine passende Chance gefunden" description="In diesem Zeitraum liegen keine Query-URL-Paare mit mindestens 20 Impressionen und auffälliger Rankingposition oder CTR vor." /></Card>}
         {d.pages.map((page) => <Card key={page.url} title={page.title || shortUrl(page.url, site?.url)}
-          description={page.url} actions={<Button onClick={() => void copyBrief(page)}>{copied === page.url ? "Briefing kopiert" : "Briefing kopieren"}</Button>}>
+          description={page.url} actions={<div className="flex flex-wrap gap-2">
+            <Button onClick={() => void copyBrief(page)}>{copied === page.url ? "Briefing kopiert" : "Briefing kopieren"}</Button>
+            {typeof adopted[page.url] === "number"
+              ? <Link to={`/content-proposals?item=${adopted[page.url]}`} className="self-center text-sm font-medium text-brand-700 underline dark:text-brand-300">Aufgabe #{adopted[page.url]} öffnen</Link>
+              : <Button variant="primary" loading={adopt.isPending && adopt.variables?.url === page.url} onClick={() => adopt.mutate(page)}>Als Optimierung übernehmen</Button>}
+          </div>}>
+          {typeof adopted[page.url] === "string" && <p role="alert" className="mb-2 text-sm text-red-600">{adopted[page.url]}</p>}
           <div className="mb-3 flex flex-wrap gap-4 text-sm text-slate-600 dark:text-slate-300">
             <span>{fmtInt(page.impressions)} Impr. (aus Chancen)</span>
             <span>{fmtInt(page.clicks)} Klicks</span>
