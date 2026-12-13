@@ -38,6 +38,8 @@ class Site(Base):
     domain: Mapped[str] = mapped_column(String(255), index=True)
     gsc_property: Mapped[str | None] = mapped_column(String(512), nullable=True)
     crawl_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # Editorial weighting terms (places, brand, own business terms); see services/business_value.py.
+    business_profile: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=dict, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     crawls: Mapped[list[Crawl]] = relationship(back_populates="site", cascade="all, delete-orphan", passive_deletes=True)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -25,10 +26,15 @@ def content_gap(
     days: int = Query(90, ge=7, le=365),
     min_impressions: int = Query(10, ge=1, le=100000),
     limit: int = Query(80, ge=1, le=150),
+    sort: Literal["business", "impressions"] = "business",
+    min_position: float | None = Query(None, ge=1, le=200),
+    max_position: float | None = Query(None, ge=1, le=200),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     site = get_site_for(db, user, site_id)
+    if min_position is not None and max_position is not None and min_position > max_position:
+        raise HTTPException(422, "Positionsbereich: Minimum größer als Maximum")
     crawl = latest_crawl(db, site.id)
     if crawl is None:
         return {"has_data": False, "reason": "Zuerst einen vollständigen Website-Crawl durchführen.",
@@ -79,12 +85,15 @@ def content_gap(
          "description": page.meta_description, "text": page.text or ""}
         for page in pages[:4000]
     ]
-    result = analyze(paired_rows, crawl_pages, min_impressions=min_impressions, max_results=limit)
+    result = analyze(paired_rows, crawl_pages, min_impressions=min_impressions, max_results=limit,
+                     profile=site.business_profile, sort=sort,
+                     min_position=min_position, max_position=max_position)
     result.update(
         has_data=True, source=source, crawl_id=crawl.id,
         start_date=first_day.isoformat() if first_day else None,
         end_date=last_day.isoformat() if last_day else None,
         days=days, undated=undated, truncated_pairs=truncated_pairs,
+        min_position=min_position, max_position=max_position,
         truncated_pages=truncated_pages,
         notes=[
             "Nur gemessene GSC-Daten: Impressionen sind keine monatlichen Suchvolumina.",

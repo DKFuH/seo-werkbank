@@ -18,6 +18,7 @@ from ..models import Alert, Backlink, Competitor, Crawl, GscRow, Job, Keyword, M
 from ..reports.exports import competitor_pdf
 from ..security.auth import current_user, get_site_for
 from ..services import competitors as comp_service
+from ..services.business_value import clean_profile
 from .deps import checked_url, download, latest_crawl
 
 router = APIRouter(tags=["sites"])
@@ -123,6 +124,27 @@ def update_site(site_id: int, body: SitePatch, user: User = Depends(current_user
         site.gsc_property = body.gsc_property or None
     db.commit()
     return site_out(db, site)
+
+
+class BusinessProfileIn(BaseModel):
+    local_terms: list[str] = Field(default_factory=list, max_length=30)
+    brand_terms: list[str] = Field(default_factory=list, max_length=30)
+    priority_terms: list[str] = Field(default_factory=list, max_length=30)
+
+
+@router.get("/sites/{site_id}/business-profile")
+def get_business_profile(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return clean_profile(get_site_for(db, user, site_id).business_profile)
+
+
+@router.put("/sites/{site_id}/business-profile")
+def put_business_profile(site_id: int, body: BusinessProfileIn, user: User = Depends(current_user),
+                         db: Session = Depends(get_db)) -> dict:
+    """Terms only reorder editorial lists; they never change measured data."""
+    site = get_site_for(db, user, site_id)
+    site.business_profile = clean_profile(body.model_dump())
+    db.commit()
+    return site.business_profile
 
 
 @router.delete("/sites/{site_id}", status_code=204)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import case, func, select
@@ -20,6 +21,7 @@ router = APIRouter(tags=["content-refresh"])
 def content_refresh(site_id: int, days: int = Query(28, ge=7, le=180),
                     min_impressions: int = Query(20, ge=1, le=100000),
                     limit: int = Query(50, ge=1, le=100),
+                    sort: Literal["business", "potential"] = "business",
                     user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
     base = [GscRow.site_id == site.id, GscRow.dataset == "query_page"]
@@ -64,7 +66,8 @@ def content_refresh(site_id: int, days: int = Query(28, ge=7, le=180),
             if key in wanted:
                 crawled[key] = {"title": p.title, "headings": (p.data or {}).get("headings", []), "text": p.text or ""}
 
-    result = build_refresh_pages(pairs, crawled, min_impressions=min_impressions, limit=limit)
+    result = build_refresh_pages(pairs, crawled, min_impressions=min_impressions, limit=limit,
+                                 profile=site.business_profile, sort=sort)
     result.update(has_data=True, source=source, start_date=first_day.isoformat() if first_day else None,
                   end_date=last_day.isoformat() if last_day else None, days=days, unpaired_rows=unpaired,
                   truncated=clipped, crawl_id=crawl.id if crawl else None,
