@@ -2,15 +2,18 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import GscRow, Page, User
+from ..models import GscRow, Page, SeoWorkItem, User
 from ..security.auth import current_user, get_site_for
 from ..services.content_refresh import build_refresh_pages, page_key
+from .content_gap import own_site_url
 from .deps import latest_crawl
 
 router = APIRouter(tags=["content-refresh"])
@@ -20,6 +23,7 @@ router = APIRouter(tags=["content-refresh"])
 def content_refresh(site_id: int, days: int = Query(28, ge=7, le=180),
                     min_impressions: int = Query(20, ge=1, le=100000),
                     limit: int = Query(50, ge=1, le=100),
+                    sort: Literal["business", "potential"] = "business",
                     user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
     base = [GscRow.site_id == site.id, GscRow.dataset == "query_page"]
@@ -64,7 +68,8 @@ def content_refresh(site_id: int, days: int = Query(28, ge=7, le=180),
             if key in wanted:
                 crawled[key] = {"title": p.title, "headings": (p.data or {}).get("headings", []), "text": p.text or ""}
 
-    result = build_refresh_pages(pairs, crawled, min_impressions=min_impressions, limit=limit)
+    result = build_refresh_pages(pairs, crawled, min_impressions=min_impressions, limit=limit,
+                                 profile=site.business_profile, sort=sort)
     result.update(has_data=True, source=source, start_date=first_day.isoformat() if first_day else None,
                   end_date=last_day.isoformat() if last_day else None, days=days, unpaired_rows=unpaired,
                   truncated=clipped, crawl_id=crawl.id if crawl else None,
@@ -77,3 +82,39 @@ def content_refresh(site_id: int, days: int = Query(28, ge=7, le=180),
     if source == "api" and found.get("csv"):
         result["notes"].append("CSV-Duplikate nicht addiert; nur API-Daten ausgewertet.")
     return result
+
+
+class RefreshQueryIn(BaseModel):
+    query: str = Field(min_length=1, max_length=700)
+    impressions: int = Field(0, ge=0)
+    position: float | None = Field(None, ge=0, le=1000)
+    signals: list[str] = Field(default_factory=list, max_length=12)
+
+
+class WorkFromRefresh(BaseModel):
+    page_url: str = Field(min_length=8, max_length=2048)
+    queries: list[RefreshQueryIn] = Field(min_length=1, max_length=10)
+
+
+@router.post("/sites/{site_id}/content-refresh/work", status_code=201)
+def save_refresh_work(site_id: int, body: WorkFromRefresh, user: User = Depends(current_user),
+                      db: Session = Depends(get_db)) -> dict:
+    """Turn a refresh finding into a planned content task. Nothing is written or published."""
+    site = get_site_for(db, user, site_id)
+    target_url = own_site_url(site, body.page_url)
+    lines = []
+    for q in body.queries:
+        measured = f"{q.impressions} Impr." + (f", Ø Pos. {q.position:.1f}" if q.position is not None else "")
+        extra = f"; Signale: {', '.join(s[:60] for s in q.signals)}" if q.signals else ""
+        lines.append(f"- {q.query[:200]} ({measured}{extra})")
+    item = SeoWorkItem(
+        site_id=site.id, kind="content", status="planned",
+        title=("Content-Refresh: " + (body.queries[0].query))[:300], target_url=target_url,
+        notes="Herkunft: Content-Refresh. Suchanfragen dieser Seite (GSC, gemessen):\n" + "\n".join(lines) +
+              "\nFragen hinter den Suchanfragen beantworten statt Begriffe einzufügen. "
+              "Nach dem Veröffentlichen startet automatisch eine Messung nach 14, 28 und 56 Tagen.",
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {"id": item.id, "status": item.status, "target_url": item.target_url, "remote_publication": False}

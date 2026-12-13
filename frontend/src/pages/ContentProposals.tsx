@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, PageHeader, Select, Spinner, Textarea } from "../components/ui";
 import { api } from "../lib/api";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, AiStoppedPartial, useAiJob } from "../components/AiJob";
 import EditorialQaPanel from "../components/EditorialQaPanel";
 import { useSite } from "../lib/context";
 
@@ -22,6 +23,8 @@ export default function ContentProposals() {
   const [proposed, setProposed] = useState("");
   const [rationale, setRationale] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [appliedJob, setAppliedJob] = useState<number>();
+  const draft = useAiJob((workItemId: number) => ({ task: "content_refresh_draft", site_id: site?.id, work_item_id: workItemId }));
   const items = useQuery<ItemsResponse>({
     queryKey: ["proposal-work-items", site?.id],
     queryFn: () => api.get("/sites/" + site!.id + "/seo-work", { kind: "content" }), enabled: !!site,
@@ -45,9 +48,22 @@ export default function ContentProposals() {
   const save = useMutation({ mutationFn: () => api.put(path, {
     original_text: original, proposed_text: proposed, rationale,
   }), onSuccess: invalidate });
-  const action = useMutation({ mutationFn: (operation: string) => api.post(path + "/" + operation),
-    onSuccess: invalidate });
+  const action = useMutation<{ experiment_id?: number | null }, Error, string>({
+    mutationFn: (operation: string) => api.post(path + "/" + operation),
+    onSuccess: () => { invalidate(); void qc.invalidateQueries({ queryKey: ["seo-experiments", site?.id] }); } });
   const selectedWork = choices.find((x) => x.id === id);
+  // A finished AI draft fills the editor as unsaved text, only for the task it was requested for.
+  useEffect(() => {
+    const job = draft.completedJobId;
+    const output = draft.data?.output;
+    if (!job || job === appliedJob || typeof output !== "string" || draft.variables !== id) return;
+    const [text, ...notes] = output.split(/\n-{3,}\n/);
+    setProposed(text.trim());
+    setRationale([`KI-Entwurf (${aiResultLabel(draft.data!)}) – Fakten, Platzhalter [PRÜFEN: …] und Tonalität vor dem Speichern prüfen.`,
+      notes.join("\n").trim()].filter(Boolean).join("\n"));
+    setDirty(true);
+    setAppliedJob(job);
+  }, [draft.completedJobId, draft.data, draft.variables, appliedJob, id]);
   const editable = !proposal.data?.exists || proposal.data.status === "draft";
 
   return <div className="space-y-4">
@@ -56,7 +72,7 @@ export default function ContentProposals() {
       <p className="text-sm text-slate-600 dark:text-slate-300">
         Eine Content-Aufgabe wird unter <Link className="font-medium text-brand-700 underline dark:text-brand-300" to="/seo-work">SEO-Maßnahmen</Link> angelegt.
         Die SEO-Chancen aus <Link className="font-medium text-brand-700 underline dark:text-brand-300" to="/content-refresh">Content-Refresh</Link> können als redaktionelle Grundlage dienen.
-        <strong> Keine KI-Autogenerierung und kein Zugriff auf fremde CMS:</strong> beide Texte stammen aus deinen Eingaben.
+        <strong> KI-Entwürfe nur auf Knopfdruck und kein Zugriff auf fremde CMS:</strong> ein KI-Vorschlag landet als ungespeicherter Text im Editor; Speichern, Freigabe und Veröffentlichung bleiben bei dir.
       </p>
     </Card>
     {!site && <Card><EmptyState title="Website auswählen" /></Card>}
@@ -82,6 +98,15 @@ export default function ContentProposals() {
           <p className="mb-1 text-xs font-semibold">Sicherer HTML-Einbettungsblock (nur bei gespeichertem Entwurf aktuell)</p>
           <pre className="max-h-48 overflow-auto rounded bg-slate-950 p-3 text-xs text-slate-100">{proposal.data.safe_html}</pre>
         </div>}
+      </div>}
+      {editable && proposal.data.content_type !== "application/ld+json" && <div className="mb-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button disabled={draft.isPending || save.isPending} onClick={() => draft.mutate(id)}>KI-Entwurf erstellen</Button>
+          <span className="text-xs text-slate-500">Nutzt Seitentext aus dem letzten Crawl und die gemessenen Suchanfragen dieser URL. Überschreibt den Editor, nicht den gespeicherten Entwurf.</span>
+        </div>
+        {draft.isPending && <div className="mt-2"><AiJobProgress progress={draft.progress} /></div>}
+        {!draft.isPending && draft.error && <div className="mt-2"><ErrorBox error={draft.error} /><AiStoppedPartial progress={draft.progress} /></div>}
+        {draft.data?.truncated && appliedJob === draft.completedJobId && <div className="mt-2"><AiOutputLimitNotice /></div>}
       </div>}
       <div className="grid gap-3 lg:grid-cols-2">
         <Field label="Ausgangstext (manuell, optional)">
@@ -119,6 +144,8 @@ export default function ContentProposals() {
       {dirty && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Ungespeicherte Änderungen: zum Freigeben zuerst speichern.</p>}
       {save.error && <ErrorBox error={save.error} />}
       {action.error && <ErrorBox error={action.error} />}
+      {action.data?.experiment_id && <p role="status" className="mt-2 text-sm">Erfolgsmessung gestartet: Vorher/Nachher nach 14, 28 und 56 Tagen.{" "}
+        <Link className="font-medium text-brand-700 underline dark:text-brand-300" to="/content-intelligence?tab=experiments">Zum Experiment</Link></p>}
       {proposal.data.diff && proposal.data.diff.length > 0 && <div className="mt-4">
         <h3 className="mb-2 text-sm font-semibold">Textvergleich des gespeicherten Entwurfs</h3>
         <pre className="max-h-80 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-100">{proposal.data.diff.join("\n")}</pre>

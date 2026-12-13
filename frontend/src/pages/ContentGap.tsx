@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { BusinessBadges, BusinessProfileCard, type BusinessSignal } from "../components/BusinessWeighting";
 import { Badge, Button, Card, EmptyState, ErrorBox, Input, PageHeader, Select, Spinner, Stat } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -13,11 +14,13 @@ type QueryEvidence = {
   ranked_title_coverage: number | null; ranked_body_coverage: number | null;
   best_existing_url: string | null; best_existing_coverage: number;
   multiple_landing_urls: boolean; landing_urls: { url: string; impressions: number; clicks: number }[];
+  business?: BusinessSignal; business_score?: number;
 };
 type GapCluster = {
   id: number; query: string; category: GapCategory; queries: QueryEvidence[];
   impressions: number; clicks: number; ranked_url: string;
   best_existing_url: string | null; multiple_landing_urls: boolean;
+  business_score?: number; intents?: BusinessSignal["intent"][]; local?: boolean; priority?: boolean;
 };
 type GapResult = {
   has_data: boolean; reason?: string; source?: "api" | "csv"; crawl_id?: number;
@@ -38,11 +41,16 @@ export default function ContentGap() {
   const [days, setDays] = useState(90);
   const [minImpressions, setMinImpressions] = useState(10);
   const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState<"business" | "impressions">("business");
+  const [range, setRange] = useState("all");
   const [message, setMessage] = useState("");
   const [targets, setTargets] = useState<Record<number, string>>({});
   const result = useQuery<GapResult>({
-    queryKey: ["content-gap", site?.id, days, minImpressions],
-    queryFn: () => api.get(`/sites/${site!.id}/content-gap`, { days, min_impressions: minImpressions }),
+    queryKey: ["content-gap", site?.id, days, minImpressions, sort, range],
+    queryFn: () => api.get(`/sites/${site!.id}/content-gap`, {
+      days, min_impressions: minImpressions, sort,
+      ...(range === "4-30" ? { min_position: 4, max_position: 30 } : {}),
+    }),
     enabled: !!site?.id,
   });
   const save = useMutation({
@@ -66,6 +74,7 @@ export default function ContentGap() {
         `Suchanfrage: ${q.query}`,
         `GSC: ${q.impressions} Impressionen, ${q.clicks} Klicks, Ø Position ${q.position ?? "unbekannt"}`,
         `Rankende URL: ${q.ranked_url}`,
+        q.business && q.business.weight !== 1 ? `Gewichtung ×${q.business.weight}: ${[...q.business.intent_signals, ...q.business.local_signals, ...q.business.priority_signals].join(", ")}` : "",
         q.reason,
       ].join("\n")),
       "Prüfen: bestehende Seiten, tatsächliche Suchintention, SERP, Kannibalisierungsrisiken und redaktionellen Mehrwert.",
@@ -99,8 +108,21 @@ export default function ContentGap() {
             {Object.entries(CAT).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
           </Select>
         </label>
+        <label className="space-y-1 text-xs">Ø Position
+          <Select value={range} onChange={e => setRange(e.target.value)} className="w-48">
+            <option value="all">Alle Positionen</option>
+            <option value="4-30">4–30 (nah an Seite 1)</option>
+          </Select>
+        </label>
+        <label className="space-y-1 text-xs">Sortierung
+          <Select value={sort} onChange={e => setSort(e.target.value as "business" | "impressions")} className="w-60">
+            <option value="business">Nach Geschäftswert gewichtet</option>
+            <option value="impressions">Nur nach Impressionen</option>
+          </Select>
+        </label>
       </div>
     </Card>
+    {site && <BusinessProfileCard siteId={site.id} />}
     {result.isLoading && <Card><Spinner label="Content-Abdeckung wird geprüft…" /></Card>}
     {result.error && <ErrorBox error={result.error} onRetry={() => result.refetch()} />}
     {d && !d.has_data && <Card><EmptyState title="Noch keine auswertbaren Daten" description={d.reason} />
@@ -124,6 +146,10 @@ export default function ContentGap() {
         <div className="mb-3 flex flex-wrap gap-2">
           <Badge tone={CAT[cluster.category].tone}>{CAT[cluster.category].label}</Badge>
           {cluster.multiple_landing_urls && <Badge tone="amber">Mehrere relevante Landingpages – prüfen</Badge>}
+          {cluster.local && <Badge tone="amber">Ortsbezug</Badge>}
+          {cluster.priority && <Badge tone="purple">Geschäftsbegriff</Badge>}
+          {cluster.intents?.includes("transactional") && <Badge tone="green">Kaufabsicht</Badge>}
+          {sort === "business" && cluster.business_score != null && <span className="text-xs text-slate-500" title="Impressionen × Gewichtung, nur für die Reihenfolge">Gewichtet: {fmtInt(cluster.business_score)}</span>}
           <span className="text-xs text-slate-500">{fmtInt(cluster.impressions)} GSC-Impressionen · {fmtInt(cluster.clicks)} Klicks · {cluster.queries.length} Suchanfragen</span>
         </div>
         <p className="break-all text-xs">Aktuell rankend: <a href={cluster.ranked_url} target="_blank" rel="noreferrer" className="underline">{shortUrl(cluster.ranked_url)}</a></p>
@@ -132,7 +158,7 @@ export default function ContentGap() {
           <table className="w-full min-w-[580px] text-left text-xs">
             <thead><tr className="border-b dark:border-slate-800"><th className="pb-2">GSC-Suchanfrage</th><th className="pb-2">Messwerte</th><th className="pb-2">Begründung</th></tr></thead>
             <tbody>{cluster.queries.map(q => <tr key={q.query} className="border-b align-top dark:border-slate-800">
-              <td className="py-2 pr-3 font-medium">{q.query}</td>
+              <td className="py-2 pr-3 font-medium">{q.query}<div className="mt-1"><BusinessBadges business={q.business} /></div></td>
               <td className="py-2 pr-3 whitespace-nowrap">{fmtInt(q.impressions)} Impr. · {fmtInt(q.clicks)} Klicks<br/>Ø Pos. {q.position == null ? "–" : fmtNum(q.position)}</td>
               <td className="py-2">{q.reason}<div className="mt-1 text-slate-500">Title/H1-Abdeckung {q.ranked_title_coverage == null ? "nicht geprüft" : Math.round(q.ranked_title_coverage * 100) + "%"} · Text {q.ranked_body_coverage == null ? "nicht geprüft" : Math.round(q.ranked_body_coverage * 100) + "%"}</div></td>
             </tr>)}</tbody>
