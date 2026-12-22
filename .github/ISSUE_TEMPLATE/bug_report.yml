@@ -34,7 +34,7 @@ body:
     id: version
     attributes:
       label: Version or commit
-      placeholder: "0.1.0 or the commit id"
+      placeholder: "0.5.0 or the commit id"
   - type: input
     id: os
     attributes:

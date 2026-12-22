@@ -2,20 +2,32 @@
 
 Ordered by expected value to users. Items move to `CHANGELOG.md` when shipped. See `../PROJECT_STATUS.md` for what is verified today.
 
-## Next (0.2)
+## Delivered (0.5.0, 22 December 2026)
 
+Verified in the maintainer's production system (single installation, stable operation; not a multi-account or CI verification):
+
+- Search Console OAuth, property sync and URL Inspection against a real authorised property.
+- PageSpeed Insights (including bounded batch and site summary) against the real API.
+- Matomo integration with real data.
+- Bing Webmaster Tools (traffic, pages, query/URL mappings, snapshots and history).
+- MCP server with project tokens and confirmation-gated actions.
+
+Shipped in the same release: Prioritäten-Center, URL-Portfolio, business weighting and content tasks with 14/28/56-day measurement, Google/Bing parity, Docker maintenance with verified backup before updates. Details: `../CHANGELOG.md`.
+
+## Next (0.6)
+
+- Verify the **implemented** SMTP/HTTPS-webhook notifications with real destinations; consider delivery retries and an optional persistent outbox.
+- Verify IndexNow submissions against a live Bing-verified site (Bing Webmaster Tools itself is verified).
+- Verify **implemented** SERP providers (SearXNG, Programmable Search, Brave), rank capture and SERP-overlap clustering with a configured provider; make provider-specific result limits visible.
+- Verify encrypted integration secret storage with key backup, migration from legacy plaintext and recovery; define a key rotation policy.
+- Verify GA4/Clarity data and the optional AI providers (Ollama, OpenAI-compatible) against live accounts and models.
 - Expand Chromium/Playwright CI coverage and add a dedicated local Lighthouse integration test.
-- Verify the **implemented** Search Console OAuth and URL Inspection against a real authorized Google Cloud project and property; document API quota errors and permissions.
-- Verify the **implemented** optional SMTP/HTTPS-webhook notifications with real destinations; consider delivery retries and an optional persistent outbox.
-- Validate the **implemented** bounded PageSpeed batch and site-level summary against real Google PSI results and rate limits.
-- Verify **implemented** encrypted integration secret storage with key backup, migration from legacy plaintext and recovery procedures; define key rotation policy.
-- Validate the **implemented** SERP-overlap comparison/keyword clustering with configured providers; make provider-specific result limits visible.
-- Review the **implemented** CI-generated screenshots/demo for Redirects, Logs/404 and Schema-Management; manually test the new workflows with live data.
+- Docker Desktop (Windows/macOS) and PostgreSQL beyond the smoke test: run the full suite and a real crawl.
+- Manual click-through of the remaining screens (Redirects, Logs/404, Schema, Prioritäten-Center, URL-Portfolio) and screenshots for the newest modules.
 
 ## Later
 
 - Advanced log-analysis adapters: arbitrary Nginx `log_format`, JSON access logs, independently verified crawler signatures and configurable retention. Current support is Common/Combined + up to two trailing quoted fields; 64 KiB/line.
-- Google Analytics 4 integration; validate Bing Webmaster Tools/IndexNow with a live authorized account (both are already implemented).
 - Image audit by downloading headers of all images (dimensions, format, compression potential).
 - Quotes for the Bing mappings that are still `topic` only (or removal from the Bing profile); re-check quotes whenever Bing or Brave change their guidelines.
 - Soft-404 detection, pagination-sequence checks, `srcset`/CSS-background link extraction, AMP checks.

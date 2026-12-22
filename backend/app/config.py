@@ -11,7 +11,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_NAME = "SEO-Werkbank"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.5.0"
 
 
 class Settings(BaseSettings):

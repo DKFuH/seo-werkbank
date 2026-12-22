@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-11-23 · Version 0.1.0 (pre-release) plus SEO-Werkbank modules through PR #49 (see `CHANGELOG.md`).
+Last updated: 2026-12-22 · Version 0.5.0 (pre-release), forked from upstream 0.1.0 (see `CHANGELOG.md`).
 
 This file separates what has been **verified** from what is **implemented but unverified** and what is **not done**. Keep it honest.
 
@@ -77,13 +77,21 @@ Search-engine evidence (PRs #40, #49):
   against real crawl data with no runtime or console errors.
 - Keyword suggestions against the live Google, Bing and DuckDuckGo autocomplete endpoints (103 suggestions for one seed, no errors).
 
-### Implemented but NOT verified against the live third-party service
+### Verified in the maintainer's production system (2026-12-22)
+
+Stable operation reported by the maintainer on one live installation. This is not CI evidence and not a test with other accounts, properties or quotas.
+
+- Search Console OAuth, property sync and URL Inspection
+- PageSpeed Insights API
+- Matomo integration
+- Bing Webmaster Tools
+- MCP server and project tokens
+
+### Implemented but not yet verified against the live third-party service
 
 | Feature | Why unverified | Risk |
 |---|---|---|
-| PageSpeed Insights API call | The anonymous shared quota was exhausted (HTTP 429, handled with a clear message). Result parsing is unit-tested with a synthetic Lighthouse report. | Field names in real responses may differ in details |
 | Local Lighthouse run | Environment needs the Lighthouse CLI and Chrome | Verify invocation against the target machine and browser |
-| Search Console OAuth, property list, API sync and URL Inspection | Code/API implemented; no verified external OAuth round trip documented | Verify consent flow, permissions, actual search data and index status against an authorized property |
 | SERP providers (SearXNG, Google Programmable Search, Brave) | No instance or API keys available | Response mapping untested; manual-URL mode is tested |
 | AI providers (Ollama, OpenAI-compatible) | No model server available | Prompt construction is tested; HTTP calls are not |
 | PostgreSQL beyond a smoke test | CI proves the migrations apply and a user can be written through the API on PostgreSQL 16 in a container. The full test suite and crawls were only run on SQLite | Dialect differences in less common queries |
@@ -133,6 +141,6 @@ exercised (or clearly marked experimental in the UI) first.
 
 1. Try the image on Docker Desktop (Windows/macOS) and run a crawl inside the container.
 2. Click through every form in the UI; add frontend tests for the main flows.
-3. Verify PageSpeed (with a free API key), Search Console OAuth, one SERP provider and Ollama.
+3. Verify one SERP provider, Ollama and the notification channels (SMTP/webhook).
 4. Crawl a few real public sites of different sizes; tune defaults.
 5. Add repository topics, a description and the social preview image on GitHub, then announce it.
