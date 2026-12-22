@@ -6,6 +6,7 @@ import { SiteProvider, useAuth } from "./lib/context";
 import Login from "./pages/Login";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
+const PriorityCenter = lazy(() => import("./pages/PriorityCenter"));
 const Sites = lazy(() => import("./pages/Sites"));
 const Audit = lazy(() => import("./pages/Audit"));
 const IssueDetail = lazy(() => import("./pages/IssueDetail"));
@@ -69,6 +70,7 @@ export default function App() {
         <Suspense fallback={<Spinner />}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/priorities" element={<PriorityCenter />} />
             <Route path="/sites" element={<Sites />} />
             <Route path="/audit" element={<Audit />} />
             <Route path="/audit/issues/:ruleId" element={<IssueDetail />} />

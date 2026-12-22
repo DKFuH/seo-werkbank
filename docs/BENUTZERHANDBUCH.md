@@ -894,6 +894,7 @@ Diese Tabelle ist zugleich ein **„Wo finde ich was?“**-Nachschlagewerk.
 | Menübereich | Bildschirm | Zweck / Einstieg |
 |---|---|---|
 | Übersicht | **Dashboard** (`/`) | Lagebild zu Technik, Google, KI und Maßnahmen |
+| Übersicht | **Prioritäten-Center** (`/priorities`) | Dringendste nächste Handlung, Warteschlange und getrennte Voraussetzungen |
 | Übersicht | **Websites** (`/sites`) | Website anlegen, wählen, Crawl-Standards ändern |
 | Analyse | **Website-Audit** (`/audit`) | 122 Regeln mit Google-/Bing-/Brave-/GEO-Profilen, Quellen-Nachweisstufen und Befunddetails |
 | Analyse | **Crawler** (`/crawler`) | Crawls starten, Fortschritt, Seiten, Links, Duplikate und **Relaunch**-Reiter |
@@ -937,6 +938,18 @@ Diese Tabelle ist zugleich ein **„Wo finde ich was?“**-Nachschlagewerk.
 | System | **Einstellungen** (`/settings`) | Konto, Integrationen, Benachrichtigungen |
 | System | **Hilfe & Handbuch** (`/help`) | Themen mit Direktlink zum Bildschirm und zur Anleitung |
 
+### Prioritäten-Center
+
+Das **Prioritäten-Center** (`/priorities`) führt die wichtigsten gespeicherten Signale zusammen. **Jetzt erledigen** zeigt genau eine regelbasiert ausgewählte Handlung; **Danach** enthält die weitere Reihenfolge. Dringlichkeit, Datenquelle, Wirkung, Aufwand und Datenvertrauen bleiben sichtbar. Ein gemeinsamer Fantasie-Score wird nicht berechnet und KI bestimmt die Reihenfolge nicht.
+
+Fehlender Crawl, fehlende GSC-Query-URL-Daten und optionale Ergänzungen wie URL-Portfolio, Monitoring oder Geschäftsbegriffe stehen getrennt unter **Voraussetzungen**. Sie sind kein SEO-Schaden.
+
+- **Als Maßnahme** öffnet zuerst einen Bestätigungsdialog für Titel, P1–P4, Fälligkeit und Notizen.
+- **7 Tage / 30 Tage** stellt einen Vorschlag zurück.
+- **Nicht relevant** verlangt eine Begründung; unter **Zurückgestellt** lässt sich der Vorschlag wieder einblenden.
+- Ändert sich die zugrunde liegende Messung wesentlich, darf eine zuvor ausgeblendete Empfehlung als neue Version wieder erscheinen.
+- Das Center ändert keine Website, veröffentlicht nichts und legt ohne Bestätigung keine Maßnahme an.
+
 Viele Spezialprüfungen haben keinen eigenen Menüpunkt, sondern sitzen im passenden Fachbildschirm: Relaunch im Crawler, Paginierung in der internen Verlinkung, Rich-Result-Potenzial bei den strukturierten Daten, SERP-Überschneidung in der SERP-Analyse, Verzeichnisqualität bei den lokalen Nachweisen und wiederkehrende KI-Quellen bei den KI-Erwähnungen.
 
 **Hinweis zu den Links:** Die relativen Pfade in dieser Tabelle sind **Anwendungsrouten**, keine GitHub-Seiten. In deiner laufenden Installation lauten sie etwa `http://localhost:8000/search-console`.
@@ -955,7 +968,7 @@ Die folgende Routine ist eine **Arbeitsorganisation**, keine eingebaute vollauto
 
 ### Jede Woche (z. B. Montag)
 
-1. **Dashboard**: technische Änderungen, Google-Suchdaten, neue Meldungen, offene Maßnahmen.
+1. **Prioritäten-Center**: dringendste Handlung, Voraussetzungen und bereits bestätigte Maßnahmen prüfen.
 2. **Ranktracker → Portfolio**: Bewegungen der Zielkeywords; unter **Alle GSC-Keywords** neue Top-3-Funde und Chancen.
 3. **Search Console**: rückläufige Suchanfragen und auffällige Seiten.
 4. **Content-Refresh**: zwei bis drei nachvollziehbare Kandidaten für redaktionelle Prüfung auswählen.

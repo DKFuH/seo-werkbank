@@ -4,7 +4,7 @@ import {
   Activity, Bell, FileSearch, FileText, Gauge, Globe2, Languages, LayoutDashboard, Link2, LogOut, MapPin, Menu, Moon, Network,
   PenLine, Search, Settings, Share2, ListTree, Sun, Swords, Braces, Bug, KeyRound, LineChart, X, Sigma, Bot, BarChart3,
   Layers, ChevronRight, ClipboardList, Eye, FilePen, History, Microscope, Radar, RefreshCw, ShieldCheck, Target, TrendingUp, BadgeEuro,
-  MapPinned, MessageSquareQuote, HeartPulse, Sparkles, Lightbulb, CircleHelp, Send, PanelLeftClose, PanelLeftOpen,
+  MapPinned, MessageSquareQuote, HeartPulse, Sparkles, Lightbulb, CircleHelp, Send, PanelLeftClose, PanelLeftOpen, ListChecks,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
@@ -30,6 +30,7 @@ const i = (Icon: typeof Bug) => <Icon className="h-4 w-4" />;
 export const NAV: NavGroup[] = [
   { section: "Übersicht", fixed: true, items: [
     { to: "/", label: "Übersicht", icon: i(LayoutDashboard) },
+    { to: "/priorities", label: "Prioritäten-Center", icon: i(ListChecks) },
     { to: "/sites", label: "Websites", icon: i(Globe2) },
     { to: "/project-assistant", label: "SEO-Assistent", icon: i(Bot) },
     { to: "/ai-results", label: "KI-Ergebnisse", icon: i(History) },

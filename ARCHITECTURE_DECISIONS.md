@@ -110,3 +110,12 @@ reproducible evidence and a human decision. Persisting the derived snapshot also
 availability after the run.
 **Trade-off.** Runs duplicate derived per-URL values and consume database space until the user deletes them. A new crawl or data sync
 requires a new run; previous runs are intentionally not rewritten.
+
+## ADR-018: Priorities are lexicographic evidence, not an AI or blended score
+**Decision.** The Priority Center maps saved evidence to urgency bands and orders within a band by business weighting, confidence,
+source-specific impact, effort and a stable key. Prerequisites remain separate. User decisions are stored against a material evidence
+fingerprint; only an explicit confirmation creates one idempotent work item.
+**Why.** Audit counts, ranking movement, impressions and outages have incompatible units. Blending them into one number would imply a
+precision the data cannot support, while an AI-only order would not be reproducible.
+**Trade-off.** The rule order is intentionally conservative and must be extended when new evidence sources are added. Dismissed items
+can return after their evidence changes, which prevents an old decision from hiding a new incident.

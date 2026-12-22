@@ -1,0 +1,142 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, CalendarClock, CheckCircle2, ExternalLink, RotateCcw, Target } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, Select, Spinner, Textarea } from "../components/ui";
+import { api } from "../lib/api";
+import { useSite } from "../lib/context";
+import { fmtDate } from "../lib/format";
+
+type Urgency = "now" | "high" | "week" | "watch" | "setup";
+type Evidence = { label: string; value: string | number | boolean | null };
+type Candidate = {
+  id: string; key: string; fingerprint: string; kind: string; title: string; description: string;
+  urgency: Urgency; impact: number; business_weight: number; confidence: string; effort: string;
+  prerequisite?: boolean; optional?: boolean; target_url?: string | null;
+  source: { label: string; href: string; observed_at: string | null }; evidence: Evidence[];
+  action?: { label: string; href: string }; state?: string; snoozed_until?: string | null; reason?: string;
+  suggested_work?: { kind: string; title: string; notes: string } | null;
+};
+type Work = { id: number; title: string; kind: string; status: string; priority: number; due_date: string | null; priority_reason: string };
+type Result = {
+  generated_at: string; recommended: Candidate | null; queue: Candidate[]; prerequisites: Candidate[];
+  active_work: Work[]; hidden: Candidate[]; counts: Record<string, number>; method: { note: string };
+};
+
+const urgencyLabel: Record<Urgency, string> = { now: "Sofort", high: "Hoch", week: "Diese Woche", watch: "Beobachten", setup: "Voraussetzung" };
+const urgencyTone: Record<Urgency, string> = { now: "red", high: "orange", week: "amber", watch: "gray", setup: "blue" };
+const confidenceLabel: Record<string, string> = { measured: "gemessen", derived: "abgeleitet", manual: "manuell", missing: "fehlt" };
+const effortLabel: Record<string, string> = { small: "klein", medium: "mittel", large: "groß" };
+
+function CandidateCard({ item, primary, busy, onAccept, onDecision }: {
+  item: Candidate; primary?: boolean; busy: boolean; onAccept: (item: Candidate) => void;
+  onDecision: (item: Candidate, action: "snooze" | "dismiss", days?: 7 | 30) => void;
+}) {
+  return <Card className={primary ? "border-brand-300 ring-1 ring-brand-200 dark:border-brand-700 dark:ring-brand-900" : undefined}>
+    <div className="flex flex-wrap items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          <Badge tone={urgencyTone[item.urgency]}>{urgencyLabel[item.urgency]}</Badge>
+          <Badge>{confidenceLabel[item.confidence] ?? item.confidence}</Badge>
+          <Badge>Aufwand {effortLabel[item.effort] ?? item.effort}</Badge>
+          {item.business_weight > 1 && <Badge tone="purple">Geschäft ×{item.business_weight}</Badge>}
+        </div>
+        <h3 className="font-semibold text-slate-900 dark:text-slate-100">{item.title}</h3>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{item.description}</p>
+        {!!item.evidence.length && <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
+          {item.evidence.map((entry) => <div key={entry.label}><dt className="inline text-slate-500">{entry.label}: </dt>
+            <dd className="inline font-medium">{String(entry.value ?? "–")}</dd></div>)}
+        </dl>}
+        <Link to={item.source.href} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+          {item.source.label}{item.source.observed_at ? ` · ${fmtDate(item.source.observed_at)}` : ""}<ExternalLink className="h-3 w-3" />
+        </Link>
+      </div>
+      <div className="flex shrink-0 flex-wrap gap-1.5">
+        <Button size="sm" disabled={busy} onClick={() => onDecision(item, "snooze", 7)}>7 Tage</Button>
+        <Button size="sm" disabled={busy} onClick={() => onDecision(item, "snooze", 30)}>30 Tage</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDecision(item, "dismiss")}>Nicht relevant</Button>
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => onAccept(item)}>Als Maßnahme</Button>
+      </div>
+    </div>
+  </Card>;
+}
+
+export default function PriorityCenter() {
+  const { site } = useSite();
+  const qc = useQueryClient();
+  const [selected, setSelected] = useState<Candidate | null>(null);
+  const [title, setTitle] = useState("");
+  const [priority, setPriority] = useState("3");
+  const [dueDate, setDueDate] = useState("");
+  const [notes, setNotes] = useState("");
+  const path = `/sites/${site?.id}/priorities`;
+  const query = useQuery<Result>({ queryKey: ["priorities", site?.id], queryFn: () => api.get(path, { include_hidden: true }), enabled: !!site });
+  const decision = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.post(path + "/decisions", body),
+    onSuccess: () => { setSelected(null); void qc.invalidateQueries({ queryKey: ["priorities", site?.id] }); void qc.invalidateQueries({ queryKey: ["seo-work", site?.id] }); },
+  });
+  const act = (item: Candidate, action: "snooze" | "dismiss", snoozeDays?: 7 | 30) => {
+    const reason = action === "dismiss" ? window.prompt("Warum ist dieser Vorschlag nicht relevant?") : "";
+    if (action === "dismiss" && !reason?.trim()) return;
+    decision.mutate({ candidate_id: item.id, fingerprint: item.fingerprint, action, snooze_days: snoozeDays, reason });
+  };
+  const openConfirmation = (item: Candidate) => {
+    const p = { now: 1, high: 2, week: 3, watch: 4, setup: 3 }[item.urgency];
+    const days = { now: 0, high: 1, week: 7, watch: 30, setup: 30 }[item.urgency];
+    const date = new Date(); date.setDate(date.getDate() + days);
+    setSelected(item); setTitle(item.suggested_work?.title ?? item.title); setPriority(String(p));
+    setDueDate(date.toISOString().slice(0, 10)); setNotes(item.suggested_work?.notes ?? "");
+  };
+  const restore = (item: Candidate) => decision.mutate({ candidate_id: item.id, fingerprint: item.fingerprint, action: "restore" });
+
+  return <div className="space-y-4">
+    <PageHeader title="Prioritäten-Center" description="Führt dich anhand gespeicherter Projektdaten zur dringendsten nächsten Handlung. Die Reihenfolge ist regelbasiert; KI bestimmt keine Prioritäten." />
+    {!site ? <Card><EmptyState title="Keine Website ausgewählt" /></Card> : query.isLoading ? <Card><Spinner /></Card>
+      : query.error ? <ErrorBox error={query.error} onRetry={() => query.refetch()} /> : query.data && <>
+        {selected && <Card title="Maßnahme bestätigen" description="Vor dem Anlegen kannst du Titel, Priorität, Fälligkeit und Notizen prüfen." className="border-brand-300" actions={<Button size="sm" variant="ghost" onClick={() => setSelected(null)}>Abbrechen</Button>}>
+          <div role="dialog" aria-label="Maßnahme bestätigen" className="grid gap-3 md:grid-cols-2">
+            <Field label="Titel"><Input value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} /></Field>
+            <Field label="Priorität"><Select value={priority} onChange={(e) => setPriority(e.target.value)}>
+              <option value="1">P1 · sofort</option><option value="2">P2 · hoch</option><option value="3">P3 · diese Woche</option><option value="4">P4 · beobachten</option>
+            </Select></Field>
+            <Field label="Fällig am"><Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+            <Field label="Notizen"><Textarea rows={3} value={notes} maxLength={12000} onChange={(e) => setNotes(e.target.value)} /></Field>
+            <div className="md:col-span-2"><Button variant="primary" loading={decision.isPending} disabled={!title.trim()} onClick={() => decision.mutate({
+              candidate_id: selected.id, fingerprint: selected.fingerprint, action: "accept", title: title.trim(), priority: Number(priority), due_date: dueDate || null, notes,
+            })}>Bestätigen und anlegen</Button></div>
+          </div>
+        </Card>}
+
+        {query.data.recommended ? <section className="space-y-2"><div><h2 className="text-lg font-semibold">Jetzt erledigen</h2><p className="text-sm text-slate-500">Die aktuell dringendste unbehandelte Handlung.</p></div>
+          <CandidateCard item={query.data.recommended} primary busy={decision.isPending} onAccept={openConfirmation} onDecision={act} /></section>
+          : <Card><EmptyState icon={<CheckCircle2 className="h-6 w-6" />} title="Keine offene Empfehlung" description="Es gibt derzeit keine unbehandelte Priorität aus den verfügbaren Daten." /></Card>}
+
+        {query.data.queue.length > 1 && <section className="space-y-2"><h2 className="text-lg font-semibold">Danach</h2>
+          {query.data.queue.slice(1).map((item) => <CandidateCard key={item.id} item={item} busy={decision.isPending} onAccept={openConfirmation} onDecision={act} />)}
+        </section>}
+
+        <Card title="Voraussetzungen" description="Fehlende Daten oder Einrichtung – ausdrücklich kein SEO-Schaden.">
+          {query.data.prerequisites.length ? <ul className="space-y-3">{query.data.prerequisites.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-3 border-b border-slate-100 pb-3 last:border-0 last:pb-0 dark:border-slate-800">
+            <Target className="h-5 w-5 text-brand-600" /><div className="min-w-0 flex-1"><div className="font-medium">{item.title}{item.optional && <Badge tone="gray">optional</Badge>}</div><p className="text-sm text-slate-500">{item.description}</p></div>
+            <Link to={item.action?.href ?? item.source.href} className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">{item.action?.label ?? "Öffnen"}<ArrowRight className="h-4 w-4" /></Link>
+            <Button size="sm" onClick={() => act(item, "snooze", 7)}>7 Tage</Button><Button size="sm" variant="ghost" onClick={() => act(item, "dismiss")}>Nicht relevant</Button>
+          </li>)}</ul> : <p className="text-sm text-slate-500">Die wesentlichen Datenquellen sind eingerichtet.</p>}
+        </Card>
+
+        {!!query.data.active_work.length && <Card title="In Arbeit" description="Bereits bestätigte oder manuell angelegte offene Maßnahmen."><ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          {query.data.active_work.map((work) => <li key={work.id} className="flex flex-wrap items-center gap-3 py-2"><Badge tone={work.priority <= 2 ? "orange" : "gray"}>P{work.priority}</Badge>
+            <div className="min-w-0 flex-1"><Link to="/seo-work" className="font-medium text-brand-700 hover:underline dark:text-brand-300">{work.title}</Link><p className="text-xs text-slate-500">{work.status}{work.due_date ? ` · fällig ${fmtDate(work.due_date)}` : ""}</p></div>
+          </li>)}
+        </ul></Card>}
+
+        {!!query.data.hidden.length && <Card title="Zurückgestellt" description="Erinnerte oder ausgeblendete Vorschläge können wieder eingeblendet werden."><ul className="space-y-2">
+          {query.data.hidden.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50"><CalendarClock className="h-4 w-4" />
+            <div className="min-w-0 flex-1"><div className="font-medium">{item.title}</div><p className="text-xs text-slate-500">{item.state === "snoozed" ? `Erinnert bis ${fmtDate(item.snoozed_until)}` : `Nicht relevant: ${item.reason}`}</p></div>
+            <Button size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} loading={decision.isPending} onClick={() => restore(item)}>Wieder einblenden</Button>
+          </li>)}
+        </ul></Card>}
+        {decision.error && <ErrorBox error={decision.error} />}
+        <Notice>{query.data.method.note}</Notice>
+      </>}
+  </div>;
+}

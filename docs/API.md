@@ -15,6 +15,8 @@ Sämtliche Pfade in dieser Tabelle haben das Präfix `/api`, benötigen ein auth
 
 | Bereich | Methode und Pfad | Zweck / Grenze |
 |---|---|---|
+| Prioritäten | `GET /sites/{site_id}/priorities` | Regelbasierte nächste Handlung, Warteschlange, Voraussetzungen und offene Maßnahmen; optional `include_hidden=true` |
+| Prioritäten | `POST /sites/{site_id}/priorities/decisions` | Vorschlag bestätigen, 7/30 Tage erinnern, begründet ausblenden oder wiederherstellen; Fingerprint schützt vor veralteter Datenbasis |
 | URL-Portfolio | `POST /sites/{site_id}/url-portfolio/runs` | Hintergrundlauf aus abgeschlossenem Crawl starten; Body: optional `crawl_id`, `gsc_days`, `analytics_days`, `analytics_source=auto\|none\|matomo\|ga4` |
 | URL-Portfolio | `GET /sites/{site_id}/url-portfolio/runs`, `GET …/runs/{run_id}` | Eigene unveränderliche Läufe und ihre Datenherkunft lesen |
 | URL-Portfolio | `GET …/runs/{run_id}/rows` | Paginierte URL-Ergebnisse; Benchmark `site\|directory\|page_type`, Filter und serverseitig kontrollierte Sortierung |
@@ -70,6 +72,7 @@ Sämtliche Pfade in dieser Tabelle haben das Präfix `/api`, benötigen ein auth
 | Area | Endpoints (prefix `/api`) |
 |---|---|
 | Sites | `GET/POST /sites`, `GET/PATCH/DELETE /sites/{id}`, `GET /sites/{id}/overview`, `GET /dashboard` |
+| Priorities | `GET /sites/{id}/priorities`, `POST /sites/{id}/priorities/decisions` |
 | Crawls | `POST/GET /sites/{id}/crawls`, `GET/DELETE /crawls/{id}`, `POST /crawls/{id}/cancel`, `GET /crawls/{a}/compare/{b}` |
 | Crawl data | `GET /crawls/{id}/pages` (search, filters, sort, pagination), `/pages/{page_id}`, `/links`, `/redirects`, `/duplicates` |
 | Audit | `GET /crawls/{id}/issues`, `/issues/{rule_id}`, `GET /rules` (public rule catalogue). Regeln und Befundgruppen enthalten `classification`, `profiles` und `search_engines.{bing,brave}` mit `status`, `evidence` (`quoted`\|`topic`), `section`, `quote`, `source_status`; die Zusammenfassung zusätzlich `profile_scores` (Google, Bing, Brave, GEO) |
@@ -87,7 +90,7 @@ Sämtliche Pfade in dieser Tabelle haben das Präfix `/api`, benötigen ein auth
 | Monitoring | `GET /monitoring/kinds`, `GET/POST /sites/{id}/monitors`, `PATCH/DELETE /monitors/{id}`, `POST /monitors/{id}/run`, `GET /alerts`, `POST /alerts/read`, `GET /alerts/export` |
 | Link context | `GET /crawls/{id}/link-opportunities/context` |
 | Content refresh / value | `GET /sites/{id}/content-refresh` (value scenarios are computed in the browser) |
-| SEO work items | `GET/POST /sites/{id}/seo-work`, `PATCH/DELETE .../{item}`, `GET/POST .../{item}/snapshots` |
+| SEO work items | `GET/POST /sites/{id}/seo-work`, `PATCH/DELETE .../{item}`, `GET/POST .../{item}/snapshots`; additive Priorität, Fälligkeit, Begründung und Herkunft |
 | Content proposals | `GET/PUT /sites/{id}/seo-work/{item}/content-proposal`, `POST .../approve`, `/reopen`, `/mark-published` |
 | AI visibility | `GET/POST /sites/{id}/ai-visibility/observations`, `DELETE .../{observation}` |
 | Competitor radar / local evidence | `GET /sites/{id}/competitor-topic-radar`, `/local-action-plan`, `/publication-evidence` |

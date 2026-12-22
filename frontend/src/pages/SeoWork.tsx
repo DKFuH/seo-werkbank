@@ -5,15 +5,15 @@ import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtDate, fmtInt, fmtNum, shortUrl } from "../lib/format";
 
-type Kind = "content" | "review" | "publication" | "local" | "competitor";
+type Kind = "technical" | "content" | "review" | "publication" | "local" | "competitor";
 type WorkItem = { id: number; title: string; kind: Kind; status: string; target_url: string | null; source_url: string | null;
-  evidence_url: string | null; notes: string; updated_at: string; };
+  evidence_url: string | null; notes: string; updated_at: string; priority: number; due_date: string | null; priority_reason: string; origin: string | null; };
 type Snapshot = { id: number; label: string; start_date: string; end_date: string; source: string; clicks: number;
   impressions: number; position: number | null; };
 type WorkResult = { items: WorkItem[]; states: Record<Kind, string[]>; note: string };
-const labels: Record<Kind, string> = { content: "Inhaltsänderung", review: "Bewertung", publication: "Veröffentlichung",
+const labels: Record<Kind, string> = { technical: "Technische Maßnahme", content: "Inhaltsänderung", review: "Bewertung", publication: "Veröffentlichung",
   local: "Lokale SEO-Maßnahme", competitor: "Wettbewerbsbeobachtung" };
-const kinds: Kind[] = ["content", "review", "publication", "local", "competitor"];
+const kinds: Kind[] = ["technical", "content", "review", "publication", "local", "competitor"];
 
 function Snapshots({ siteId, item }: { siteId: number; item: WorkItem }) {
   const qc = useQueryClient();
@@ -50,21 +50,23 @@ export default function SeoWork() {
   const [sourceUrl, setSourceUrl] = useState("");
   const [evidenceUrl, setEvidenceUrl] = useState("");
   const [notes, setNotes] = useState("");
+  const [priority, setPriority] = useState("3");
+  const [dueDate, setDueDate] = useState("");
   const [filter, setFilter] = useState<Kind | "all">("all");
   const queryKey = ["seo-work", site?.id];
   const list = useQuery<WorkResult>({ queryKey, queryFn: () => api.get("/sites/" + site!.id + "/seo-work"), enabled: !!site });
   const add = useMutation({ mutationFn: () => api.post("/sites/" + site!.id + "/seo-work", {
     kind, status: kind === "competitor" ? "observed" : "planned", title, target_url: targetUrl.trim() || null, source_url: sourceUrl.trim() || null,
-    evidence_url: evidenceUrl.trim() || null, notes }),
+    evidence_url: evidenceUrl.trim() || null, notes, priority: Number(priority), due_date: dueDate || null }),
     onSuccess: () => { setTitle(""); setTargetUrl(""); setSourceUrl(""); setEvidenceUrl(""); setNotes("");
       void qc.invalidateQueries({ queryKey }); } });
-  const update = useMutation({ mutationFn: ({ id, status }: { id: number; status: string }) =>
-    api.patch("/sites/" + site!.id + "/seo-work/" + id, { status }),
+  const update = useMutation({ mutationFn: ({ id, ...values }: { id: number; status?: string; priority?: number; due_date?: string | null }) =>
+    api.patch("/sites/" + site!.id + "/seo-work/" + id, values),
     onSuccess: () => void qc.invalidateQueries({ queryKey }) });
   const remove = useMutation({ mutationFn: (id: number) => api.del("/sites/" + site!.id + "/seo-work/" + id),
     onSuccess: () => void qc.invalidateQueries({ queryKey }) });
   return <div className="space-y-4">
-    <PageHeader title="SEO-Maßnahmenverwaltung" description="Inhalte, Bewertungen, Veröffentlichungen, lokale Maßnahmen und Wettbewerbsbeobachtungen nachvollziehbar bearbeiten." />
+    <PageHeader title="SEO-Maßnahmenverwaltung" description="Technische und redaktionelle Maßnahmen mit Priorität, Fälligkeit, Status und Messung nachvollziehbar bearbeiten." />
     <Card title="Neuen Vorgang dokumentieren">
       <form className="grid gap-3 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); add.mutate(); }}>
         <Field label="Vorgangstyp"><Select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
@@ -74,6 +76,10 @@ export default function SeoWork() {
         <Field label="Ziel-URL (bei Inhalten erforderlich)"><Input type="url" maxLength={2048} required={kind === "content"} value={targetUrl} onChange={(e) => setTargetUrl(e.target.value)} /></Field>
         <Field label="Quell-URL / Profil"><Input type="url" maxLength={2048} value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} /></Field>
         <Field label="Nachweis-URL"><Input type="url" maxLength={2048} value={evidenceUrl} onChange={(e) => setEvidenceUrl(e.target.value)} /></Field>
+        <Field label="Priorität"><Select value={priority} onChange={(e) => setPriority(e.target.value)}>
+          <option value="1">P1 · sofort</option><option value="2">P2 · hoch</option><option value="3">P3 · normal</option><option value="4">P4 · beobachten</option>
+        </Select></Field>
+        <Field label="Fällig am"><Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
         <Field label="Notizen"><Textarea rows={2} maxLength={12000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         <div><Button variant="primary" type="submit" loading={add.isPending} disabled={!site}>Vorgang anlegen</Button></div>
       </form>
@@ -96,16 +102,24 @@ export default function SeoWork() {
       actions={<Button size="sm" variant="ghost" disabled={remove.isPending}
         onClick={() => { if (window.confirm("Diesen Vorgang einschließlich Messungen löschen?")) remove.mutate(item.id); }}>Löschen</Button>}>
       <div className="flex flex-wrap items-center gap-3">
+        <Badge tone={item.priority <= 2 ? "orange" : "gray"}>P{item.priority}</Badge>
         <Badge>{item.status}</Badge>
         <Select aria-label={"Status von " + item.title} value={item.status}
           onChange={(e) => update.mutate({ id: item.id, status: e.target.value })}>
           {(list.data?.states[item.kind] ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
         </Select>
+        <Select aria-label={"Priorität von " + item.title} value={item.priority}
+          onChange={(e) => update.mutate({ id: item.id, priority: Number(e.target.value) })}>
+          <option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4</option>
+        </Select>
+        <Input aria-label={"Fälligkeit von " + item.title} type="date" className="w-auto" value={item.due_date ?? ""}
+          onChange={(e) => update.mutate({ id: item.id, due_date: e.target.value || null })} />
       </div>
       {item.target_url && <p className="mt-2 break-all text-xs">Ziel: {shortUrl(item.target_url)}</p>}
       {item.source_url && <p className="mt-1 break-all text-xs">Quelle: {item.source_url}</p>}
       {item.evidence_url && <p className="mt-1 break-all text-xs">Nachweis: {item.evidence_url}</p>}
       {item.notes && <p className="mt-2 whitespace-pre-wrap text-sm">{item.notes}</p>}
+      {item.priority_reason && <p className="mt-2 text-xs text-slate-500">Prioritätsgrund: {item.priority_reason}</p>}
       {site && <Snapshots siteId={site.id} item={item} />}
     </Card>)}
     {update.error && <ErrorBox error={update.error} />}

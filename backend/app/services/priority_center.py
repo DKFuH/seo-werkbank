@@ -1,0 +1,270 @@
+"""Deterministic, explainable prioritisation across project evidence."""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..audit.rules import RULES
+from ..models import (
+    Alert,
+    Crawl,
+    GscRow,
+    Issue,
+    Monitor,
+    SeoWorkItem,
+    Site,
+    UptimeIncident,
+    UrlPortfolioRow,
+    UrlPortfolioRun,
+    utcnow,
+)
+from . import business_value, rank_portfolio
+
+URGENCY_ORDER = {"now": 0, "high": 1, "week": 2, "watch": 3, "setup": 4}
+CONFIDENCE_ORDER = {"measured": 0, "derived": 1, "manual": 2, "missing": 3}
+EFFORT_ORDER = {"small": 0, "medium": 1, "large": 2}
+
+
+def candidate_fingerprint(candidate: dict[str, Any]) -> str:
+    """Hash material source evidence, excluding presentation copy."""
+    material = {
+        "key": candidate.get("key"),
+        "urgency": candidate.get("urgency"),
+        "impact": candidate.get("impact"),
+        "business_weight": candidate.get("business_weight"),
+        "confidence": candidate.get("confidence"),
+        "effort": candidate.get("effort"),
+        "observed_at": (candidate.get("source") or {}).get("observed_at"),
+        "evidence": candidate.get("evidence") or [],
+        "target_url": candidate.get("target_url"),
+    }
+    raw = json.dumps(material, ensure_ascii=False, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+
+
+def _sort_key(candidate: dict[str, Any]) -> tuple:
+    return (
+        URGENCY_ORDER.get(candidate.get("urgency"), 9),
+        -float(candidate.get("business_weight") or 1),
+        CONFIDENCE_ORDER.get(candidate.get("confidence"), 9),
+        -int(candidate.get("impact") or 0),
+        EFFORT_ORDER.get(candidate.get("effort"), 9),
+        candidate.get("key") or "",
+    )
+
+
+def rank_candidates(candidates: list[dict[str, Any]]) -> dict[str, Any]:
+    """Separate setup needs and order actionable evidence without a composite score."""
+    enriched = [{**item, "fingerprint": candidate_fingerprint(item)} for item in candidates]
+    prerequisites = sorted((item for item in enriched if item.get("prerequisite")), key=_sort_key)
+    queue = sorted((item for item in enriched if not item.get("prerequisite")), key=_sort_key)
+    return {
+        "recommended": queue[0] if queue else None,
+        "queue": queue,
+        "prerequisites": prerequisites,
+        "method": {
+            "uses_composite_score": False,
+            "order": ["urgency", "business_weight", "confidence", "impact", "effort", "stable_key"],
+        },
+    }
+
+
+def candidate_id(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:20]
+
+
+def _candidate(key: str, **values: Any) -> dict[str, Any]:
+    item = {"key": key, "id": candidate_id(key), "prerequisite": False, **values}
+    return item
+
+
+def _setup(key: str, title: str, description: str, href: str, *, optional: bool = False) -> dict[str, Any]:
+    return _candidate(
+        f"setup:{key}", prerequisite=True, kind="setup", title=title, description=description,
+        urgency="setup", impact=0 if optional else 1, business_weight=1.0, confidence="missing", effort="small",
+        source={"label": "Projektvoraussetzung", "href": href, "observed_at": None},
+        evidence=[{"label": "Status", "value": "fehlt"}], suggested_work=None,
+        action={"label": "Jetzt einrichten", "href": href}, optional=optional,
+    )
+
+
+def _impact(value: float) -> int:
+    return 3 if value >= 1000 else 2 if value >= 100 else 1
+
+
+def collect_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
+    """Collect a bounded set of high-signal candidates from saved project evidence."""
+    candidates: list[dict[str, Any]] = []
+    crawl = db.scalar(select(Crawl).where(Crawl.site_id == site.id, Crawl.status == "completed")
+                      .order_by(Crawl.finished_at.desc(), Crawl.id.desc()).limit(1))
+    if crawl is None:
+        candidates.append(_setup("crawl", "Ersten Website-Crawl durchführen",
+                                 "Ohne Crawl können technische Befunde und Seiten nicht priorisiert werden.", "/crawler"))
+    paired_gsc = db.scalar(select(func.count()).select_from(GscRow).where(
+        GscRow.site_id == site.id, GscRow.dataset == "query_page",
+        GscRow.query.is_not(None), GscRow.page.is_not(None))) or 0
+    if not paired_gsc:
+        candidates.append(_setup("gsc", "Search-Console-Daten bereitstellen",
+                                 "Query-URL-Paare werden für Sichtbarkeits- und Content-Prioritäten benötigt.",
+                                 "/search-console"))
+    portfolio = db.scalar(select(UrlPortfolioRun).where(
+        UrlPortfolioRun.site_id == site.id, UrlPortfolioRun.status == "completed")
+        .order_by(UrlPortfolioRun.finished_at.desc(), UrlPortfolioRun.id.desc()).limit(1))
+    if portfolio is None:
+        candidates.append(_setup("portfolio", "URL-Portfolio berechnen",
+                                 "Der Portfolio-Lauf verbindet Crawl-, GSC-, Analytics- und Backlinksignale.",
+                                 "/url-portfolio", optional=True))
+    monitors = db.scalar(select(func.count()).select_from(Monitor).where(
+        Monitor.site_id == site.id, Monitor.enabled.is_(True))) or 0
+    if not monitors:
+        candidates.append(_setup("monitoring", "Monitoring aktivieren",
+                                 "Wiederkehrende Ausfälle und Veränderungen werden sonst nicht automatisch erkannt.",
+                                 "/monitoring", optional=True))
+    profile = business_value.clean_profile(site.business_profile)
+    if not any(profile.values()):
+        candidates.append(_setup("business-profile", "Geschäftsbegriffe hinterlegen",
+                                 "Eigene Leistungen, Orte und Marken machen die Chancenreihenfolge geschäftsnäher.",
+                                 "/content-gap", optional=True))
+
+    alerts = list(db.scalars(select(Alert).where(
+        Alert.site_id == site.id, Alert.severity.in_(("critical", "high")))
+        .order_by(Alert.created_at.desc(), Alert.id.desc()).limit(100)))
+    alert_cutoff = utcnow() - timedelta(days=30)
+    for alert in alerts:
+        if alert.title.startswith("[Behoben]"):
+            continue
+        incident_id = (alert.data or {}).get("incident_id")
+        if incident_id:
+            if db.scalar(select(UptimeIncident.id).where(UptimeIncident.id == incident_id,
+                                                         UptimeIncident.resolved_at.is_(None))) is None:
+                continue
+        elif alert.created_at < alert_cutoff:
+            continue
+        urgency = "now" if alert.severity == "critical" else "high"
+        candidates.append(_candidate(
+            f"alert:{alert.id}", kind="monitoring", title=alert.title,
+            description=alert.message or "Aktuelle Monitoring-Meldung prüfen.", urgency=urgency,
+            impact=3 if alert.severity == "critical" else 2, business_weight=1.0,
+            confidence="measured", effort="medium",
+            source={"label": "Monitoring", "href": "/monitoring?tab=alerts",
+                    "observed_at": alert.created_at.isoformat()},
+            evidence=[{"label": "Schweregrad", "value": alert.severity}],
+            target_url=(alert.data or {}).get("url"),
+            suggested_work={"kind": "technical", "title": alert.title,
+                            "notes": f"Herkunft: Monitoring-Meldung #{alert.id}.\n{alert.message}"},
+        ))
+
+    if crawl is not None:
+        rows = db.execute(select(Issue.rule_id, Issue.severity, func.count()).where(
+            Issue.crawl_id == crawl.id, Issue.severity.in_(("critical", "high")))
+            .group_by(Issue.rule_id, Issue.severity)).all()
+        for rule_id, severity, count in rows:
+            rule = RULES.get(rule_id)
+            if rule is None:
+                continue
+            candidates.append(_candidate(
+                f"audit:{crawl.id}:{rule_id}", kind="audit", title=rule.title,
+                description=rule.fix, urgency="now" if severity == "critical" else "high",
+                impact=_impact(count), business_weight=1.0, confidence="measured",
+                effort="medium", source={"label": "Website-Audit", "href": f"/audit/issues/{rule_id}",
+                                         "observed_at": crawl.finished_at.isoformat() if crawl.finished_at else None},
+                evidence=[{"label": "Betroffene URLs", "value": count},
+                          {"label": "Schweregrad", "value": severity}],
+                suggested_work={"kind": "technical", "title": rule.title,
+                                "notes": f"Herkunft: Website-Audit Crawl #{crawl.id}.\n{rule.fix}"},
+            ))
+
+    if portfolio is not None:
+        ignored = ("keep_strong", "wait_new")
+        rows = list(db.scalars(select(UrlPortfolioRow).where(
+            UrlPortfolioRow.run_id == portfolio.id, UrlPortfolioRow.work_item_id.is_(None),
+            UrlPortfolioRow.todo_code.not_in(ignored))
+            .order_by(UrlPortfolioRow.todo_rule, UrlPortfolioRow.id).limit(15)))
+        for row in rows:
+            urgency = "high" if row.todo_rule <= 13 else "week" if row.todo_rule <= 24 else "watch"
+            candidates.append(_candidate(
+                f"portfolio:{portfolio.id}:{row.id}", kind="portfolio", title=row.todo,
+                description=f"URL im Portfolio prüfen: {row.url}", urgency=urgency,
+                impact=_impact(row.gsc_impressions), business_weight=1.0,
+                confidence="derived", effort="medium",
+                source={"label": "URL-Portfolio", "href": "/url-portfolio",
+                        "observed_at": portfolio.finished_at.isoformat() if portfolio.finished_at else None},
+                evidence=[{"label": "Regel", "value": row.todo_rule},
+                          {"label": "GSC-Impressionen", "value": round(row.gsc_impressions)},
+                          {"label": "GSC-Klicks", "value": round(row.gsc_clicks)}],
+                target_url=row.url,
+                suggested_work={"kind": "content", "title": row.todo,
+                                "notes": f"Herkunft: URL-Portfolio Lauf #{portfolio.id}, Regel {row.todo_rule} ({row.todo_code})."},
+            ))
+
+    tracked = rank_portfolio.portfolio(db, site.id, days=28, device=None, label=None, q=None)
+    if tracked.get("has_data"):
+        observed_at = (tracked.get("period") or {}).get("end")
+        for row in tracked.get("rows", []):
+            movement = row.get("movement")
+            if row.get("priority") != 1 or not (row.get("url_mismatch") or movement is not None and movement < -0.5):
+                continue
+            target = row.get("target_url") or row.get("best_url")
+            candidates.append(_candidate(
+                f"rank:{row['id']}:{observed_at}", kind="visibility",
+                title=f"P1-Keyword prüfen: {row['keyword']}",
+                description="Rankingverlust oder abweichende Ranking-URL bei einem priorisierten Keyword.",
+                urgency="high" if movement is not None and movement < -2 else "week",
+                impact=_impact(row.get("impressions") or 0), business_weight=1.5,
+                confidence="measured", effort="medium",
+                source={"label": "Ranktracker", "href": f"/rank-tracking/keywords/{row['id']}",
+                        "observed_at": observed_at},
+                evidence=[{"label": "Bewegung", "value": movement},
+                          {"label": "Impressionen", "value": row.get("impressions") or 0},
+                          {"label": "Ziel-URL abweichend", "value": bool(row.get("url_mismatch"))}],
+                target_url=target,
+                suggested_work={"kind": "content", "title": f"Ranking prüfen: {row['keyword']}",
+                                "notes": "Herkunft: Ranktracker; P1-Keyword mit Verlust oder abweichender Ranking-URL."},
+            ))
+
+    # Bounded GSC striking-distance candidates cover the strongest refresh/gap opportunities.
+    opportunities = rank_portfolio.all_queries(
+        db, site.id, days=28, device=None, scope="untracked", bucket="opportunity",
+        min_impressions=20, q=None, sort="impressions", direction="desc", page=1, per_page=8,
+    )
+    observed_at = (opportunities.get("period") or {}).get("end")
+    for row in opportunities.get("rows", []):
+        target = row.get("best_url")
+        if not target:
+            continue
+        business = business_value.assess(row["query"], site.business_profile)
+        candidates.append(_candidate(
+            f"gsc-opportunity:{row['query']}:{observed_at}", kind="content",
+            title=f"Suchchance prüfen: {row['query']}",
+            description="Gemessene Suchanfrage in Reichweite; vorhandene Zielseite und Suchintention redaktionell prüfen.",
+            urgency="week", impact=_impact(row.get("impressions") or 0),
+            business_weight=business["weight"], confidence="derived", effort="medium",
+            source={"label": "Content-Refresh / Content-Gap", "href": "/content-refresh", "observed_at": observed_at},
+            evidence=[{"label": "Impressionen", "value": row.get("impressions") or 0},
+                      {"label": "Position", "value": row.get("position")},
+                      {"label": "Geschäftsgewicht", "value": business["weight"]}],
+            target_url=target,
+            suggested_work={"kind": "content", "title": f"Suchchance prüfen: {row['query']}",
+                            "notes": "Herkunft: gemessene GSC-Chance. Suchintention, Inhalt und Kannibalisierung manuell prüfen."},
+        ))
+    return candidates[:80]
+
+
+def active_work(db: Session, site_id: int) -> list[dict[str, Any]]:
+    done = ("published", "measured", "received", "verified", "lost", "completed", "actioned", "dismissed")
+    rows = db.scalars(select(SeoWorkItem).where(SeoWorkItem.site_id == site_id,
+                                                SeoWorkItem.status.not_in(done))
+                      .order_by(SeoWorkItem.priority, SeoWorkItem.due_date, SeoWorkItem.updated_at.desc()).limit(50))
+    return [{"id": row.id, "title": row.title, "kind": row.kind, "status": row.status,
+             "priority": row.priority, "due_date": row.due_date.isoformat() if row.due_date else None,
+             "priority_reason": row.priority_reason, "target_url": row.target_url} for row in rows]
+
+
+def suggested_due_date(urgency: str):
+    days = {"now": 0, "high": 1, "week": 7, "watch": 30}.get(urgency, 30)
+    return (utcnow() + timedelta(days=days)).date()

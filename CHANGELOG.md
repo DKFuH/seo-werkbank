@@ -7,6 +7,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Optional Linux Docker overlay for JavaScript rendering with Playwright and sandboxed Chromium.
 
+### Added (Prioritäten-Center)
+- Eigenständiger, regelbasierter Arbeitsbereich bündelt Monitoring, Audit, Rank-, GSC- und URL-Portfolio-Signale zu einer nachvollziehbaren nächsten Handlung.
+- Voraussetzungen bleiben getrennt von SEO-Problemen; Vorschläge können 7/30 Tage erinnert, begründet ausgeblendet oder wiederhergestellt werden.
+- Erst eine ausdrückliche Bestätigung erzeugt idempotent eine priorisierte SEO-Maßnahme mit Fälligkeit und Herkunft (Migration `0022`).
+
 ### Added (URL-Portfolio)
 - Persistierte URL-Portfolio-Läufe (Migration `0021`) verbinden Crawl-, GSC-, optionale Matomo-/GA4- und Backlinkdaten je URL.
 - Transparente Website-, Verzeichnis- und Seitentyp-Mediane, Content-/Performance-Score beziehungsweise GSC-Fallback ohne erfundene Analytics-Werte.

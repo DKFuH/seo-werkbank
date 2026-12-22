@@ -30,7 +30,7 @@ eigener Konfiguration angebunden.
 | **Suchsichtbarkeit verstehen** | Google Search Console und Bing Webmaster Tools, IndexNow, Keyword- und SERP-Analysen, GSC-Keyword-Portfolio, Content-Gaps, Content-Decay- und Trendhinweise. CSV-Importe erleichtern den Einstieg ohne API-Verbindung. |
 | **Content verbessern** | Content-Optimierung, WDF*IDF, Content-Refresh, ein datenquellenoffenes URL-Portfolio mit Score und Prüf-To-do, Recherche, Content Studio und redaktionelle Entwürfe mit Diff, QA-Hinweisen und Freigabe. Optional lassen sich lokale oder kompatible KI-Anbieter einbinden. |
 | **Änderungen sicher planen** | Redirects simulieren und nach Freigabe exportieren, Logfiles und 404s auswerten, JSON-LD vorbereiten, Backlinks und Quellenbelege prüfen. Die Werkbank ändert weder Serverkonfiguration noch CMS-Inhalte automatisch. |
-| **Ergebnisse im Blick behalten** | SEO-Maßnahmen mit GSC-Vorher-Nachher-Daten, Website-Health, Monitoring und Benachrichtigungen, unveränderliche Berichts-Snapshots sowie PDF-, CSV- und Excel-Exporte. |
+| **Ergebnisse im Blick behalten** | Regelbasiertes Prioritäten-Center, SEO-Maßnahmen mit Fälligkeit und GSC-Vorher-Nachher-Daten, Website-Health, Monitoring und Benachrichtigungen sowie Exporte. |
 | **Eigene Workflows verbinden** | Optionaler MCP-Server für KI-Assistenten: Projektinformationen abrufen und ausgewählte Aktionen zur Bestätigung in der Weboberfläche vorlegen. |
 
 Die vollständige, laufend ergänzte Funktionsliste findest du in der [Funktionsübersicht](docs/FEATURES.md).

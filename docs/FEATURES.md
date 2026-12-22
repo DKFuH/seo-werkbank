@@ -6,6 +6,7 @@ Die Kurzfassung steht in der [README](../README.md); Bedienung erklärt das [Ben
 
 ## Neue SEO-Operations-Werkzeuge
 
+- **Prioritäten-Center** (`/priorities`): verbindet gespeicherte Monitoring-, Audit-, Rank-, GSC- und URL-Portfolio-Signale zu einer erklärbaren Reihenfolge. Voraussetzungen sind getrennt; Maßnahmen entstehen nur nach Bestätigung.
 - **Bing & IndexNow** (`/bing`): Bing-Webmaster-Daten und URL-Meldungen per IndexNow, getrennt von Google ([Details](BING_INDEXNOW.md)).
 - **Audit-Profile** (Site-Audit): jede Regel mit Herkunft (technisch, Google-Empfehlung, Heuristik, GEO-Hypothese) und getrennte Scores für Google, Bing, Brave und GEO ([Details](AUDIT_PROVENANCE.md)).
 - **Weiterleitungen** (`/redirects`): Vorschläge, Simulation, menschliche Freigabe, Apache-/Nginx-/CSV-Konfigurationsexporte ([Details](REDIRECTS.md)).
@@ -61,7 +62,7 @@ Exporten und Fehlerbehebung.
 - **Wirtschaftliche SEO-Chancen** (`/opportunity-value`): Nutzerdefinierte Lead-, Abschluss- und DB-Annahmen
   sowie manuelle Seitenrelevanz; Szenarien, keine Umsatzprognosen.
 - **SEO-Maßnahmen** (`/seo-work`): manuelles Tracking für redaktionelle Inhalte, Bewertungen,
-  Veröffentlichungen, lokale SEO-Maßnahmen und Wettbewerbsbeobachtungen, GSC-Vergleichsmessungen.
+  technische und lokale SEO-Maßnahmen sowie Wettbewerbsbeobachtungen, inklusive Priorität, Fälligkeit und GSC-Vergleichsmessungen.
   Details: [SEO-Maßnahmen](SEO_WORKFLOW.md).
 - **Linkkontext** (`/internal-links`): zu bestehenden internen Linkchancen eine echte Textpassage der Quellseite und ein
   Ankervorschlag; keine automatische Linksetzung.

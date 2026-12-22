@@ -370,9 +370,37 @@ class SeoWorkItem(Base):
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     evidence_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    priority: Mapped[int] = mapped_column(Integer, default=3)  # 1 immediate .. 4 observe
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    priority_reason: Mapped[str] = mapped_column(Text, default="")
+    origin: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    origin_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    origin_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     __table_args__ = (Index("ix_seo_work_items_site_kind", "site_id", "kind"),)
+
+
+class PriorityDecision(Base):
+    """A user's decision about one material version of a priority candidate."""
+
+    __tablename__ = "priority_decisions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    candidate_id: Mapped[str] = mapped_column(String(64))
+    candidate_key: Mapped[str] = mapped_column(String(255))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(20))  # accepted|snoozed|dismissed
+    snoozed_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    work_item_id: Mapped[int | None] = mapped_column(ForeignKey("seo_work_items.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("site_id", "candidate_id", "fingerprint", name="uq_priority_decision_candidate_version"),
+        Index("ix_priority_decisions_site_state", "site_id", "state"),
+    )
 
 
 class SeoPerformanceSnapshot(Base):
