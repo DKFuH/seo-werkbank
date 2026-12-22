@@ -3,9 +3,19 @@
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] - SEO-Werkbank
+## [Unreleased]
+
+## [0.5.0] - 2026-12-22 - SEO-Werkbank
+
+Erste eigenständige Version der SEO-Werkbank seit dem Fork von OpenSEOSuite 0.1.0. Sie fasst rund 190 Commits zusammen: Prioritäten-Center, URL-Portfolio, Business-Gewichtung und Content-Aufgaben mit automatischer Wirkungsmessung, Google/Bing-Parität, MCP-Server mit bestätigungspflichtigen Aktionen, Docker-Wartung mit geprüftem Backup sowie überarbeitete KI-Funktionen. Datenbankmigrationen laufen bis `0022`; Updates sichern vorher per Wartungsfunktion.
+
 
 - Optional Linux Docker overlay for JavaScript rendering with Playwright and sandboxed Chromium.
+
+### Added (Business-Gewichtung und Content-Aufgaben)
+- Content-Refresh und Content-Gap berücksichtigen eine Geschäftsgewichtung der Seiten und Themen.
+- Aus einem Refresh-Befund entsteht eine Content-Aufgabe mit automatischer Messung nach 14, 28 und 56 Tagen.
+- Optionaler KI-Entwurf für Content-Aufgaben; er durchläuft unverändert die menschliche Freigabe.
 
 ### Added (Prioritäten-Center)
 - Eigenständiger, regelbasierter Arbeitsbereich bündelt Monitoring, Audit, Rank-, GSC- und URL-Portfolio-Signale zu einer nachvollziehbaren nächsten Handlung.
