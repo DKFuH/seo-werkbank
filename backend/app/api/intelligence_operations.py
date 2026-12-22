@@ -86,13 +86,24 @@ def recovery_candidates(site_id: int, user: User = Depends(current_user),
         SeoResearchRecord.site_id == site.id, SeoResearchRecord.kind == "link_transition",
         SeoResearchRecord.source == "verification"
     ).order_by(SeoResearchRecord.id.desc()).limit(2000)))
-    proven_lost = {(e.payload.get("backlink_id"), e.payload.get("source_url"), e.payload.get("target_url")) for e in events
-                   if e.payload.get("previous_status") == "live"
-                   and e.payload.get("current_status") == "lost"}
+    proven_events = [e.payload for e in events
+                     if e.payload.get("previous_status") == "live"
+                     and e.payload.get("current_status") == "lost"]
+    proven_ids = {payload.get("backlink_id") for payload in proven_events
+                  if payload.get("backlink_id") is not None}
+    proven_urls = {(payload.get("source_url"), payload.get("target_url"))
+                   for payload in proven_events if payload.get("source_url")}
+
+    def was_confirmed_live(backlink: Backlink) -> bool:
+        # Older transition records only persisted the stable backlink id. Keep
+        # URL matching as a fallback for imports that did not have an id yet.
+        return (backlink.id in proven_ids
+                or (backlink.source_url, backlink.target_url) in proven_urls)
+
     rows = [{"id": b.id, "source_url": b.source_url, "source_domain": b.source_domain,
              "target_url": b.target_url, "last_checked": b.last_checked.isoformat() if b.last_checked else None,
-             "confirmed_live_before": (b.id, b.source_url, b.target_url) in proven_lost,
-             "evidence": "Verifizierter Wechsel live → lost" if (b.id, b.source_url, b.target_url) in proven_lost
+             "confirmed_live_before": was_confirmed_live(b),
+             "evidence": "Verifizierter Wechsel live → lost" if was_confirmed_live(b)
              else "Link derzeit nicht gefunden, früheres live nicht nachgewiesen"} for b in lost]
     rows.sort(key=lambda x: (not x["confirmed_live_before"], x["source_domain"], x["source_url"]))
     return {"items": rows[:100], "total_lost": len(rows),

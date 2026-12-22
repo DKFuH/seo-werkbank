@@ -15,6 +15,12 @@ Sämtliche Pfade in dieser Tabelle haben das Präfix `/api`, benötigen ein auth
 
 | Bereich | Methode und Pfad | Zweck / Grenze |
 |---|---|---|
+| URL-Portfolio | `POST /sites/{site_id}/url-portfolio/runs` | Hintergrundlauf aus abgeschlossenem Crawl starten; Body: optional `crawl_id`, `gsc_days`, `analytics_days`, `analytics_source=auto\|none\|matomo\|ga4` |
+| URL-Portfolio | `GET /sites/{site_id}/url-portfolio/runs`, `GET …/runs/{run_id}` | Eigene unveränderliche Läufe und ihre Datenherkunft lesen |
+| URL-Portfolio | `GET …/runs/{run_id}/rows` | Paginierte URL-Ergebnisse; Benchmark `site\|directory\|page_type`, Filter und serverseitig kontrollierte Sortierung |
+| URL-Portfolio | `GET …/runs/{run_id}/export?format=csv\|xlsx` | Gespeicherte Messwerte, Scores und Prüf-To-dos exportieren |
+| URL-Portfolio | `POST …/runs/{run_id}/rows/{row_id}/work` | Idempotent eine geplante, manuell zu prüfende Content-Maßnahme anlegen; keine Website-Änderung |
+| URL-Portfolio | `DELETE …/runs/{run_id}` | Nur einen eigenen abgeschlossenen/fehlgeschlagenen Lauf samt Zeilen löschen; erzeugte Maßnahmen bleiben bestehen |
 | Redirects | `GET/POST /sites/{site_id}/redirects` | Regeln anzeigen / neuen unfreigegebenen Entwurf anlegen; gleiche Website-Domain erforderlich |
 | Redirects | `PATCH /sites/{site_id}/redirects/{rule_id}` | Nur unfreigegebene Entwürfe bearbeiten |
 | Redirects | `POST /sites/{site_id}/redirects/{rule_id}/approve\|reject\|reopen` | Manuelle Entscheidung; Konflikte blockieren Freigabe |

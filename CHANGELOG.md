@@ -7,6 +7,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Optional Linux Docker overlay for JavaScript rendering with Playwright and sandboxed Chromium.
 
+### Added (URL-Portfolio)
+- Persistierte URL-Portfolio-Läufe (Migration `0021`) verbinden Crawl-, GSC-, optionale Matomo-/GA4- und Backlinkdaten je URL.
+- Transparente Website-, Verzeichnis- und Seitentyp-Mediane, Content-/Performance-Score beziehungsweise GSC-Fallback ohne erfundene Analytics-Werte.
+- Priorisierte Prüf-To-dos, CSV-/Excel-Export und idempotente Übergabe an SEO-Maßnahmen; keine automatische Löschung, Weiterleitung, Noindex-Änderung oder Veröffentlichung.
+- Der Crawler speichert sichtbare und strukturierte Datums-Kandidaten samt Quelle für künftige Aktualitätsbewertungen.
+
 ### Added (Google/Bing-Parität, #77)
 - Normalisierte Bing-Historie (`search_provider_rows`, Migration `0019`): Import aus Snapshots ist idempotent, der neuere Snapshot gewinnt, Konflikte werden gezählt, fehlende Werte bleiben leer. Wochenwerte bleiben Wochen.
 - Monitor-Art `bing` für den geplanten Abruf; Drosselung und erschöpftes Kontingent werden als eigener Fehler erkannt und gemeldet.

@@ -67,6 +67,7 @@ export const NAV: NavGroup[] = [
     { to: "/content", label: "Content-Optimierung", icon: i(PenLine) },
     { to: "/wdf-idf", label: "WDF*IDF", icon: i(Sigma) },
     { to: "/content-refresh", label: "Content-Refresh", icon: i(RefreshCw) },
+    { to: "/url-portfolio", label: "URL-Portfolio", icon: i(Target) },
     { to: "/content-gap", label: "Content-Gaps", icon: i(Layers) },
     { to: "/content-intelligence", label: "Content Intelligence", icon: i(TrendingUp) },
     { to: "/content-proposals", label: "Content-Entwürfe", icon: i(FilePen) },

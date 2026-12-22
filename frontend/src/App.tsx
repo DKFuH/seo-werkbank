@@ -24,6 +24,7 @@ const Keywords = lazy(() => import("./pages/Keywords"));
 const Serp = lazy(() => import("./pages/Serp"));
 const Content = lazy(() => import("./pages/Content"));
 const ContentRefresh = lazy(() => import("./pages/ContentRefresh"));
+const UrlPortfolio = lazy(() => import("./pages/UrlPortfolio"));
 const ContentGap = lazy(() => import("./pages/ContentGap"));
 const ContentIntelligence = lazy(() => import("./pages/ContentIntelligence"));
 const OpportunityValue = lazy(() => import("./pages/OpportunityValue"));
@@ -86,6 +87,7 @@ export default function App() {
             <Route path="/serp" element={<Serp />} />
             <Route path="/content" element={<Content />} />
             <Route path="/content-refresh" element={<ContentRefresh />} />
+            <Route path="/url-portfolio" element={<UrlPortfolio />} />
             <Route path="/content-gap" element={<ContentGap />} />
             <Route path="/content-intelligence" element={<ContentIntelligence />} />
             <Route path="/opportunity-value" element={<OpportunityValue />} />

@@ -55,6 +55,9 @@ Exporten und Fehlerbehebung.
   mit dem letzten Crawl, inklusive indexierbarer Seiten ohne Besuch.
 - **Content-Refresh** (`/content-refresh`): GSC-Query-URL-Chancen, redaktionelle Prüfhinweise und kopierbare Briefings;
   keine automatische Veröffentlichung. Details: [Content-Refresh](CONTENT_REFRESH.md).
+- **URL-Portfolio** (`/url-portfolio`): Crawl-, GSC-, optionale Matomo-/GA4- und Backlinkdaten pro URL zusammenführen,
+  gegen Website-, Verzeichnis- oder Seitentyp-Mediane bewerten und als vorsichtige Prüf-To-dos exportieren oder in eine
+  SEO-Maßnahme überführen. Fehlende Analytics- oder Backlinkdaten werden offengelegt und nicht als gemessene Null erfunden.
 - **Wirtschaftliche SEO-Chancen** (`/opportunity-value`): Nutzerdefinierte Lead-, Abschluss- und DB-Annahmen
   sowie manuelle Seitenrelevanz; Szenarien, keine Umsatzprognosen.
 - **SEO-Maßnahmen** (`/seo-work`): manuelles Tracking für redaktionelle Inhalte, Bewertungen,

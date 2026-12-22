@@ -281,6 +281,22 @@ Im geöffneten Crawl stehen unter anderem folgende Reiter zur Verfügung:
 
 **Template-Content-Erkennung:** Das Audit kann Seiten mit einem ungewöhnlich hohen Anteil gleicher Textpassagen auf anderen indexierbaren Seiten markieren. Dies ist ein **Hinweis zur manuellen Prüfung**, nicht ein automatischer Google-Penalty-Nachweis. Gemeinsame Navigations- und CTA-Blöcke werden bei der Erkennung teilweise herausgefiltert.
 
+### 7.1a URL-Portfolio: Inhalte priorisieren
+
+**Wo:** `Content → URL-Portfolio`
+
+1. Einen abgeschlossenen Crawl sicherstellen. Für Performance-Signale zusätzlich URL-bezogene Search-Console-Daten synchronisieren oder importieren.
+2. Optional Matomo oder GA4 verbinden. **Automatisch** nutzt Matomo, danach GA4; ohne erreichbare Analytics-Daten arbeitet der Lauf als GSC-Fallback und zeigt keinen erfundenen Gesamtscore.
+3. **Portfolio bewerten** starten. Der Lauf speichert Crawl, Zeiträume, Anbieter, Mediane und alle URL-Ergebnisse als Momentaufnahme.
+4. Zwischen **Gesamte Website**, **URL-Verzeichnis** und **Seitentyp** wechseln. Gruppen mit weniger als zehn indexierbaren URLs fallen auf den Website-Median zurück.
+5. Nach Alter, To-do und Datenabdeckung filtern. Eine Datenlücke bedeutet, dass mindestens eine benötigte Quelle für diese URL fehlt.
+6. Lösch-, Zusammenlegungs-, Weiterleitungs- oder Noindex-Hinweise immer an der Seite, der Suchintention und vorhandenen Backlinks kontrollieren. Ohne Backlinkdatensatz erzeugt die Werkbank bewusst keinen Löschhinweis.
+7. Mit **Prüfaufgabe** genau eine geplante SEO-Maßnahme anlegen oder die unveränderten Ergebnisse als CSV/Excel exportieren.
+
+**Berechnung:** Nur positive Werte indexierbarer HTML-Seiten bilden den Median. Im Vollmodus vergleicht der Content-Score Wortanzahl und interne Inlinks, der Performance-Score GSC-Klicks und Analytics-Sitzungen. Alter beeinflusst das To-do, nicht den Score. Ohne Analytics bleiben Content-Score und GSC-Interesse sichtbar, Performance- und Gesamtscore leer.
+
+**Grenze:** Das URL-Portfolio ist eine Vorsortierung und kein inhaltlicher Qualitätsnachweis. Es löscht nichts, ändert keine Canonicals oder Weiterleitungen und veröffentlicht keine Texte. Bei älteren Crawls kann das sichtbare Inhaltsdatum fehlen; der nächste Crawl speichert sichtbare `<time>`-, JSON-LD- und Open-Graph-Datumsangaben mit Herkunft.
+
 ### 7.2 Interne Links
 
 **Wo:** `Analyse → Interne Verlinkung`

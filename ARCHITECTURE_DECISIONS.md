@@ -100,3 +100,13 @@ SearXNG (AGPL) is only ever contacted over HTTP as a separate service.
 5. *Secure defaults over convenience.* Registration is closed after the first account; Compose publishes on `127.0.0.1`.
 **Trade-offs.** Users lose regular expressions in crawl filters; teams must opt in to self-service sign-up; there is still no
 per-session revocation. See `docs/SECURITY_REVIEW.md`.
+
+## ADR-017: URL portfolio results are immutable review snapshots
+**Decision.** A URL-portfolio run reads one completed crawl plus measured/imported provider data, evaluates every URL through one pure
+scoring interface, and persists the resulting rows and provenance. Missing analytics disable the performance/total score; missing
+backlink coverage blocks deletion/redirect recommendations. Suggested actions can only create a planned review item.
+**Why.** Live provider calls must not silently change a table or export between page loads, and destructive content-pruning advice needs
+reproducible evidence and a human decision. Persisting the derived snapshot also keeps filtering and exports independent of provider
+availability after the run.
+**Trade-off.** Runs duplicate derived per-URL values and consume database space until the user deletes them. A new crawl or data sync
+requires a new run; previous runs are intentionally not rewritten.

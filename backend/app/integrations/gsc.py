@@ -413,7 +413,10 @@ def ranking_pages(db: Session, site_id: int, queries: list[str], days: int = 90)
     cond = [GscRow.site_id == site_id, GscRow.dataset == "query_page", GscRow.query.isnot(None), GscRow.page.isnot(None)]
     latest = db.scalar(select(func.max(GscRow.day)).where(*cond))
     if latest is not None:
-        cond.append(GscRow.day >= latest - timedelta(days=days))
+        # Undated CSV exports cannot be assigned to the rolling window, but
+        # remain valid current evidence and must not disappear merely because
+        # the same project also contains dated API/export rows.
+        cond.append(GscRow.day.is_(None) | (GscRow.day >= latest - timedelta(days=days)))
     rows = db.execute(
         select(func.lower(GscRow.query), GscRow.page, func.sum(GscRow.clicks), func.sum(GscRow.impressions),
                func.sum(GscRow.position * GscRow.impressions) / func.nullif(func.sum(GscRow.impressions), 0))

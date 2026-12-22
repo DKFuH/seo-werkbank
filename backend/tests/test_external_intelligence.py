@@ -112,3 +112,22 @@ def test_ga4_data_api_uses_real_provider_response(monkeypatch):
     assert result["metrics"]["conversions"] == 3
     assert result["source"] == "google_analytics_data_api"
     assert "temporary" not in str(result)
+
+
+def test_ga4_landing_pages_returns_absolute_measured_sessions(monkeypatch):
+    async def mock_post(self, url, **kwargs):
+        request = httpx.Request("POST", url)
+        if url == ext.GA4_OAUTH_ENDPOINT:
+            return httpx.Response(200, json={"access_token": "temporary"}, request=request)
+        assert kwargs["json"]["dimensions"] == [{"name": "landingPagePlusQueryString"}]
+        return httpx.Response(200, json={"rowCount": 2, "rows": [
+            {"dimensionValues": [{"value": "/ratgeber/a/?x=1"}], "metricValues": [{"value": "12"}]},
+            {"dimensionValues": [{"value": "/kontakt/"}], "metricValues": [{"value": "3"}]},
+        ]}, request=request)
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_post)
+    monkeypatch.setattr(ext.jwt, "encode", lambda *args, **kwargs: "signed-jwt")
+    import asyncio
+    result = asyncio.run(ext.ga4_landing_pages({
+        "property_id": "12345", "client_email": "reader@example.org", "private_key": "mock-key",
+    }, site_url="https://example.org/", days=180))
+    assert result == {"https://example.org/ratgeber/a/?x=1": 12.0, "https://example.org/kontakt/": 3.0}

@@ -149,7 +149,7 @@ def mark_interrupted_jobs() -> None:
     import tempfile
     from pathlib import Path
 
-    from .models import Crawl, LogImport  # local import to avoid a cycle
+    from .models import Crawl, LogImport, UrlPortfolioRun  # local import to avoid a cycle
 
     interrupted_imports: set[int] = set()
     with session_scope() as db:
@@ -161,6 +161,8 @@ def mark_interrupted_jobs() -> None:
                 job.result = {"partial_output": partial, "incomplete": True, "stop_reason": "interrupted"} if partial else {}
         for crawl in db.query(Crawl).filter(Crawl.status.in_(("queued", "running"))):
             crawl.status, crawl.error, crawl.finished_at = "failed", "Durch Serverneustart unterbrochen", utcnow()
+        for run in db.query(UrlPortfolioRun).filter(UrlPortfolioRun.status.in_(("queued", "running"))):
+            run.status, run.error, run.finished_at = "failed", "Durch Serverneustart unterbrochen", utcnow()
         for record in db.query(LogImport).filter(LogImport.state == "processing"):
             interrupted_imports.add(record.id)
             record.state = "failed"  # failed imports can be deleted or uploaded again

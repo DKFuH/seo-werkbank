@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from urllib.parse import urlsplit
 
 import lxml.html
@@ -42,6 +43,8 @@ class ParsedPage:
     twitter: dict[str, str] = field(default_factory=dict)
     jsonld: list = field(default_factory=list)  # parsed JSON-LD documents
     jsonld_errors: list[str] = field(default_factory=list)
+    content_date: dict | None = None  # chosen {value, source, confidence}
+    content_date_candidates: list[dict] = field(default_factory=list)
     microdata_types: list[str] = field(default_factory=list)
     lang: str | None = None
     viewport: str | None = None
@@ -84,6 +87,17 @@ class ParsedPage:
 
 def clean(text: str | None) -> str:
     return _WS.sub(" ", text or "").strip()
+
+
+def _valid_content_date(value: object) -> str | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return text
 
 
 def detect_encoding(body: bytes, content_type_header: str = "") -> str:
@@ -205,7 +219,7 @@ def parse_html(body: bytes, url: str, content_type_header: str = "", *, link_con
             page.viewport = content
         elif name.startswith("twitter:"):
             page.twitter.setdefault(name, content)
-        if prop.startswith("og:"):
+        if prop.startswith(("og:", "article:")):
             page.og.setdefault(prop, content)
         elif prop.startswith("twitter:"):
             page.twitter.setdefault(prop, content)
@@ -328,6 +342,26 @@ def parse_html(body: bytes, url: str, content_type_header: str = "", *, link_con
         except json.JSONDecodeError as exc:
             page.jsonld_errors.append(f"Ungültiges JSON-LD: {exc.msg} (Zeile {exc.lineno}, Spalte {exc.colno})")
     page.jsonld = page.jsonld[:60]
+    candidates: list[dict] = []
+    for element in doc.xpath("//main//time[@datetime] | //article//time[@datetime]"):
+        value = _valid_content_date(element.get("datetime"))
+        if value:
+            candidates.append({"value": value, "source": "visible_time", "confidence": "high"})
+    for node in page.jsonld:
+        if not isinstance(node, dict):
+            continue
+        for name in ("dateModified", "datePublished"):
+            value = _valid_content_date(node.get(name))
+            if value:
+                candidates.append({"value": value, "source": f"jsonld:{name}", "confidence": "medium"})
+    for name in ("article:modified_time", "article:published_time"):
+        value = _valid_content_date(page.og.get(name))
+        if value:
+            candidates.append({"value": value, "source": f"og:{name}", "confidence": "low"})
+    # Preserve source order: visible dates describe what readers see; metadata
+    # can change after technical edits and is therefore only a fallback.
+    page.content_date_candidates = list({(c["value"], c["source"]): c for c in candidates}.values())[:20]
+    page.content_date = page.content_date_candidates[0] if page.content_date_candidates else None
     page.microdata_types = list(dict.fromkeys(
         el.get("itemtype").strip() for el in doc.xpath("//*[@itemscope][@itemtype]")
     ))[:40]

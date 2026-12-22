@@ -89,6 +89,59 @@ class Crawl(Base):
     site: Mapped[Site] = relationship(back_populates="crawls")
 
 
+class UrlPortfolioRun(Base):
+    """Immutable snapshot of one per-URL portfolio evaluation."""
+
+    __tablename__ = "url_portfolio_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    crawl_id: Mapped[int] = mapped_column(ForeignKey("crawls.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    medians: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class UrlPortfolioRow(Base):
+    """One stable URL result belonging to a :class:`UrlPortfolioRun`."""
+
+    __tablename__ = "url_portfolio_rows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("url_portfolio_runs.id", ondelete="CASCADE"), index=True)
+    page_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    work_item_id: Mapped[int | None] = mapped_column(ForeignKey("seo_work_items.id", ondelete="SET NULL"), nullable=True)
+    url: Mapped[str] = mapped_column(String(2048))
+    directory: Mapped[str] = mapped_column(String(500), default="/")
+    page_type: Mapped[str] = mapped_column(String(30), default="page")
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    indexable: Mapped[bool] = mapped_column(Boolean, default=False)
+    age_bucket: Mapped[str] = mapped_column(String(30), default="evergreen_or_unknown")
+    content_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    content_date_source: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    word_count: Mapped[int] = mapped_column(Integer, default=0)
+    inlinks: Mapped[int] = mapped_column(Integer, default=0)
+    gsc_clicks: Mapped[float] = mapped_column(Float, default=0)
+    gsc_impressions: Mapped[float] = mapped_column(Float, default=0)
+    analytics_sessions: Mapped[float | None] = mapped_column(Float, nullable=True)
+    backlinks_live: Mapped[int] = mapped_column(Integer, default=0)
+    backlinks_unverified: Mapped[int] = mapped_column(Integer, default=0)
+    interest: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    scores: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    todo_code: Mapped[str] = mapped_column(String(60))
+    todo: Mapped[str] = mapped_column(String(500))
+    todo_rule: Mapped[int] = mapped_column(Integer)
+    data_complete: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    __table_args__ = (
+        Index("ix_url_portfolio_rows_run_todo", "run_id", "todo_code"),
+        Index("ix_url_portfolio_rows_run_directory", "run_id", "directory"),
+    )
+
+
 class Page(Base):
     """One crawled URL (HTML page, redirect, asset or failed request)."""
 

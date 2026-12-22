@@ -93,7 +93,8 @@ def test_auth_required_everywhere(client):
             continue
         for method in ops:
             url = path.replace("{site_id}", "1").replace("{crawl_id}", "1").replace("{page_id}", "1").replace("{rule_id}", "x") \
-                .replace("{job_id}", "1").replace("{monitor_id}", "1").replace("{competitor_id}", "1").replace("{result_id}", "1").replace("{other_id}", "1")
+                .replace("{job_id}", "1").replace("{monitor_id}", "1").replace("{competitor_id}", "1").replace("{result_id}", "1").replace("{other_id}", "1") \
+                .replace("{backlink_id}", "1")
             r = client.request(method.upper(), url)
             assert r.status_code == 401, f"{method.upper()} {path} answered {r.status_code} without credentials"
             checked += 1

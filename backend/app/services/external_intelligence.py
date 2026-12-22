@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import base64
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 import jwt
@@ -48,7 +48,7 @@ def status(db, provider: str, owner_id: int, site_id: int) -> dict:
             "note": "Konfiguration vorhanden, Live-Zugriff und Berechtigungen noch nicht garantiert."}
 
 
-async def ga4_overview(settings: dict, *, days: int = 28) -> dict:
+async def _ga4_access_token(settings: dict, client: httpx.AsyncClient) -> str:
     property_id = settings["property_id"]
     if not property_id.isdigit():
         raise ProviderError("GA4-Property-ID muss numerisch sein")
@@ -59,14 +59,20 @@ async def ga4_overview(settings: dict, *, days: int = 28) -> dict:
         assertion = jwt.encode(claim, settings["private_key"], algorithm="RS256")
     except Exception as exc:
         raise ProviderError("Ungültiger GA4-Service-Account-Schlüssel") from exc
+    token_res = await client.post(GA4_OAUTH_ENDPOINT, data={
+        "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": assertion})
+    if token_res.status_code != 200:
+        raise ProviderError(f"Google OAuth verweigert Token (HTTP {token_res.status_code}). Berechtigung prüfen.")
+    token = token_res.json().get("access_token")
+    if not token:
+        raise ProviderError("Google OAuth hat keinen Access-Token geliefert")
+    return token
+
+
+async def ga4_overview(settings: dict, *, days: int = 28) -> dict:
+    property_id = settings["property_id"]
     async with httpx.AsyncClient(timeout=35) as client:
-        token_res = await client.post(GA4_OAUTH_ENDPOINT, data={
-            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": assertion})
-        if token_res.status_code != 200:
-            raise ProviderError(f"Google OAuth verweigert Token (HTTP {token_res.status_code}). Berechtigung prüfen.")
-        token = token_res.json().get("access_token")
-        if not token:
-            raise ProviderError("Google OAuth hat keinen Access-Token geliefert")
+        token = await _ga4_access_token(settings, client)
         payload = {"dateRanges": [{"startDate": f"{days}daysAgo", "endDate": "yesterday"}],
                    "metrics": [{"name": name} for name in ("sessions", "activeUsers", "screenPageViews", "conversions")]}
         response = await client.post(f"{GA4_API}/{property_id}:runReport",
@@ -85,6 +91,43 @@ async def ga4_overview(settings: dict, *, days: int = 28) -> dict:
     return {"source": "google_analytics_data_api", "property_id": property_id,
             "days": days, "metrics": result,
             "note": "Aggregierte GA4-Messwerte, nicht mit GSC-Klicks gleichzusetzen."}
+
+
+async def ga4_landing_pages(settings: dict, *, site_url: str, days: int = 180, max_rows: int = 200_000) -> dict[str, float]:
+    """Return measured GA4 landing-page sessions, paginated and keyed by absolute URL."""
+    property_id = settings["property_id"]
+    rows: dict[str, float] = {}
+    offset, limit = 0, 10_000
+    async with httpx.AsyncClient(timeout=60) as client:
+        token = await _ga4_access_token(settings, client)
+        while offset < max_rows:
+            payload = {
+                "dateRanges": [{"startDate": f"{days}daysAgo", "endDate": "yesterday"}],
+                "dimensions": [{"name": "landingPagePlusQueryString"}],
+                "metrics": [{"name": "sessions"}],
+                "limit": limit,
+                "offset": offset,
+            }
+            response = await client.post(f"{GA4_API}/{property_id}:runReport", json=payload,
+                                         headers={"Authorization": f"Bearer {token}"})
+            if response.status_code != 200:
+                raise ProviderError(f"GA4 Data API meldet HTTP {response.status_code}")
+            data = response.json()
+            batch = data.get("rows") or []
+            for item in batch:
+                dimension = ((item.get("dimensionValues") or [{}])[0].get("value") or "").strip()
+                if not dimension or dimension == "(not set)":
+                    continue
+                try:
+                    sessions = float((item.get("metricValues") or [{}])[0].get("value") or 0)
+                except (TypeError, ValueError):
+                    continue
+                url = urljoin(site_url.rstrip("/") + "/", dimension.lstrip("/"))
+                rows[url] = rows.get(url, 0.0) + sessions
+            offset += len(batch)
+            if len(batch) < limit or offset >= int(data.get("rowCount") or offset):
+                break
+    return rows
 
 
 async def clarity_overview(settings: dict, *, days: int = 3) -> dict:
