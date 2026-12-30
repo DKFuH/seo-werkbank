@@ -18,7 +18,8 @@ type Decay = {
 type Cannibal = {
   query: string;
   impressions: number;
-  urls: { url: string; impression_share: number; before: Metric; after: Metric }[];
+  urls: { url: string; impression_share: number; clicks: number; position: number | null; before: Metric; after: Metric }[];
+  watch: boolean;
   previous_leader: string | null;
   current_leader: string | null;
   leader_changed: boolean;
@@ -515,6 +516,7 @@ export default function ContentIntelligence() {
                   {data.cannibalisation.map((item) => (
                     <div className="border-b py-3 text-sm dark:border-slate-800" key={item.query}>
                       <strong>{item.query}</strong> · {fmt(item.impressions)} Impressionen
+                      {item.watch && <p className="text-xs text-slate-500">Beobachten: eine URL rankt in den Top 3.</p>}
                       {item.leader_changed && <p className="font-medium text-amber-600">Die meistgezeigte URL hat zwischen den Zeitfenstern gewechselt.</p>}
                       <div className="mt-2 space-y-1">
                         {item.urls.map((u) => (
@@ -522,7 +524,7 @@ export default function ContentIntelligence() {
                             <a href={u.url} target="_blank" rel="noreferrer" className="underline">
                               {u.url}
                             </a>{" "}
-                            · Anteil {fmt(u.impression_share * 100)} % · {fmt(u.before.impressions)} → {fmt(u.after.impressions)} Impressionen
+                            · Anteil {fmt(u.impression_share * 100)} % · {fmt(u.before.impressions)} → {fmt(u.after.impressions)} Impressionen · {fmt(u.clicks)} Klicks · Position {u.position ?? "–"}
                           </p>
                         ))}
                       </div>
