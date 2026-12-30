@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip } from "recharts";
 import {
   Badge, Button, Card, chartColors, type Column, DataBadge, DataTable, EmptyState, ErrorBox, ExportMenu, Modal, NeedsCrawl, Notice,
-  PageHeader, Pagination, ProgressBar, SearchInput, Select, Spinner, Stat, StatusCode, Tabs, Url,
+  PageHeader, Pagination, ProgressBar, SearchInput, Select, Spinner, Stat, StatusCode, Tabs, Url, useFilter
 } from "../components/ui";
 import { CsvImportButton, type ImportFields } from "../components/CsvImport";
 import { api } from "../lib/api";
@@ -98,6 +98,7 @@ function BacklinkIntelligence({ siteId }: { siteId: number }) {
     queryKey: ["backlinks", siteId, "intelligence"],
     queryFn: () => api.get(`/sites/${siteId}/backlinks/intelligence`),
   });
+  const [targets, targetFilter, filteringTargets] = useFilter<TargetEvidence>(query.data?.targets ?? []);
   if (query.error) return <ErrorBox error={query.error} onRetry={() => query.refetch()} />;
   if (!query.data) return <Spinner />;
   const data = query.data;
@@ -122,8 +123,9 @@ function BacklinkIntelligence({ siteId }: { siteId: number }) {
       </div>
     </Card>}
     <Card title="Quellenreferenzen je Zielseite" description="Bis zu 100 Zielseiten, sortiert nach bestätigten Referenzen." padded={false}>
-      <DataTable columns={columns} rows={data.targets} rowKey={(row) => row.url}
-        empty={<EmptyState title="Noch keine geprüften Linkvorkommen" description="Starte eine Linkprüfung, um die Zielseiten auszuwerten." />} />
+      {targetFilter}
+      <DataTable columns={columns} rows={targets} rowKey={(row) => row.url}
+        empty={filteringTargets ? undefined : <EmptyState title="Noch keine geprüften Linkvorkommen" description="Starte eine Linkprüfung, um die Zielseiten auszuwerten." />} />
     </Card>
   </div>;
 }

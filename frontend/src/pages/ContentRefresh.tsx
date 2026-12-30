@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { BusinessBadges, BusinessProfileCard, type BusinessSignal } from "../components/BusinessWeighting";
-import { Badge, Button, Card, EmptyState, ErrorBox, PageHeader, Select, Spinner, Stat } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBox, PageHeader, Select, Spinner, Stat, useFilter } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtInt, fmtNum, fmtPct, shortUrl } from "../lib/format";
@@ -46,6 +46,7 @@ export default function ContentRefresh() {
     enabled: !!site?.id,
   });
   const d = result.data;
+  const [shownPages, pageFilter] = useFilter(d?.pages ?? []);
   const copyBrief = async (page: RefreshPage) => {
     const brief = ["Content-Refresh-Briefing (manuell prüfen)", `URL: ${page.url}`,
       ...page.queries.map((q) => ["", `GSC-Suchanfrage: ${q.query}`,
@@ -96,7 +97,8 @@ export default function ContentRefresh() {
           {d.truncated && <p className="mt-2 text-sm font-medium">Die Analyse ist auf die 10.000 meistgesehenen Query-URL-Paare begrenzt.</p>}
         </Card>
         {d.pages.length === 0 && <Card><EmptyState title="Keine passende Chance gefunden" description="In diesem Zeitraum liegen keine Query-URL-Paare mit mindestens 20 Impressionen und auffälliger Rankingposition oder CTR vor." /></Card>}
-        {d.pages.map((page) => <Card key={page.url} title={page.title || shortUrl(page.url, site?.url)}
+        {pageFilter}
+        {shownPages.map((page) => <Card key={page.url} title={page.title || shortUrl(page.url, site?.url)}
           description={page.url} actions={<div className="flex flex-wrap gap-2">
             <Button onClick={() => void copyBrief(page)}>{copied === page.url ? "Briefing kopiert" : "Briefing kopieren"}</Button>
             {typeof adopted[page.url] === "number"

@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
   Badge, Button, Card, chartColors, Checkbox, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, Modal, NeedsCrawl, Notice,
-  PageHeader, Pagination, ProgressBar, SearchInput, Select, Spinner, Stat, Tabs, Url,
+  PageHeader, Pagination, ProgressBar, SearchInput, Select, Spinner, Stat, Tabs, Url, useFilter
 } from "../components/ui";
 import { CsvImportButton, type ImportFields } from "../components/CsvImport";
 import { api, ApiError } from "../lib/api";
@@ -288,11 +288,13 @@ type InsightTab = "opportunities" | "declining_queries" | "declining_pages" | "n
 
 function PagedTable({ columns, rows, rowKey, empty }: { columns: Column<any>[]; rows: any[]; rowKey: (r: any, i: number) => string | number; empty: ReactNode }) {
   const [page, setPage] = useState(1);
+  const [shown, filterBox] = useFilter(rows, () => setPage(1));
   if (!rows.length) return <>{empty}</>;
   return (
     <>
-      <DataTable dense columns={columns} rows={rows.slice((page - 1) * PER_PAGE, page * PER_PAGE)} rowKey={rowKey} />
-      <Pagination page={page} perPage={PER_PAGE} total={rows.length} onPage={setPage} />
+      {filterBox}
+      <DataTable dense columns={columns} rows={shown.slice((page - 1) * PER_PAGE, page * PER_PAGE)} rowKey={rowKey} />
+      <Pagination page={page} perPage={PER_PAGE} total={shown.length} onPage={setPage} />
     </>
   );
 }

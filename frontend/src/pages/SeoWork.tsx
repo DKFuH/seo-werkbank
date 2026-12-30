@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Textarea } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Textarea, useFilter } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtDate, fmtInt, fmtNum, shortUrl } from "../lib/format";
@@ -65,6 +65,7 @@ export default function SeoWork() {
     onSuccess: () => void qc.invalidateQueries({ queryKey }) });
   const remove = useMutation({ mutationFn: (id: number) => api.del("/sites/" + site!.id + "/seo-work/" + id),
     onSuccess: () => void qc.invalidateQueries({ queryKey }) });
+  const [items, itemFilter] = useFilter((list.data?.items ?? []).filter((i) => filter === "all" || i.kind === filter));
   return <div className="space-y-4">
     <PageHeader title="SEO-Maßnahmenverwaltung" description="Technische und redaktionelle Maßnahmen mit Priorität, Fälligkeit, Status und Messung nachvollziehbar bearbeiten." />
     <Card title="Neuen Vorgang dokumentieren">
@@ -96,8 +97,9 @@ export default function SeoWork() {
     </Card>
     {list.isLoading && <Card><Spinner /></Card>}
     {list.error && <ErrorBox error={list.error} onRetry={() => list.refetch()} />}
-    {list.data?.items.filter((i) => filter === "all" || i.kind === filter).length === 0 && <Card><EmptyState title="Keine Vorgänge erfasst" /></Card>}
-    {list.data?.items.filter((i) => filter === "all" || i.kind === filter).map((item) => <Card key={item.id} title={item.title}
+    {itemFilter}
+    {list.data && items.length === 0 && <Card><EmptyState title="Keine passenden Vorgänge" /></Card>}
+    {items.map((item) => <Card key={item.id} title={item.title}
       description={labels[item.kind] + " · aktualisiert " + fmtDate(item.updated_at)}
       actions={<Button size="sm" variant="ghost" disabled={remove.isPending}
         onClick={() => { if (window.confirm("Diesen Vorgang einschließlich Messungen löschen?")) remove.mutate(item.id); }}>Löschen</Button>}>
