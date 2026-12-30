@@ -5,6 +5,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Kannibalisierung: Search Console, Content Intelligence und Bing nutzen dieselbe Regel (je URL mindestens 15 % und 20 Impressionen). Klicks und Position je URL sichtbar; Fälle mit einer URL in den Top 3 sind als „Beobachten“ markiert.
+- Search Intent Intelligence: mandantengetrennte Keyword-/GSC-/Bing-Klassifizierung mit kostenlosen DE/EN-Regeln, optionalem DataForSEO Search Intent API, 90-Tage-Cache, manuellem Override und Intent-Filtern im Ranktracker. Migration 0023. Kein automatischer kostenpflichtiger Abruf.
+
 ## [0.5.0] - 2026-12-22 - SEO-Werkbank
 
 Erste eigenständige Version der SEO-Werkbank seit dem Fork von OpenSEOSuite 0.1.0. Sie fasst rund 190 Commits zusammen: Prioritäten-Center, URL-Portfolio, Business-Gewichtung und Content-Aufgaben mit automatischer Wirkungsmessung, Google/Bing-Parität, MCP-Server mit bestätigungspflichtigen Aktionen, Docker-Wartung mit geprüftem Backup sowie überarbeitete KI-Funktionen. Datenbankmigrationen laufen bis `0022`; Updates sichern vorher per Wartungsfunktion.

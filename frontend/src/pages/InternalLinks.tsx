@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
   Badge, Button, Card, chartColors, type Column, DataTable, EmptyState, ErrorBox, Input, NeedsCrawl, Notice, PageHeader, Pagination,
-  Spinner, Stat, StatusCode, Tabs, Url,
+  Spinner, Stat, StatusCode, Tabs, Url, useFilter
 } from "../components/ui";
 import { PaginationPanel } from "../components/AdvancedSeoPanels";
 import { api } from "../lib/api";
@@ -41,6 +41,7 @@ function PagesTable({ rows, crawlId, base, empty }: { rows: any[]; crawlId: numb
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const perPage = 25;
+  const [shown, filterBox, filtering] = useFilter(rows, () => setPage(1));
   const columns: Column<any>[] = [
     {
       key: "url", header: "URL", render: (r) => (
@@ -58,9 +59,10 @@ function PagesTable({ rows, crawlId, base, empty }: { rows: any[]; crawlId: numb
   ];
   return (
     <>
-      <DataTable columns={columns} rows={rows.slice((page - 1) * perPage, page * perPage)} rowKey={(r) => r.id}
-        onRowClick={(r) => navigate(`/pages/${crawlId}/${r.id}`)} empty={<EmptyState title={empty.title} description={empty.description} />} />
-      {rows.length > 0 && <Pagination page={page} perPage={perPage} total={rows.length} onPage={setPage} />}
+      {filterBox}
+      <DataTable columns={columns} rows={shown.slice((page - 1) * perPage, page * perPage)} rowKey={(r) => r.id}
+        onRowClick={(r) => navigate(`/pages/${crawlId}/${r.id}`)} empty={filtering ? undefined : <EmptyState title={empty.title} description={empty.description} />} />
+      {shown.length > 0 && <Pagination page={page} perPage={perPage} total={shown.length} onPage={setPage} />}
     </>
   );
 }
@@ -450,6 +452,7 @@ function Opportunities({ crawlId, base }: { crawlId: number; base?: string }) {
   const q = useQuery({ queryKey: ["link-opportunities", crawlId], queryFn: () => api.get(`/crawls/${crawlId}/link-opportunities`, { limit: 200 }) });
   const [page, setPage] = useState(1);
   const perPage = 25;
+  const [shown, filterBox, filtering] = useFilter<any>(q.data?.items ?? [], () => setPage(1));
   if (q.isLoading) return <Spinner label="Suche nach Linkchancen…" />;
   if (q.error) return <div className="p-4"><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>;
   const items: any[] = q.data?.items ?? [];
@@ -477,11 +480,12 @@ function Opportunities({ crawlId, base }: { crawlId: number; base?: string }) {
   return (
     <>
       {q.data?.method && <div className="border-b border-slate-100 p-4 dark:border-slate-800"><Notice>{q.data.method}</Notice></div>}
-      <DataTable columns={columns} rows={items.slice((page - 1) * perPage, page * perPage)} rowKey={(r, i) => `${r.source_url}|${r.target_url}|${i}`}
-        empty={<EmptyState title="Keine Linkchancen gefunden" description="Keine indexierbare Seite erwähnt das Thema einer anderen, ohne sie schon zu verlinken." />} />
-      {items.length > 0 && (
+      {filterBox}
+      <DataTable columns={columns} rows={shown.slice((page - 1) * perPage, page * perPage)} rowKey={(r, i) => `${r.source_url}|${r.target_url}|${i}`}
+        empty={filtering ? undefined : <EmptyState title="Keine Linkchancen gefunden" description="Keine indexierbare Seite erwähnt das Thema einer anderen, ohne sie schon zu verlinken." />} />
+      {shown.length > 0 && (
         <div className="flex flex-wrap items-center justify-between">
-          <Pagination page={page} perPage={perPage} total={items.length} onPage={setPage} />
+          <Pagination page={page} perPage={perPage} total={shown.length} onPage={setPage} />
           {q.data.total > items.length && <span className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">Top {fmtInt(items.length)} von {fmtInt(q.data.total)} Vorschlägen</span>}
         </div>
       )}
@@ -493,6 +497,7 @@ function Opportunities({ crawlId, base }: { crawlId: number; base?: string }) {
 function ContextualLinkOpportunities({ crawlId, base }: { crawlId: number; base?: string }) {
   const q = useQuery({ queryKey: ["contextual-link-opportunities", crawlId],
     queryFn: () => api.get("/crawls/" + crawlId + "/link-opportunities/context", { limit: 50 }) });
+  const [shown, filterBox] = useFilter<any>(q.data?.items ?? []);
   if (q.isLoading) return <Spinner label="Linktexte werden geprüft…" />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const items: any[] = q.data?.items ?? [];
@@ -501,8 +506,9 @@ function ContextualLinkOpportunities({ crawlId, base }: { crawlId: number; base?
       Das ist ein lexikalischer Treffer und kein Beweis, dass ein Link inhaltlich passt.</Notice>
     {q.data?.truncated && <p className="mt-2 text-xs text-amber-700">Mehr Vorschläge vorhanden als geprüft; Auswahl auf die ersten 500 begrenzt.</p>}
     {!items.length && <EmptyState title="Keine zusammenhängenden Textstellen gefunden" description="Die bestehenden Linkchancen enthalten keine ausreichend kurze gemeinsame Textpassage." />}
+    {filterBox}
     <ul className="mt-3 space-y-3">
-      {items.map((item) => <li key={item.source_url + "|" + item.target_url} className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
+      {shown.map((item) => <li key={item.source_url + "|" + item.target_url} className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
         <div className="flex flex-wrap items-center gap-2">
           <Url href={item.source_url} label={shortUrl(item.source_url, base)} />
           <ArrowRight className="h-3 w-3 text-slate-400" />
@@ -525,6 +531,7 @@ export default function InternalLinks() {
   const q = useQuery({ queryKey: ["internal-links", crawlId], queryFn: () => api.get(`/crawls/${crawlId}/internal-links`), enabled: !!crawlId });
 
   const header = <PageHeader title="Interne Verlinkung" description="Wie Linkkraft durch die Website fließt: welche Seiten gut verlinkt, welche vergraben oder verwaist sind und wo ein Link fehlt." />;
+  const [shownAnchors, anchorFilter, filteringAnchors] = useFilter<any>(q.data?.anchors ?? []);
   if (!crawlId) return <>{header}<NeedsCrawl hasSite={!!site} running={!!site?.active_crawl} /></>;
   if (q.isLoading) return <>{header}<Spinner /></>;
   if (q.error) return <>{header}<ErrorBox error={q.error} onRetry={() => q.refetch()} /></>;
@@ -610,8 +617,9 @@ export default function InternalLinks() {
       )}
       {tab === "anchors" && (
         <Card padded={false} title="Interne Ankertexte" description="Die 100 häufigsten Ankertexte interner Links">
-          <DataTable columns={anchorColumns} rows={anchors} rowKey={(a, i) => `${a.anchor}-${i}`} dense
-            empty={<EmptyState title="Keine Ankertexte erfasst" description="Der Crawl hat keine internen Links mit Ankertext gefunden." />} />
+          {anchorFilter}
+          <DataTable columns={anchorColumns} rows={shownAnchors} rowKey={(a, i) => `${a.anchor}-${i}`} dense
+            empty={filteringAnchors ? undefined : <EmptyState title="Keine Ankertexte erfasst" description="Der Crawl hat keine internen Links mit Ankertext gefunden." />} />
         </Card>
       )}
       {tab === "opportunities" && (

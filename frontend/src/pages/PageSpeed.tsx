@@ -159,7 +159,7 @@ function CategoryIssues({ issues }: { issues: Record<string, any[]> }) {
   return (
     <Card title="Nicht bestandene Prüfungen nach Kategorie" description="Bestanden/nicht bestanden außerhalb der Performance-Kategorie">
       <Tabs value={active} onChange={setTab} tabs={cats.map(([id, label]) => ({ id, label, count: issues[id].length }))} />
-      {list.length === 0 ? <Notice tone="success">No failed {titleCase(active).toLowerCase()} audits.</Notice> : (
+      {list.length === 0 ? <Notice tone="success">Alle Prüfungen dieser Kategorie sind bestanden.</Notice> : (
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {list.map((a) => (
             <li key={a.id} className="py-2.5">

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, errorMessage } from "../lib/api";
 import { useSite } from "../lib/context";
-import { Button, Card, EmptyState, ErrorBox, Input, Notice, PageHeader, Spinner } from "../components/ui";
+import { Button, Card, EmptyState, ErrorBox, Input, Notice, PageHeader, Spinner, useFilter } from "../components/ui";
 
 type Rule = {
   id: number; source_url: string; target_url: string; status_code: number;
@@ -40,6 +40,7 @@ export default function Redirects() {
     queryKey: ["redirect-simulation", siteId], enabled: false,
     queryFn: () => api.post(`${base}/simulate`),
   });
+  const [rules, ruleFilter] = useFilter(query.data ?? []);
   if (!siteId) return <EmptyState title="Website auswählen" />;
   return <div className="space-y-5">
     <PageHeader title="Weiterleitungsverwaltung" description="Vorschläge prüfen, simulieren und nach Freigabe exportieren. Es werden keine Serverregeln automatisch installiert." />
@@ -63,9 +64,9 @@ export default function Redirects() {
     <Card title="Regeln und Entscheidungen">
       {query.isLoading ? <Spinner /> : query.error ? <ErrorBox error={query.error} onRetry={() => query.refetch()} /> :
         !(query.data ?? []).length ? <p className="text-sm text-slate-500">Noch keine Vorschläge vorhanden.</p> :
-        <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>
+        <div className="overflow-x-auto">{ruleFilter}<table className="w-full text-left text-sm"><thead><tr>
           <th className="p-2">Quelle</th><th className="p-2">Ziel</th><th className="p-2">Status</th><th className="p-2">Bewertung</th><th className="p-2">Aktion</th>
-        </tr></thead><tbody>{query.data?.map((r) => <tr key={r.id} className="border-t border-slate-200 dark:border-slate-800">
+        </tr></thead><tbody>{rules.map((r) => <tr key={r.id} className="border-t border-slate-200 dark:border-slate-800">
           <td className="break-all p-2">{r.source_url}</td><td className="break-all p-2">{r.target_url}</td>
           <td className="p-2">{r.status_code} · {r.state}</td>
           <td className="p-2">{r.origin}{r.confidence != null ? ` · ${Math.round(r.confidence * 100)}% Ähnlichkeit` : ""}<p className="text-xs text-slate-500">{r.note}</p></td>

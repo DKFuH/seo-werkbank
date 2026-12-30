@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Textarea } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Textarea, useFilter } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
-import { fmtDate, fmtInt, fmtNum, shortUrl } from "../lib/format";
+import { fmtDate, fmtInt, fmtNum, shortUrl, titleCase } from "../lib/format";
 
 type Kind = "technical" | "content" | "review" | "publication" | "local" | "competitor";
 type WorkItem = { id: number; title: string; kind: Kind; status: string; target_url: string | null; source_url: string | null;
@@ -65,6 +65,7 @@ export default function SeoWork() {
     onSuccess: () => void qc.invalidateQueries({ queryKey }) });
   const remove = useMutation({ mutationFn: (id: number) => api.del("/sites/" + site!.id + "/seo-work/" + id),
     onSuccess: () => void qc.invalidateQueries({ queryKey }) });
+  const [items, itemFilter] = useFilter((list.data?.items ?? []).filter((i) => filter === "all" || i.kind === filter));
   return <div className="space-y-4">
     <PageHeader title="SEO-Maßnahmenverwaltung" description="Technische und redaktionelle Maßnahmen mit Priorität, Fälligkeit, Status und Messung nachvollziehbar bearbeiten." />
     <Card title="Neuen Vorgang dokumentieren">
@@ -96,17 +97,18 @@ export default function SeoWork() {
     </Card>
     {list.isLoading && <Card><Spinner /></Card>}
     {list.error && <ErrorBox error={list.error} onRetry={() => list.refetch()} />}
-    {list.data?.items.filter((i) => filter === "all" || i.kind === filter).length === 0 && <Card><EmptyState title="Keine Vorgänge erfasst" /></Card>}
-    {list.data?.items.filter((i) => filter === "all" || i.kind === filter).map((item) => <Card key={item.id} title={item.title}
+    {itemFilter}
+    {list.data && items.length === 0 && <Card><EmptyState title="Keine passenden Vorgänge" /></Card>}
+    {items.map((item) => <Card key={item.id} title={item.title}
       description={labels[item.kind] + " · aktualisiert " + fmtDate(item.updated_at)}
       actions={<Button size="sm" variant="ghost" disabled={remove.isPending}
         onClick={() => { if (window.confirm("Diesen Vorgang einschließlich Messungen löschen?")) remove.mutate(item.id); }}>Löschen</Button>}>
       <div className="flex flex-wrap items-center gap-3">
         <Badge tone={item.priority <= 2 ? "orange" : "gray"}>P{item.priority}</Badge>
-        <Badge>{item.status}</Badge>
+        <Badge>{titleCase(item.status)}</Badge>
         <Select aria-label={"Status von " + item.title} value={item.status}
           onChange={(e) => update.mutate({ id: item.id, status: e.target.value })}>
-          {(list.data?.states[item.kind] ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
+          {(list.data?.states[item.kind] ?? []).map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}
         </Select>
         <Select aria-label={"Priorität von " + item.title} value={item.priority}
           onChange={(e) => update.mutate({ id: item.id, priority: Number(e.target.value) })}>

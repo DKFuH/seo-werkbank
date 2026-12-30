@@ -6,6 +6,8 @@ Die Kurzfassung steht in der [README](../README.md); Bedienung erklärt das [Ben
 
 ## Neue SEO-Operations-Werkzeuge
 
+- **Search Intent Intelligence** (Ranktracker → Suchintention): gemeinsame Keyword-/GSC-/Bing-Inventarliste, DE/EN-Regeln, optionaler DataForSEO-Abruf mit expliziter Kostenfreigabe, getrennte Ergebnisse und manuelle Korrektur ([Details](SEARCH_INTENT.md)).
+
 - **Prioritäten-Center** (`/priorities`): verbindet gespeicherte Monitoring-, Audit-, Rank-, GSC- und URL-Portfolio-Signale zu einer erklärbaren Reihenfolge. Voraussetzungen sind getrennt; Maßnahmen entstehen nur nach Bestätigung.
 - **Bing & IndexNow** (`/bing`): Bing-Webmaster-Daten und URL-Meldungen per IndexNow, getrennt von Google ([Details](BING_INDEXNOW.md)).
 - **Audit-Profile** (Site-Audit): jede Regel mit Herkunft (technisch, Google-Empfehlung, Heuristik, GEO-Hypothese) und getrennte Scores für Google, Bing, Brave und GEO ([Details](AUDIT_PROVENANCE.md)).

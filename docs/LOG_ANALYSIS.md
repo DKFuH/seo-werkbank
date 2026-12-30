@@ -1,6 +1,6 @@
 # Logfile-Analyse und 404-Monitor
 
-Navigation: **Sichtbarkeit → Logfile & 404**; API `/api/sites/{id}/logs`.
+Navigation: **Rankings → Logfile & 404**; API `/api/sites/{id}/logs`.
 
 ## Vorgehen
 

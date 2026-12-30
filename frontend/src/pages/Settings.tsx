@@ -246,7 +246,7 @@ function IndexNowSettings({ server }: { server: Values }) {
         {key && (
           <Notice>
             Lege auf jeder Website, die du meldest, die Datei <code className="font-mono">/{key}.txt</code> mit genau diesem Inhalt ab: <code className="font-mono">{key}</code>.
-            Die Prüfung und das Melden findest du unter Sichtbarkeit → Bing & IndexNow.
+            Die Prüfung und das Melden findest du unter Rankings → Bing & IndexNow.
           </Notice>
         )}
         <p className="text-xs text-slate-500 dark:text-slate-400">

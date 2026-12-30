@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import SearchIntentPanel from "../components/SearchIntentPanel";
 import RankProviderMeasurements from "../components/RankProviderMeasurements";
 import { fmtPos, Movement, PositionChart, type TrendPoint } from "../components/RankCharts";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, SearchInput, Select, Spinner, Stat, Tabs } from "../components/ui";
@@ -11,17 +12,17 @@ import { fmtDate, fmtInt } from "../lib/format";
 
 type Row = { id: number; keyword: string; label: string | null; target_url: string | null; measurement: string; priority: number;
   position: number | null; movement: number | null; bucket: string | null; impressions: number; clicks: number; ctr: number | null;
-  best_url: string | null; small_sample: boolean; url_mismatch: boolean };
+  best_url: string | null; small_sample: boolean; url_mismatch: boolean; search_intent?: { intent: string; provider: string } };
 type Portfolio = { has_data: boolean; device_data?: boolean; labels: string[]; rows: Row[]; trend?: TrendPoint[]; granularity?: "day" | "week";
   period?: { start: string; end: string };
   summary?: { position: number | null; movement: number | null; buckets: Record<string, number>; not_observed: number; improved: number;
     worsened: number; impressions: number; clicks: number; ctr: number | null; keywords: number } };
 type QueryRow = { query: string; position: number | null; movement: number | null; impressions: number; clicks: number; ctr: number | null;
-  tracked: boolean; keyword_id: number | null; top_discovery: boolean; opportunity: boolean; best_url: string | null };
+  tracked: boolean; keyword_id: number | null; top_discovery: boolean; opportunity: boolean; best_url: string | null; search_intent?: { intent: string; provider: string } };
 type Queries = { has_data: boolean; device_data?: boolean; rows: QueryRow[]; total: number; page?: number; pages?: number;
   summary: { queries?: number; untracked?: number; top_discoveries?: number; opportunities?: number; untracked_impressions?: number; untracked_clicks?: number } };
 
-type Tab = "portfolio" | "queries" | "provider";
+type Tab = "portfolio" | "queries" | "provider" | "intent";
 const DAYS: [number, string][] = [[7, "7 Tage"], [28, "28 Tage"], [90, "3 Monate"], [180, "6 Monate"], [365, "12 Monate"]];
 const DEVICES: [string, string][] = [["all", "Alle Geräte"], ["desktop", "Desktop"], ["mobile", "Mobil"], ["tablet", "Tablet"]];
 const MEASUREMENT: Record<string, string> = { national: "National", lokal: "Lokal", marke: "Marke" };
@@ -147,6 +148,7 @@ function PortfolioTab({ siteId }: { siteId: number }) {
                   <tr key={r.id}>
                     <td className="px-3 py-2">
                       <Link to={`/rank-tracking/keywords/${r.id}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">{r.keyword}</Link>
+                      {r.search_intent && <div className="text-xs text-slate-500">{r.search_intent.intent} · {r.search_intent.provider}</div>}
                       <div className="mt-0.5 flex flex-wrap gap-1">
                         <Badge tone="gray">P{r.priority}</Badge>{r.label && <Badge tone="blue">{r.label}</Badge>}<Badge tone="gray">{MEASUREMENT[r.measurement] ?? r.measurement}</Badge>
                         {r.small_sample && <Badge tone="amber" title="Weniger als 10 Impressionen im Zeitraum">kleine Stichprobe</Badge>}
@@ -230,6 +232,7 @@ function QueriesTab({ siteId }: { siteId: number }) {
                       <tr key={r.query}>
                         <td className="px-3 py-2">
                           <div className="font-medium text-slate-900 dark:text-slate-100">{r.query}</div>
+                          {r.search_intent && <div className="text-xs text-slate-500">{r.search_intent.intent} · {r.search_intent.provider}</div>}
                           {r.tracked ? <Link to={`/rank-tracking/keywords/${r.keyword_id}`}><Badge tone="green">Zielkeyword</Badge></Link>
                             : r.top_discovery ? <Badge tone="blue">Top-3-Fund</Badge> : r.opportunity ? <Badge tone="amber">Chance</Badge> : <Badge tone="gray">ungetrackt</Badge>}
                         </td>
@@ -271,10 +274,11 @@ export default function RankTracking() {
       {!site ? <Card><EmptyState title="Erst eine Website anlegen" /></Card> : (
         <>
           <Tabs<Tab> value={tab} onChange={setTab} tabs={[
-            { id: "portfolio", label: "Portfolio (GSC)" }, { id: "queries", label: "Alle GSC-Keywords" }, { id: "provider", label: "Anbieter-Messungen" },
+            { id: "portfolio", label: "Portfolio (GSC)" }, { id: "queries", label: "Alle GSC-Keywords" }, { id: "provider", label: "Anbieter-Messungen" }, { id: "intent", label: "Suchintention" },
           ]} />
           {tab === "portfolio" && <PortfolioTab siteId={site.id} />}
           {tab === "queries" && <QueriesTab siteId={site.id} />}
+          {tab === "intent" && <SearchIntentPanel key={site.id} siteId={site.id} />}
           {tab === "provider" && <><RankProviderMeasurements /><div className="mt-5"><LocalRankPanel /></div></>}
         </>
       )}

@@ -3,7 +3,7 @@ import { Check, MapPin, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  Badge, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, Notice, PageHeader, Pagination, Spinner, Stat, Url,
+  Badge, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, Notice, PageHeader, Pagination, Spinner, Stat, Url, useFilter
 } from "../components/ui";
 import { CsvImportButton, type ImportFields } from "../components/CsvImport";
 import { api } from "../lib/api";
@@ -32,6 +32,9 @@ export default function Local() {
     },
   });
 
+  const [businessRows, businessFilter, filteringBusinesses] = useFilter<any>(q.data?.businesses ?? []);
+  const [locationRows, locationFilter, filteringLocations] = useFilter<any>(q.data?.location_pages ?? [], () => setLocPage(1));
+  const [citationRows, citationFilter, filteringCitations] = useFilter<any>(q.data?.citations ?? []);
   const header = <PageHeader title="Lokales SEO" description="LocalBusiness-Markup, Einheitlichkeit von Name/Adresse/Telefon (NAP), Standortseiten und erfasste Brancheneinträge." />;
   if (!crawlId) return <>{header}<NeedsCrawl hasSite={!!site} running={!!site?.active_crawl} /></>;
   if (q.isLoading) return <>{header}<Spinner /></>;
@@ -129,15 +132,17 @@ export default function Local() {
       </Card>
 
       <Card padded={false} title="Unternehmen in strukturierten Daten" description="Eine Zeile je LocalBusiness-Element im JSON-LD" className="mb-4">
-        <DataTable columns={businessColumns} rows={businesses} rowKey={(b, i) => `${b.page_id}-${i}`} onRowClick={open}
-          empty={<EmptyState title="Kein LocalBusiness-Markup" description="Keine gecrawlte Seite enthält LocalBusiness (oder einen Untertyp wie Restaurant oder Store) im JSON-LD."
+        {businessFilter}
+        <DataTable columns={businessColumns} rows={businessRows} rowKey={(b, i) => `${b.page_id}-${i}`} onRowClick={open}
+          empty={filteringBusinesses ? undefined : <EmptyState title="Kein LocalBusiness-Markup" description="Keine gecrawlte Seite enthält LocalBusiness (oder einen Untertyp wie Restaurant oder Store) im JSON-LD."
             action={<Link to="/schema?tab=generator&type=LocalBusiness" className={`text-sm ${linkClass}`}>Schema-Generator öffnen</Link>} />} />
       </Card>
 
       <Card padded={false} title="Standortseiten" description="Seiten mit lokalem Markup oder standorttypischer URL (/kontakt, /standort, /store…)" className="mb-4">
-        <DataTable columns={locationColumns} rows={locations.slice((locPage - 1) * perPage, locPage * perPage)} rowKey={(l) => l.page_id} onRowClick={open}
-          empty={<EmptyState title="Keine Standortseiten gefunden" description="Keine Seite hat LocalBusiness-Markup oder eine URL mit /contact, /location, /store, /branch, /office, /find-us oder /areas." />} />
-        {locations.length > 0 && <Pagination page={locPage} perPage={perPage} total={locations.length} onPage={setLocPage} />}
+        {locationFilter}
+        <DataTable columns={locationColumns} rows={locationRows.slice((locPage - 1) * perPage, locPage * perPage)} rowKey={(l) => l.page_id} onRowClick={open}
+          empty={filteringLocations ? undefined : <EmptyState title="Keine Standortseiten gefunden" description="Keine Seite hat LocalBusiness-Markup oder eine URL mit /contact, /location, /store, /branch, /office, /find-us oder /areas." />} />
+        {locationRows.length > 0 && <Pagination page={locPage} perPage={perPage} total={locationRows.length} onPage={setLocPage} />}
       </Card>
 
       <Card padded={false} title="Brancheneinträge" description="Einträge in Verzeichnissen und Plattformen, verglichen mit der Referenz-NAP" className="mb-4"
@@ -151,11 +156,12 @@ export default function Local() {
           </p>
           {importCitations.error ? <ErrorBox error={importCitations.error} /> : null}
           {imported !== null && (imported > 0
-            ? <Notice tone="success">Imported {fmtInt(imported)} citation{imported === 1 ? "" : "s"}.</Notice>
+            ? <Notice tone="success">{fmtInt(imported)} {imported === 1 ? "Eintrag" : "Einträge"} importiert.</Notice>
             : <Notice tone="warn">Keine Zeilen importiert, die bisherige Liste wurde geleert. Prüfen, ob die Datei eine Kopfzeile mit Spalte „source“ hat.</Notice>)}
         </div>
-        <DataTable columns={citationColumns} rows={citations} rowKey={(c) => c.id}
-          empty={<EmptyState title="Keine Einträge importiert" description="CSV deiner Verzeichniseinträge importieren und prüfen, ob überall dieselben Angaben zu Name, Adresse und Telefon stehen wie auf der Website." />} />
+        {citationFilter}
+        <DataTable columns={citationColumns} rows={citationRows} rowKey={(c) => c.id}
+          empty={filteringCitations ? undefined : <EmptyState title="Keine Einträge importiert" description="CSV deiner Verzeichniseinträge importieren und prüfen, ob überall dieselben Angaben zu Name, Adresse und Telefon stehen wie auf der Website." />} />
       </Card>
 
       {d.gbp_note && <Notice>{d.gbp_note}</Notice>}

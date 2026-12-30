@@ -4,8 +4,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Badge, Button, Card, Checkbox, type Column, DataTable, EmptyState, ErrorBox, ExportMenu, Field, Input, Modal, Notice, PageHeader,
-  Pagination, Select, SeverityBadge, Spinner, Tabs, Textarea,
-} from "../components/ui";
+  Pagination, Select, SeverityBadge, Spinner, Tabs, Textarea, useFilter, SearchInput } from "../components/ui";
 import { api } from "../lib/api";
 import { type Job, useJob, useSite } from "../lib/context";
 import { fmtDateTime, fmtInt, fmtMs, shortUrl, timeAgo, titleCase } from "../lib/format";
@@ -218,10 +217,10 @@ function Monitors({ siteId }: { siteId: number }) {
     },
   ];
 
+  const [shown, filterBox, filtering] = useFilter<any>(monitors.data ?? []);
   if (monitors.isLoading || kinds.isLoading) return <Spinner />;
   if (monitors.error) return <ErrorBox error={monitors.error} onRetry={() => monitors.refetch()} />;
   if (kinds.error) return <ErrorBox error={kinds.error} onRetry={() => kinds.refetch()} />;
-  const rows = monitors.data ?? [];
   const newButton = <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>Neuer Monitor</Button>;
 
   return (
@@ -229,8 +228,9 @@ function Monitors({ siteId }: { siteId: number }) {
       {runNote && <Notice tone={runNote.tone}>{runNote.text}</Notice>}
       {toggle.error ? <ErrorBox error={toggle.error} /> : null}
       <Card padded={false} title="Monitore" description="Geplante Prüfungen laufen im Hintergrund, solange der Server läuft" actions={newButton}>
-        <DataTable columns={columns} rows={rows} rowKey={(m) => m.id}
-          empty={<EmptyState icon={<Bell className="h-6 w-6" />} title="Noch keine Monitore"
+        {filterBox}
+        <DataTable columns={columns} rows={shown} rowKey={(m) => m.id}
+          empty={filtering ? undefined : <EmptyState icon={<Bell className="h-6 w-6" />} title="Noch keine Monitore"
             description="Monitore prüfen die Website regelmäßig und melden Änderungen: eine Seite fällt aus, der Audit-Score sinkt, URLs verschwinden aus der Sitemap, Titles ändern sich oder Keyword-Positionen verschieben sich."
             action={newButton} />} />
       </Card>
@@ -249,10 +249,11 @@ function Alerts({ siteId }: { siteId: number }) {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [page, setPage] = useState(1);
   const perPage = 25;
-  useEffect(() => setPage(1), [unreadOnly, siteId]);
+  const [search, setSearch] = useState("");
+  useEffect(() => setPage(1), [unreadOnly, siteId, search]);
   const q = useQuery({
-    queryKey: ["alerts", siteId, unreadOnly, page],
-    queryFn: () => api.get("/alerts", { site_id: siteId, unread: unreadOnly, page, per_page: perPage }),
+    queryKey: ["alerts", siteId, unreadOnly, search, page],
+    queryFn: () => api.get("/alerts", { site_id: siteId, unread: unreadOnly, q: search || undefined, page, per_page: perPage }),
     placeholderData: (prev) => prev,
   });
   const markRead = useMutation({
@@ -289,6 +290,7 @@ function Alerts({ siteId }: { siteId: number }) {
     <Card padded={false} title="Meldungen" description="Von den Monitoren dieser Website, neueste zuerst"
       actions={
         <>
+          <SearchInput value={search} onChange={setSearch} placeholder="Meldungen suchen…" />
           <Checkbox label="Nur ungelesene" checked={unreadOnly} onChange={setUnreadOnly} />
           <span title="Markiert alle ungelesenen Meldungen aller Websites als gelesen">
             <Button icon={<CheckCheck className="h-4 w-4" />} loading={markRead.isPending && markRead.variables === null} disabled={!q.data?.unread} onClick={() => markRead.mutate(null)}>Alle als gelesen markieren</Button>
@@ -300,7 +302,7 @@ function Alerts({ siteId }: { siteId: number }) {
       {q.isLoading ? <Spinner /> : q.error ? <div className="p-4"><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div> : (
         <>
           <DataTable columns={columns} rows={items} rowKey={(a) => a.id}
-            empty={<EmptyState icon={<Bell className="h-6 w-6" />} title={unreadOnly ? "Keine ungelesenen Meldungen" : "Noch keine Meldungen"}
+            empty={search ? undefined : <EmptyState icon={<Bell className="h-6 w-6" />} title={unreadOnly ? "Keine ungelesenen Meldungen" : "Noch keine Meldungen"}
               description={unreadOnly ? "Für diese Website ist alles gelesen." : "Meldungen erscheinen, wenn ein Monitor eine Änderung oder ein Problem erkennt. Im Reiter Monitore einen anlegen."} />} />
           {items.length > 0 && <Pagination page={page} perPage={perPage} total={q.data.total} onPage={setPage} />}
         </>

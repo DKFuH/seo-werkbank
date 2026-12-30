@@ -692,3 +692,18 @@ class SearchProviderRow(Base):
                          name="uq_search_provider_rows_period"),
         Index("ix_search_provider_rows_lookup", "site_id", "provider", "dimension", "period_start"),
     )
+
+
+class QueryIntent(Base):
+    """Site-isolated, provider-specific intent observations (including manual override)."""
+    __tablename__ = "query_intents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    query_key: Mapped[str] = mapped_column(String(700))
+    query_hash: Mapped[str] = mapped_column(String(64))
+    provider: Mapped[str] = mapped_column(String(24))
+    result: Mapped[dict[str, Any]] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    __table_args__ = (
+        UniqueConstraint("site_id", "query_hash", "provider", name="uq_query_intent_site_provider"),
+    )

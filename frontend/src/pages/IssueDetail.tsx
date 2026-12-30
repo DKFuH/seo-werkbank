@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, Notice, PageHeader, Pagination, SeverityBadge, Spinner, StatusCode, Url } from "../components/ui";
+import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, Notice, PageHeader, Pagination, SeverityBadge, Spinner, StatusCode, Url, SearchInput } from "../components/ui";
 import { ClassificationBadge, ProvenanceCard } from "../components/AuditProvenance";
 import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, AiStoppedPartial, useAiJob } from "../components/AiJob";
 import { SnippetEvidence } from "../components/SnippetEvidence";
@@ -242,9 +242,10 @@ export default function IssueDetail() {
   const { site, crawlId, loading } = useSite();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
   const q = useQuery({
-    queryKey: ["issue", crawlId, ruleId, page],
-    queryFn: () => api.get(`/crawls/${crawlId}/issues/${encodeURIComponent(ruleId)}`, { page, per_page: 50 }),
+    queryKey: ["issue", crawlId, ruleId, search, page],
+    queryFn: () => api.get(`/crawls/${crawlId}/issues/${encodeURIComponent(ruleId)}`, { q: search || undefined, page, per_page: 50 }),
     enabled: crawlId !== null,
     placeholderData: keepPreviousData,
   });
@@ -269,7 +270,7 @@ export default function IssueDetail() {
     <>
       {backLink}
       <PageHeader title={rule.title}
-        description={<span className="inline-flex flex-wrap items-center gap-2"><SeverityBadge severity={rule.severity} /><Badge>{titleCase(rule.category)}</Badge><ClassificationBadge rule={rule} />{rule.scope === "site" && <Badge tone="purple">websiteweite Prüfung</Badge>}<span>{fmtInt(q.data.total)} betroffen</span></span>} />
+        description={<span className="inline-flex flex-wrap items-center gap-2"><SeverityBadge severity={rule.severity} /><Badge>{titleCase(rule.category)}</Badge><ClassificationBadge rule={rule} />{rule.scope === "site" && <Badge tone="purple">websiteweite Prüfung</Badge>}<span>{fmtInt(q.data.total)} {search ? "Treffer" : "betroffen"}</span></span>} />
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card title="Warum es wichtig ist"><p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{rule.description}</p></Card>
@@ -283,11 +284,12 @@ export default function IssueDetail() {
         </div>
         <ProvenanceCard rule={rule} />
         {site && <IssueExplanations key={`${site.id}:${crawlId}:${ruleId}`} siteId={site.id} crawlId={crawlId} ruleId={ruleId} />}
-        <Card title="Betroffene URLs" description={rule.scope === "site" ? "Diese Prüfung gilt für die Website als Ganzes." : "Zeile anklicken, um den vollständigen Seitenbericht zu öffnen."} padded={false}>
+        <Card title="Betroffene URLs" description={rule.scope === "site" ? "Diese Prüfung gilt für die Website als Ganzes." : "Zeile anklicken, um den vollständigen Seitenbericht zu öffnen."} padded={false}
+          actions={<SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="URL suchen…" />}>
           <div className={q.isPlaceholderData ? "opacity-60 transition-opacity" : ""}>
             <DataTable columns={columns} rows={q.data.items} rowKey={(_, i) => i}
               onRowClick={(i) => { if (i.page_id !== null) navigate(`/pages/${crawlId}/${i.page_id}`); }}
-              empty={<EmptyState title="Keine betroffenen URLs" description="Der Befund tritt im letzten Crawl nicht auf. Vielleicht wurde er inzwischen behoben." />} />
+              empty={search ? undefined : <EmptyState title="Keine betroffenen URLs" description="Der Befund tritt im letzten Crawl nicht auf. Vielleicht wurde er inzwischen behoben." />} />
             <Pagination page={page} perPage={q.data.per_page} total={q.data.total} onPage={setPage} />
           </div>
         </Card>

@@ -56,6 +56,9 @@ Severity is the reviewer's estimate for a default installation unless noted.
 - `soupsieve` 2.10, `GHSA-mmhr-3c5m-f64f`: polynomial-time CSS selectors on very deeply nested documents. It is pulled in by
   `beautifulsoup4`, which this application never calls; no fixed release exists yet. The scheduled workflow ignores this single
   advisory and should be revisited when a fix ships.
+- `pillow` 13.0.0, `GHSA-rr9w-vmjp-9cg9` (CVE-2026-137940): an `ImageMath` divide or modulo can crash the process. It is
+  pulled in by `reportlab`; this application never imports `ImageMath`; no fixed release exists yet. The workflow ignores
+  this advisory; revisit when a fix ships.
 - `bandit` low-severity notes: `"bearer"` / token URL strings flagged as passwords, `xml.sax.saxutils.escape` flagged although it only
   *escapes* text, deliberate best-effort `try/except` blocks. All reviewed, none exploitable.
 
