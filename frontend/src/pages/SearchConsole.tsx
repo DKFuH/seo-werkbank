@@ -360,7 +360,7 @@ function Insights({ site }: { site: Site }) {
     { key: "position", header: "Ø Position", align: "right", render: (r) => pos(r.position) },
   ];
   const cannibalColumns: Column<any>[] = [
-    { key: "query", header: "Suchanfrage", render: (c) => <span className="block max-w-xs break-words font-medium text-slate-900 dark:text-slate-100">{c.query}</span> },
+    { key: "query", header: "Suchanfrage", render: (c) => <span className="block max-w-xs break-words font-medium text-slate-900 dark:text-slate-100">{c.query}{c.watch && <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Beobachten: eine Seite in den Top 3</span>}</span> },
     { key: "impressions", header: "Impressionen", align: "right", render: (c) => fmtInt(c.impressions) },
     { key: "pages", header: "Seiten, die sich die Impressionen teilen", render: (c) => (
       <ul className="space-y-1">
@@ -406,7 +406,7 @@ function Insights({ site }: { site: Site }) {
         {tab === "lost_queries" && <PagedTable key="lq" columns={plainColumns} rows={d.lost_queries ?? []} rowKey={(r) => r.key} empty={needDated("verlorenen Suchanfragen")} />}
         {tab === "cannibalisation" && (
           <>
-            <div className="px-3 pb-3"><Notice>Suchanfragen, bei denen zwei oder mehr Seiten je mindestens 20 % der Impressionen bekommen (mindestens 50 Impressionen), über alle gespeicherten Daten. Braucht Zeilen mit Suchanfrage und Seite, wie sie die API-Synchronisierung liefert.</Notice></div>
+            <div className="px-3 pb-3"><Notice>Suchanfragen, bei denen zwei oder mehr Seiten je mindestens 15 % der Impressionen und mindestens 20 Impressionen bekommen, über alle gespeicherten Daten. Rankt eine davon in den Top 3, reicht meist Beobachten. Braucht Zeilen mit Suchanfrage und Seite, wie sie die API-Synchronisierung liefert.</Notice></div>
             <PagedTable key="cn" columns={cannibalColumns} rows={d.cannibalisation ?? []} rowKey={(c) => c.query}
               empty={<EmptyState title="Keine Kannibalisierung erkannt" description="Keine Suchanfrage verteilt ihre Impressionen auf mehrere Seiten, oder die Zeilen verbinden Suchanfrage und Seite nicht." />} />
           </>

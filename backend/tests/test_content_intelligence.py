@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 from app.db import session_scope
 from app.models import GscRow
-from app.services.content_intelligence import cannibalisation, decay, trends
+from app.services.content_intelligence import cannibalisation, decay, overlapping_urls, trends, watch_only
 
 
 def row(day, query, page, impressions, clicks, position):
@@ -75,3 +75,14 @@ def test_site_isolation_and_api_preference(client, auth, fixture_site):
         "password": "correct horse battery"}).json()
     other_auth = {"Authorization": "Bearer " + another["access_token"]}
     assert client.get(f"/api/sites/{sid}/content-intelligence", headers=other_auth).status_code == 404
+
+
+def test_one_overlap_rule_and_top3_is_only_watched():
+    def url(impressions, position):
+        return {"impressions": impressions, "position": position}
+
+    assert len(overlapping_urls([url(20, 8.0), url(20, 9.0)])) == 2
+    assert overlapping_urls([url(200, 2.0), url(29, 9.0)]) == []  # below 15 %
+    assert overlapping_urls([url(19, 5.0), url(19, 6.0)]) == []  # below 20 impressions
+    assert watch_only([url(50, 3.0), url(50, 9.0)])
+    assert not watch_only([url(50, 3.1), url(50, None)])

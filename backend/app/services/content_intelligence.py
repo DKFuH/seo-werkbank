@@ -60,7 +60,23 @@ def decay(rows: list[dict], split: date, min_previous_impressions: int = 40,
     return sorted(out, key=lambda item: (item["delta"]["clicks_pct"], -item["before"]["impressions"]))[:limit]
 
 
-def cannibalisation(rows: list[dict], split: date, min_impressions: int = 20,
+MIN_URL_IMPRESSIONS = 20
+MIN_URL_SHARE = 0.15
+
+
+def overlapping_urls(entries: list[dict], min_impressions: int = MIN_URL_IMPRESSIONS) -> list[dict]:
+    """The one overlap rule of every view: two or more URLs, each with a relevant part of one query's impressions."""
+    threshold = max(min_impressions, MIN_URL_SHARE * sum(e["impressions"] for e in entries))
+    strong = [e for e in entries if e["impressions"] >= threshold]
+    return strong if len(strong) >= 2 else []
+
+
+def watch_only(entries: list[dict]) -> bool:
+    """One of the URLs already ranks in the top 3: observe instead of acting."""
+    return any(e["position"] is not None and e["position"] <= 3 for e in entries)
+
+
+def cannibalisation(rows: list[dict], split: date, min_impressions: int = MIN_URL_IMPRESSIONS,
                     limit: int = 100, source_label: str = "GSC") -> list[dict]:
     """URL share and winner changes are overlap signals, *not* proof of harmful cannibalisation."""
     groups: dict[str, dict[str, dict[str, list[dict]]]] = defaultdict(
@@ -78,19 +94,20 @@ def cannibalisation(rows: list[dict], split: date, min_impressions: int = 20,
             before, after = _metrics(sets["before"]), _metrics(sets["after"])
             if before["impressions"] + after["impressions"] > 0:
                 entries.append({"url": url, "before": before, "after": after,
-                                "total": before["impressions"] + after["impressions"]})
-        total = sum(x["total"] for x in entries)
-        substantial = [x for x in entries if x["total"] >= max(min_impressions, 0.15 * total)]
-        if len(substantial) < 2:
+                                **_metrics(sets["before"] + sets["after"])})
+        total = sum(x["impressions"] for x in entries)
+        substantial = overlapping_urls(entries, min_impressions)
+        if not substantial:
             continue
         for x in entries:
-            x["impression_share"] = round(x["total"] / total, 3) if total else 0
+            x["impression_share"] = round(x["impressions"] / total, 3) if total else 0
         first_previous = sorted(entries, key=lambda row: (-row["before"]["impressions"], row["url"]))[0]
         first_current = sorted(entries, key=lambda row: (-row["after"]["impressions"], row["url"]))[0]
         previous = first_previous["url"] if first_previous["before"]["impressions"] else None
         current = first_current["url"] if first_current["after"]["impressions"] else None
         out.append({"query": query, "impressions": round(total),
-                    "urls": sorted(entries, key=lambda x: -x["total"])[:8],
+                    "urls": sorted(entries, key=lambda x: -x["impressions"])[:8],
+                    "watch": watch_only(substantial),
                     "previous_leader": previous, "current_leader": current,
                     "leader_changed": bool(previous and current and previous != current),
                     "interpretation": f"Mehrere {source_label}-URLs sind ein Überschneidungs-Indiz; "
