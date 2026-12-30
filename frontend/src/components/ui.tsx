@@ -127,6 +127,31 @@ export function SearchInput({ value, onChange, placeholder = "Suchen…" }: { va
   );
 }
 
+/** Every value of a row, nested ones included, plus its German label, so the filter finds what is on screen. */
+function searchText(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "object") return Object.values(value).map(searchText).join(" ");
+  const raw = String(value);
+  return Object.prototype.hasOwnProperty.call(LABELS, raw) ? `${raw} ${LABELS[raw]}` : raw;
+}
+
+/**
+ * Text filter for a list held in the browser. Apply it before paging (`slice`), so it searches every page.
+ * The box only appears for more than 10 rows. `onChange` is the place to jump back to page 1.
+ * The third value says a filter is active: then do not show the list's own "there is nothing" message.
+ */
+export function useFilter<T>(rows: T[], onChange?: () => void): [T[], ReactNode, boolean] {
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const filtered = needle ? rows.filter((row) => searchText(row).toLowerCase().includes(needle)) : rows;
+  const box = rows.length > 10 || needle ? (
+    <div className="p-3">
+      <SearchInput value={query} onChange={(next) => { setQuery(next); onChange?.(); }} placeholder="Liste filtern…" />
+    </div>
+  ) : null;
+  return [filtered, box, needle !== ""];
+}
+
 /* ------------------------------------------------------------------ badges */
 const toneClass: Record<string, string> = {
   gray: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",

@@ -4,7 +4,7 @@ import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
-  Badge, Button, Card, chartColors, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, NeedsCrawl, Notice, PageHeader, Pagination, ProgressBar, Select, Spinner, Stat, Url,
+  Badge, Button, Card, chartColors, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, NeedsCrawl, Notice, PageHeader, Pagination, ProgressBar, Select, Spinner, Stat, Url, useFilter
 } from "../components/ui";
 import { api, ApiError, errorMessage } from "../lib/api";
 import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, AiStoppedPartial, useAiJob, useAiResumeKey } from "../components/AiJob";
@@ -128,6 +128,7 @@ function OverlapCard({ comp, siteUrl }: { comp: any; siteUrl: string }) {
   const [allGaps, setAllGaps] = useState(false);
   const [allOwn, setAllOwn] = useState(false);
   const [oppPage, setOppPage] = useState(1);
+  const [shownOpps, oppFilter, filteringOpps] = useFilter(opps, () => setOppPage(1));
   if (!ov) return null;
   const ownTerms: any[] = ov.your_unique_terms ?? [];
   const oppPerPage = 10;
@@ -180,9 +181,10 @@ function OverlapCard({ comp, siteUrl }: { comp: any; siteUrl: string }) {
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Inhaltschancen</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">Their most internally linked pages covering topics missing from your titles and H1s ({shortUrl(siteUrl)}).</p>
         </div>
-        <DataTable dense columns={oppColumns} rows={opps.slice((oppPage - 1) * oppPerPage, oppPage * oppPerPage)} rowKey={(o) => o.url}
-          empty={<EmptyState title="Keine Inhaltschancen" description="Keine Wettbewerberseite behandelt ein Zwei-Wort-Thema, das bei dir fehlt." />} />
-        {opps.length > oppPerPage && <Pagination page={oppPage} perPage={oppPerPage} total={opps.length} onPage={setOppPage} />}
+        {oppFilter}
+        <DataTable dense columns={oppColumns} rows={shownOpps.slice((oppPage - 1) * oppPerPage, oppPage * oppPerPage)} rowKey={(o) => o.url}
+          empty={filteringOpps ? undefined : <EmptyState title="Keine Inhaltschancen" description="Keine Wettbewerberseite behandelt ein Zwei-Wort-Thema, das bei dir fehlt." />} />
+        {shownOpps.length > oppPerPage && <Pagination page={oppPage} perPage={oppPerPage} total={shownOpps.length} onPage={setOppPage} />}
       </div>
     </Card>
   );

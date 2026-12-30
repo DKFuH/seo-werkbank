@@ -340,6 +340,8 @@ def test_monitors_and_alerts(client, auth, crawled):
     alerts = client.get("/api/alerts", headers=auth, params={"site_id": sid}).json()
     titles = [a["title"] for a in alerts["items"]]
     assert any(t.endswith(": Serverfehler") for t in titles) and any("title changed" in t for t in titles) and alerts["unread"] == 4
+    found = client.get("/api/alerts", headers=auth, params={"site_id": sid, "q": "serverfehler"}).json()
+    assert found["total"] == 1 and found["unread"] == 4
     assert client.post("/api/alerts/read", headers=auth, json={}).json()["updated"] == 4
     mons = {m["kind"]: m for m in client.get(f"/api/sites/{sid}/monitors", headers=auth).json()}
     assert mons["uptime"]["last_status"] == "problem" and mons["sitemap"]["summary"]["urls"] == 6 and mons["metadata"]["next_run"]
@@ -469,3 +471,13 @@ def test_migrations_are_current():
     with engine.connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn, opts={"render_as_batch": True}), Base.metadata)
     assert diff == [], diff
+
+
+def test_issue_urls_can_be_searched(client, auth, crawled):
+    crawl_id = crawled["crawl_id"]
+    groups = client.get(f"/api/crawls/{crawl_id}/issues", headers=auth).json()["groups"]
+    path = f"/api/crawls/{crawl_id}/issues/{groups[0]['id']}"
+    url = client.get(path, headers=auth).json()["items"][0]["url"]
+    assert client.get(path, headers=auth, params={"q": url}).json()["total"] >= 1
+    assert client.get(path, headers=auth, params={"q": "gibt-es-nicht"}).json() | {"rule": None} == {
+        "rule": None, "total": 0, "page": 1, "per_page": 50, "items": []}

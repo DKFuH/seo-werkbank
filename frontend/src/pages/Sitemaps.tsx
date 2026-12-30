@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
   Badge, Button, Card, chartColors, type Column, DataTable, EmptyState, ErrorBox, KeyValue, NeedsCrawl, Notice, PageHeader,
-  Pagination, Spinner, Stat, StatusCode, Tabs, Url,
+  Pagination, Spinner, Stat, StatusCode, Tabs, Url, useFilter
 } from "../components/ui";
 import { api } from "../lib/api";
 import IndexIntelligencePanel from "../components/IndexIntelligencePanel";
@@ -21,11 +21,13 @@ function Paged<T>({ rows, columns, rowKey, onRowClick, empty }: {
   rows: T[]; columns: Column<T>[]; rowKey: (r: T, i: number) => string | number; onRowClick?: (r: T) => void; empty: { title: string; description: string };
 }) {
   const [page, setPage] = useState(1);
+  const [shown, filterBox, filtering] = useFilter(rows, () => setPage(1));
   return (
     <>
-      <DataTable columns={columns} rows={rows.slice((page - 1) * PER_PAGE, page * PER_PAGE)} rowKey={rowKey} onRowClick={onRowClick}
-        empty={<EmptyState title={empty.title} description={empty.description} />} />
-      {rows.length > 0 && <Pagination page={page} perPage={PER_PAGE} total={rows.length} onPage={setPage} />}
+      {filterBox}
+      <DataTable columns={columns} rows={shown.slice((page - 1) * PER_PAGE, page * PER_PAGE)} rowKey={rowKey} onRowClick={onRowClick}
+        empty={filtering ? undefined : <EmptyState title={empty.title} description={empty.description} />} />
+      {shown.length > 0 && <Pagination page={page} perPage={PER_PAGE} total={shown.length} onPage={setPage} />}
     </>
   );
 }
