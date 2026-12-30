@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, Select, Spinner, Textarea } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
-import { fmtDate } from "../lib/format";
+import { fmtDate, titleCase } from "../lib/format";
 
 type Urgency = "now" | "high" | "week" | "watch" | "setup";
 type Evidence = { label: string; value: string | number | boolean | null };
@@ -125,7 +125,7 @@ export default function PriorityCenter() {
 
         {!!query.data.active_work.length && <Card title="In Arbeit" description="Bereits bestätigte oder manuell angelegte offene Maßnahmen."><ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {query.data.active_work.map((work) => <li key={work.id} className="flex flex-wrap items-center gap-3 py-2"><Badge tone={work.priority <= 2 ? "orange" : "gray"}>P{work.priority}</Badge>
-            <div className="min-w-0 flex-1"><Link to="/seo-work" className="font-medium text-brand-700 hover:underline dark:text-brand-300">{work.title}</Link><p className="text-xs text-slate-500">{work.status}{work.due_date ? ` · fällig ${fmtDate(work.due_date)}` : ""}</p></div>
+            <div className="min-w-0 flex-1"><Link to="/seo-work" className="font-medium text-brand-700 hover:underline dark:text-brand-300">{work.title}</Link><p className="text-xs text-slate-500">{titleCase(work.status)}{work.due_date ? ` · fällig ${fmtDate(work.due_date)}` : ""}</p></div>
           </li>)}
         </ul></Card>}
 

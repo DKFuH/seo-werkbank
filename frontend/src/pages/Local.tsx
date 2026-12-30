@@ -156,7 +156,7 @@ export default function Local() {
           </p>
           {importCitations.error ? <ErrorBox error={importCitations.error} /> : null}
           {imported !== null && (imported > 0
-            ? <Notice tone="success">Imported {fmtInt(imported)} citation{imported === 1 ? "" : "s"}.</Notice>
+            ? <Notice tone="success">{fmtInt(imported)} {imported === 1 ? "Eintrag" : "Einträge"} importiert.</Notice>
             : <Notice tone="warn">Keine Zeilen importiert, die bisherige Liste wurde geleert. Prüfen, ob die Datei eine Kopfzeile mit Spalte „source“ hat.</Notice>)}
         </div>
         {citationFilter}
