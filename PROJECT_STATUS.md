@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-22 · Version 0.5.0 (pre-release), forked from upstream 0.1.0 (see `CHANGELOG.md`).
+Last updated: 2026-12-30 · Version 0.6.0 (pre-release), forked from upstream 0.1.0 (see `CHANGELOG.md`).
 
 This file separates what has been **verified** from what is **implemented but unverified** and what is **not done**. Keep it honest.
 
@@ -88,6 +88,8 @@ Stable operation reported by the maintainer on one live installation. This is no
 - MCP server and project tokens
 
 ### Implemented but not yet verified against the live third-party service
+
+New in 0.6.0: DataForSEO Search Intent is tested against mocked responses only; no live or paid call was made.
 
 | Feature | Why unverified | Risk |
 |---|---|---|
