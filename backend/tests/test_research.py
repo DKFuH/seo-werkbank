@@ -33,3 +33,17 @@ def test_topic_question_journey_and_tenant(client, auth, crawled):
     assert client.get(f"{path}/topic-coverage", headers=h).status_code == 404
     assert client.patch(f"{path}/{topic.json()['id']}", headers=h, json={"title": "Steal"}).status_code == 404
     assert client.delete(f"{path}/{topic.json()['id']}", headers=h).status_code == 404
+
+
+def test_list_hides_internal_record_kinds(client, auth, crawled):
+    """Jobs store their own rows in this table; the workspace page cannot render them."""
+    from app.db import SessionLocal
+    from app.models import SeoResearchRecord
+
+    sid = crawled["site"]["id"]
+    with SessionLocal() as db:
+        db.add(SeoResearchRecord(site_id=sid, kind="link_transition", title="internal",
+                                 source="verification", payload={}))
+        db.commit()
+    items = client.get(f"/api/sites/{sid}/research", headers=auth).json()["items"]
+    assert "link_transition" not in {i["kind"] for i in items}
