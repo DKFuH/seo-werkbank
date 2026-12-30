@@ -21,6 +21,7 @@ from playwright.sync_api import sync_playwright
 # (file name, route, themes); keep this list aligned with the workspace navigation.
 SCREENS: list[tuple[str, str, tuple[str, ...]]] = [
     ("dashboard", "/", ("light", "dark")),
+    ("priorities", "/priorities", ("light",)),
     ("sites", "/sites", ("light",)),
     ("seo-assistant", "/project-assistant", ("light",)),
     ("ai-results", "/ai-results", ("light",)),
@@ -52,6 +53,7 @@ SCREENS: list[tuple[str, str, tuple[str, ...]]] = [
     ("content-optimizer", "/content", ("light",)),
     ("wdf-idf", "/wdf-idf", ("light",)),
     ("content-refresh", "/content-refresh", ("light",)),
+    ("url-portfolio", "/url-portfolio", ("light",)),
     ("content-gaps", "/content-gap", ("light",)),
     ("content-intelligence", "/content-intelligence", ("light",)),
     ("content-proposals", "/content-proposals", ("light",)),
