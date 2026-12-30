@@ -79,6 +79,9 @@ export const LABELS: Record<string, string> = {
   question: "Frage", suggestion: "Vorschlag", related: "verwandt",
   canonicalised: "per Canonical verwiesen", noindex: "noindex", blocked: "gesperrt", not_html: "kein HTML",
   pass: "ok", warn: "prüfen", fail: "Problem",
+  planned: "geplant", draft: "Entwurf", approved: "freigegeben", published: "veröffentlicht", requested: "angefragt",
+  received: "erhalten", pitched: "vorgeschlagen", accepted: "angenommen", verified: "bestätigt", in_progress: "in Arbeit",
+  observed: "beobachtet", investigating: "wird untersucht", actioned: "umgesetzt", dismissed: "verworfen",
 };
 export const titleCase = (s: string) => LABELS[s] ?? s.replace(/[_-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 

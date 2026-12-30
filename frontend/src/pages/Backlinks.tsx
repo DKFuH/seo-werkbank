@@ -39,7 +39,7 @@ function LinksTab({ siteId, siteUrl, onEdit }: { siteId: number; siteUrl: string
     { key: "source", header: "Verweisende Seite", render: (b) => (
       <div className="max-w-sm">
         <Url href={b.source_url} label={shortUrl(b.source_url)} />
-        <div className="text-xs text-slate-500 dark:text-slate-400">{b.source_domain}{String(b.origin).endsWith("domain-level") && " · domain-level row (no page URL in the import)"}</div>
+        <div className="text-xs text-slate-500 dark:text-slate-400">{b.source_domain}{String(b.origin).endsWith("domain-level") && " · Eintrag nur auf Domain-Ebene (keine Seiten-URL im Import)"}</div>
       </div>
     ) },
     { key: "target", header: "Ziel", render: (b) => (b.target_url ? <Url href={b.target_url} label={shortUrl(b.target_url, siteUrl)} className="block max-w-xs" /> : <span className="text-slate-400">–</span>) },
@@ -310,7 +310,7 @@ function SiteBacklinks() {
             {tab === "targets" && (
               <div className="space-y-3">
                 {s.crawl_used_for_targets ? (
-                  (s.broken_targets ?? []).length > 0 && <Notice tone="warn">{s.broken_targets.length} linked page{s.broken_targets.length === 1 ? " is" : "s are"} broken in your latest crawl. Links pointing to them pass no value until the pages are restored or redirected.</Notice>
+                  (s.broken_targets ?? []).length > 0 && <Notice tone="warn">{s.broken_targets.length === 1 ? "Eine verlinkte Seite ist" : `${s.broken_targets.length} verlinkte Seiten sind`} im letzten Crawl defekt. Links dorthin bringen nichts, bis die Seiten wiederhergestellt oder weitergeleitet sind.</Notice>
                 ) : <Notice>Noch kein abgeschlossener Crawl, der Status der verlinkten Seiten ist daher unbekannt. <Link to="/crawler" className="font-medium underline">Crawl starten</Link>, um defekte Linkziele zu finden.</Notice>}
                 <Card padded={false} title="Linkziele" description="Seiten deiner Website mit importierten Backlinks (Top 100)">
                   <DataTable dense columns={targetColumns} rows={s.top_targets ?? []} rowKey={(t) => t.url}

@@ -166,6 +166,8 @@ Die Navigation bleibt trotz vieler Unterseiten kompakt: Ein Klick auf eine Grupp
 
 Darunter folgen technische Crawl-Diagramme sowie Meldungen und Jobs. Bei fehlenden Daten erscheint eine Leermeldung, **kein geschätzter Ersatzwert**.
 
+Ganz oben führt eine Schrittliste durch die Einrichtung: Website anlegen, ersten Crawl starten, Search-Console-Daten holen, wichtigste Befunde entscheiden, Erfolg beobachten. Darunter steht **Dein nächster Schritt**. Zurückgestellte Voraussetzungen heißen „übersprungen“. Ist alles erledigt, schrumpft die Liste auf eine Zeile.
+
 **Tipp:** Immer zuerst kontrollieren, ob oben die **richtige Website** ausgewählt ist. Dies ist die häufigste Ursache für vermeintlich „fehlende“ Daten.
 
 ## 5. Website anlegen und auswählen
