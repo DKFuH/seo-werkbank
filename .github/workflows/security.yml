@@ -21,9 +21,11 @@ jobs:
           python-version: "3.12"
       - run: pip install ./backend pip-audit bandit
       - name: Dependency audit
+        # GHSA-rr9w-vmjp-9cg9 (pillow, via reportlab): needs ImageMath, which this application never uses; no fixed
+        # release exists yet. Same rule as below: remove when a fix ships.
         # GHSA-mmhr-3c5m-f64f (soupsieve): pulled in by beautifulsoup4, which this application never calls, and no fixed
         # release exists yet. See docs/SECURITY_REVIEW.md ("Accepted"). Remove the exception when a fix ships.
-        run: pip-audit --ignore-vuln GHSA-mmhr-3c5m-f64f
+        run: pip-audit --ignore-vuln GHSA-mmhr-3c5m-f64f --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - name: Static analysis (medium severity and above)
         run: bandit -r backend/app -ll -q
 
