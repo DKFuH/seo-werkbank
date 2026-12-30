@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-30
+
+Datenbankmigration `0023`; vor dem Update sichern.
+
+- Oberfläche: kurze Navigation mit Bereichen und Seitensuche (Strg+K), filterbare Listen, geführter Start in fünf Schritten.
+- Security: jsdom 29 (parse5, nur Testumgebung); dokumentierte Ausnahme für eine nicht erreichbare Pillow-Meldung.
 - Kannibalisierung: Search Console, Content Intelligence und Bing nutzen dieselbe Regel (je URL mindestens 15 % und 20 Impressionen). Klicks und Position je URL sichtbar; Fälle mit einer URL in den Top 3 sind als „Beobachten“ markiert.
 - Search Intent Intelligence: mandantengetrennte Keyword-/GSC-/Bing-Klassifizierung mit kostenlosen DE/EN-Regeln, optionalem DataForSEO Search Intent API, 90-Tage-Cache, manuellem Override und Intent-Filtern im Ranktracker. Migration 0023. Kein automatischer kostenpflichtiger Abruf.
 

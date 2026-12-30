@@ -14,7 +14,13 @@ Verified in the maintainer's production system (single installation, stable oper
 
 Shipped in the same release: Prioritäten-Center, URL-Portfolio, business weighting and content tasks with 14/28/56-day measurement, Google/Bing parity, Docker maintenance with verified backup before updates. Details: `../CHANGELOG.md`.
 
-## Next (0.6)
+## Delivered (0.6.0, 30 December 2026)
+
+Search intent classification (built-in rules, optional DataForSEO; not verified live), new navigation with page search, list filters and guided start, one cannibalisation rule across views. Details: `../CHANGELOG.md`.
+
+## Next (0.7)
+
+- Cannibalisation: compare the search intent of the competing pages and suggest actions; feed search intent into the URL portfolio.
 
 - Verify the **implemented** SMTP/HTTPS-webhook notifications with real destinations; consider delivery retries and an optional persistent outbox.
 - Verify IndexNow submissions against a live Bing-verified site (Bing Webmaster Tools itself is verified).
