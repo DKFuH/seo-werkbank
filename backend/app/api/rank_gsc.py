@@ -4,15 +4,19 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
+from ..keywords import intent as intent_rules
 from ..keywords import research
-from ..models import Keyword, KeywordNote, User
+from ..models import Keyword, KeywordNote, QueryIntent, User
 from ..security.auth import current_user, get_site_for
+from ..services import external_intelligence as ext
+from ..services import query_intents as qi
 from ..services import rank_portfolio as rp
 
 router = APIRouter(tags=["keyword-portfolio"])
@@ -82,7 +86,12 @@ def _track(db: Session, site_id: int, text: str, **fields) -> Keyword:
 def portfolio(site_id: int, days: int = 28, device: Device = "all", label: str | None = Query(None, max_length=40),
               q: str | None = Query(None, max_length=160), user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
-    return rp.portfolio(db, site.id, days=_days(days), device=_device(device), label=label or None, q=q)
+    result = rp.portfolio(db, site.id, days=_days(days), device=_device(device), label=label or None, q=q)
+    stored = qi.observations(db, site.id)
+    for row in result["rows"]:
+        key = rp.norm(row["keyword"])
+        row["search_intent"] = qi.effective(key, site, stored.get(key, {}))
+    return result
 
 
 @router.get("/sites/{site_id}/rank-gsc/queries")
@@ -93,8 +102,12 @@ def queries(site_id: int, days: int = 28, device: Device = "all", scope: Literal
             dir: Literal["asc", "desc"] = "desc", page: int = Query(1, ge=1, le=10000),
             user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
-    return rp.all_queries(db, site.id, days=_days(days), device=_device(device), scope=scope, bucket=bucket,
-                          min_impressions=min_impressions, q=q, sort=sort, direction=dir, page=page)
+    result = rp.all_queries(db, site.id, days=_days(days), device=_device(device), scope=scope, bucket=bucket,
+                            min_impressions=min_impressions, q=q, sort=sort, direction=dir, page=page)
+    stored = qi.observations(db, site.id)
+    for row in result["rows"]:
+        row["search_intent"] = qi.effective(row["query"], site, stored.get(row["query"], {}))
+    return result
 
 
 @router.get("/sites/{site_id}/rank-gsc/keywords/{keyword_id}")
@@ -155,4 +168,108 @@ def delete_note(site_id: int, keyword_id: int, note_id: int, user: User = Depend
     if note is None:
         raise HTTPException(404, "Notiz nicht gefunden")
     db.delete(note)
+    db.commit()
+
+
+Intent = Literal["informational", "commercial", "transactional", "navigational", "unknown"]
+IntentProvider = Literal["builtin", "dataforseo"]
+
+
+@router.get("/sites/{site_id}/rank-gsc/intents")
+def intent_inventory(site_id: int, provider: IntentProvider = "builtin",
+                     source: Literal["all", "keyword", "google", "bing"] = "all",
+                     intent: Intent | Literal["all"] = "all",
+                     q: str | None = Query(None, max_length=160), page: int = Query(1, ge=1),
+                     user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    inventory = qi.inventory(db, site.id)
+    stored = qi.observations(db, site.id)
+    rows = []
+    summary = {k: 0 for k in intent_rules.INTENTS}
+    needle = intent_rules.normalize(q or "")
+    for key, sources in sorted(inventory.items()):
+        if (source != "all" and source not in sources) or needle not in key:
+            continue
+        saved = stored.get(key, {})
+        value = qi.effective(key, site, saved, provider)
+        summary[value["intent"]] += 1
+        if intent != "all" and intent != value["intent"]:
+            continue
+        rows.append({"keyword": key, "sources": sorted(sources), "classification": value,
+                     "observations": {name: qi.serialized(row) for name, row in saved.items()}})
+    return {"rows": rows[(page - 1) * 100:page * 100], "total": len(rows),
+            "pages": max(1, (len(rows) + 99) // 100), "summary": summary,
+            "dataforseo_connected": ext.status(db, "dataforseo", user.id, site.id)["connected"]}
+
+
+class ClassifyIntentsIn(BaseModel):
+    keywords: list[str] = Field(min_length=1, max_length=100)
+    provider: IntentProvider = "builtin"
+    acknowledge_cost: bool = False
+    refresh_days: int = Field(90, ge=1, le=365)
+    force: bool = False
+
+
+@router.post("/sites/{site_id}/rank-gsc/intents/classify")
+async def classify_intents(site_id: int, body: ClassifyIntentsIn, user: User = Depends(current_user),
+                           db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    keys = list(dict.fromkeys(intent_rules.normalize(k) for k in body.keywords))
+    inventory = qi.inventory(db, site.id)
+    if any(not k or len(k) > 700 or k not in inventory for k in keys):
+        raise HTTPException(422, "Nur vorhandene Suchanfragen oder Keywords dieser Website auswählen")
+    if body.provider == "dataforseo" and not body.acknowledge_cost:
+        raise HTTPException(422, "Kostenpflichtige DataForSEO-Abfrage ausdrücklich bestätigen")
+    stored = qi.observations(db, site.id)
+    pending = qi.uncached(keys, stored, body.provider, body.refresh_days, body.force)
+    result = {"items": {}, "cost_usd": None}
+    if pending:
+        if body.provider == "builtin":
+            result["items"] = {key: intent_rules.classify(key, site.business_profile) for key in pending}
+        else:
+            if not ext.status(db, "dataforseo", user.id, site.id)["connected"]:
+                raise HTTPException(422, "DataForSEO ist für diese Website nicht eingerichtet")
+            try:
+                result = await qi.dataforseo(db, site, user.id, pending)
+            except (ValueError, httpx.HTTPError, KeyError, TypeError, AttributeError) as exc:
+                # Do not expose URLs, credentials or upstream response bodies.
+                raise HTTPException(502, "DataForSEO-Suchintention konnte nicht abgerufen werden; keine Wiederholung ausgelöst") from exc
+        for key, value in result["items"].items():
+            if key in pending:
+                qi.save(db, site.id, key, body.provider, value)
+        db.commit()
+    return {"requested": len(keys), "classified": len(result["items"]),
+            "cached": len(keys) - len(pending), "missing": [k for k in pending if k not in result["items"]],
+            "cost_usd": result["cost_usd"], "provider": body.provider}
+
+
+class ManualIntentIn(BaseModel):
+    keyword: str = Field(min_length=1, max_length=700)
+    intent: Intent
+    local: bool | None = None
+    own_brand: bool | None = None
+    reason: str = Field("", max_length=500)
+
+
+@router.put("/sites/{site_id}/rank-gsc/intents/manual")
+def manual_intent(site_id: int, body: ManualIntentIn, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    key = intent_rules.normalize(body.keyword)
+    if key not in qi.inventory(db, site.id):
+        raise HTTPException(422, "Keyword nicht in dieser Website vorhanden")
+    value = {"intent": body.intent, "secondary": [], "local": body.local, "own_brand": body.own_brand,
+             "confidence": None, "confidence_kind": None, "evidence": {"reason": body.reason}, "method": "manual"}
+    qi.save(db, site.id, key, "manual", value)
+    db.commit()
+    return {"keyword": key, **value}
+
+
+@router.delete("/sites/{site_id}/rank-gsc/intents/manual", status_code=204)
+def reset_manual_intent(site_id: int, keyword: str = Query(min_length=1, max_length=700),
+                        user: User = Depends(current_user), db: Session = Depends(get_db)) -> None:
+    site = get_site_for(db, user, site_id)
+    db.execute(delete(QueryIntent).where(QueryIntent.site_id == site.id,
+                                       QueryIntent.query_key == intent_rules.normalize(keyword),
+                                       QueryIntent.provider == "manual"))
     db.commit()
