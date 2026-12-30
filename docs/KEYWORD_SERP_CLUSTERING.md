@@ -1,6 +1,6 @@
 # SERP-basiertes Keyword-Clustering
 
-**Wo:** Sichtbarkeit → Keyword-Recherche → Cluster-Werkzeug → SERP-Overlap-Clustering.
+**Wo:** Rankings → Keyword-Recherche → Cluster-Werkzeug → SERP-Overlap-Clustering.
 
 1. Zwei bis fünfzehn Keywords eingeben (eine Zeile je Keyword).
 2. Entweder einen SERP-Anbieter unter den Einstellungen aktivieren **oder** für jedes Keyword eine Ergebnisliste angeben: `Keyword | https://url1,https://url2` (eine Zeile pro Keyword).

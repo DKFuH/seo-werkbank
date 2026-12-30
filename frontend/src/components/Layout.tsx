@@ -7,66 +7,64 @@ import {
   MapPinned, MessageSquareQuote, HeartPulse, Sparkles, Lightbulb, CircleHelp, Send, PanelLeftClose, PanelLeftOpen, ListChecks,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth, useSite, useTheme } from "../lib/context";
+import { Input, Modal } from "./ui";
 
 export interface NavGroup {
   section: string;
-  /** One line under the section name, so a group says what question it answers. */
-  hint?: string;
-  /** Always-open groups have no toggle. */
-  fixed?: boolean;
-  items: { to: string; label: string; icon: ReactNode }[];
+  /** `kw`: everyday words for the page search, where the label alone would not be found. */
+  items: { to: string; label: string; icon: ReactNode; kw?: string }[];
 }
 
 const i = (Icon: typeof Bug) => <Icon className="h-4 w-4" />;
 
 /**
- * Grouped by the question a user brings, not by when a feature was built:
- * Analyse (is the site technically sound?), Sichtbarkeit (where are we found?), Content (what do we write?),
- * Conversion (does it pay off?), Maßnahmen (what do we do next?).
+ * Grouped by the question a user brings, not by when a feature was built. Only the area holding
+ * the open page is expanded, so keep areas short enough to fit a 900px high window.
  */
 export const NAV: NavGroup[] = [
-  { section: "Übersicht", fixed: true, items: [
-    { to: "/", label: "Übersicht", icon: i(LayoutDashboard) },
-    { to: "/priorities", label: "Prioritäten-Center", icon: i(ListChecks) },
+  { section: "Start", items: [
+    { to: "/", label: "Start", icon: i(LayoutDashboard) },
     { to: "/sites", label: "Websites", icon: i(Globe2) },
     { to: "/project-assistant", label: "SEO-Assistent", icon: i(Bot) },
     { to: "/ai-results", label: "KI-Ergebnisse", icon: i(History) },
   ] },
-  { section: "Analyse", hint: "Technischer Zustand", items: [
+  { section: "Technik", items: [
     { to: "/audit", label: "Website-Audit", icon: i(Bug) },
-    { to: "/crawler", label: "Crawler", icon: i(FileSearch) },
-    { to: "/redirects", label: "Weiterleitungen", icon: i(RefreshCw) },
-    { to: "/diagnostics", label: "Tracking & Rendering", icon: i(Activity) },
+    { to: "/crawler", label: "Crawler", icon: i(FileSearch), kw: "scan website durchsuchen" },
+    { to: "/redirects", label: "Weiterleitungen", icon: i(RefreshCw), kw: "301 302 umleitung" },
+    { to: "/diagnostics", label: "Tracking & Rendering", icon: i(Activity), kw: "javascript cookies" },
     { to: "/internal-links", label: "Interne Verlinkung", icon: i(Network) },
-    { to: "/sitemaps", label: "Sitemaps & Indexierung", icon: i(ListTree) },
-    { to: "/schema", label: "Strukturierte Daten", icon: i(Braces) },
-    { to: "/pagespeed", label: "PageSpeed", icon: i(Gauge) },
-    { to: "/international", label: "Internationales SEO", icon: i(Languages) },
-    { to: "/local", label: "Lokales SEO", icon: i(MapPin) },
+    { to: "/sitemaps", label: "Sitemaps & Indexierung", icon: i(ListTree), kw: "google index" },
+    { to: "/schema", label: "Strukturierte Daten", icon: i(Braces), kw: "rich snippets json-ld" },
+    { to: "/pagespeed", label: "PageSpeed", icon: i(Gauge), kw: "ladezeit schnell core web vitals" },
+    { to: "/international", label: "Internationales SEO", icon: i(Languages), kw: "hreflang sprache" },
+    { to: "/local", label: "Lokales SEO", icon: i(MapPin), kw: "google maps standort" },
   ] },
-  { section: "Sichtbarkeit", hint: "Google, Bing, KI-Antworten, Wettbewerb", items: [
+  { section: "Rankings", items: [
     { to: "/search-console", label: "Search Console", icon: i(LineChart) },
     { to: "/search-performance", label: "Suchmaschinen-Performance", icon: i(BarChart3) },
     { to: "/bing", label: "Bing & IndexNow", icon: i(Send) },
-    { to: "/logs", label: "Logfile & 404", icon: i(FileText) },
-    { to: "/rank-tracking", label: "Ranktracker", icon: i(TrendingUp) },
+    { to: "/logs", label: "Logfile & 404", icon: i(FileText), kw: "404 fehlerseiten bots" },
+    { to: "/rank-tracking", label: "Ranktracker", icon: i(TrendingUp), kw: "position platzierung" },
     { to: "/keywords", label: "Keyword-Recherche", icon: i(KeyRound) },
-    { to: "/serp", label: "SERP-Analyse", icon: i(Search) },
-    { to: "/ai-visibility", label: "KI-Erwähnungen", icon: i(Eye) },
+    { to: "/serp", label: "SERP-Analyse", icon: i(Search), kw: "suchergebnisse google" },
+  ] },
+  { section: "KI & Wettbewerb", items: [
+    { to: "/ai-visibility", label: "KI-Erwähnungen", icon: i(Eye), kw: "chatgpt" },
     { to: "/ai-intelligence", label: "KI-Empfehlungen & Referrals", icon: i(Sparkles) },
-    { to: "/geo", label: "GEO-Check", icon: i(Bot) },
+    { to: "/geo", label: "GEO-Check", icon: i(Bot), kw: "chatgpt ki suche" },
     { to: "/research-monitoring", label: "SEO-Verlauf & GEO", icon: i(History) },
     { to: "/competitors", label: "Wettbewerber", icon: i(Swords) },
     { to: "/competitor-radar", label: "Themenradar", icon: i(Radar) },
-    { to: "/backlinks", label: "Backlinks", icon: i(Link2) },
+    { to: "/backlinks", label: "Backlinks", icon: i(Link2), kw: "links von anderen seiten" },
   ] },
-  { section: "Content", hint: "Recherche, Texte, Qualität", items: [
+  { section: "Content", items: [
     { to: "/research", label: "SEO-Research", icon: i(Microscope) },
     { to: "/content", label: "Content-Optimierung", icon: i(PenLine) },
-    { to: "/wdf-idf", label: "WDF*IDF", icon: i(Sigma) },
+    { to: "/wdf-idf", label: "WDF*IDF", icon: i(Sigma), kw: "begriffe text" },
     { to: "/content-refresh", label: "Content-Refresh", icon: i(RefreshCw) },
     { to: "/url-portfolio", label: "URL-Portfolio", icon: i(Target) },
     { to: "/content-gap", label: "Content-Gaps", icon: i(Layers) },
@@ -75,21 +73,22 @@ export const NAV: NavGroup[] = [
     { to: "/content-studio", label: "Content Studio", icon: i(Lightbulb) },
     { to: "/research-quality", label: "Qualität & CRO", icon: i(MessageSquareQuote) },
   ] },
-  { section: "Conversion", hint: "Besucher, Vertrauen, Wert", items: [
+  { section: "Conversion", items: [
     { to: "/matomo", label: "Matomo", icon: i(BarChart3) },
     { to: "/external-analytics", label: "GA4, Clarity & lokale SERPs", icon: i(Globe2) },
     { to: "/conversion-trust", label: "Conversion & Trust", icon: i(ShieldCheck) },
     { to: "/opportunity-value", label: "Wirtschaftliche Chancen", icon: i(BadgeEuro) },
   ] },
-  { section: "Maßnahmen", hint: "Aufgaben und Nachweise", items: [
+  { section: "Maßnahmen", items: [
+    { to: "/priorities", label: "Prioritäten-Center", icon: i(ListChecks) },
     { to: "/seo-work", label: "SEO-Maßnahmen", icon: i(ClipboardList) },
     { to: "/seo-evidence", label: "Lokale Nachweise", icon: i(MapPinned) },
     { to: "/health", label: "Website Health", icon: i(HeartPulse) },
-    { to: "/monitoring", label: "Monitoring", icon: i(Activity) },
+    { to: "/monitoring", label: "Monitoring", icon: i(Activity), kw: "meldungen überwachung" },
     { to: "/reports", label: "Berichte", icon: i(FileText) },
   ] },
-  { section: "System", fixed: true, items: [
-    { to: "/settings", label: "Einstellungen", icon: i(Settings) },
+  { section: "System", items: [
+    { to: "/settings", label: "Einstellungen", icon: i(Settings), kw: "api schlüssel passwort" },
     { to: "/maintenance", label: "System & Wartung", icon: i(Activity) },
     { to: "/help", label: "Hilfe & Handbuch", icon: i(CircleHelp) },
   ] },
@@ -107,43 +106,52 @@ export function sectionFor(pathname: string): string | undefined {
   return best?.section;
 }
 
-const NAV_KEY = "seo-werkbank:nav-open";
-
-function readOpen(): string[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(NAV_KEY) ?? "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
+/** Every word of the query has to occur in the label, area or keywords. */
+export function searchNav(groups: NavGroup[], query: string) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return groups.flatMap((group) => group.items.map((item) => ({ ...item, section: group.section })))
+    .filter((item) => words.every((w) => `${item.label} ${item.section} ${item.kw ?? ""}`.toLowerCase().includes(w)));
 }
 
-function NavGroupBlock({ group, active, open, onToggle }: { group: NavGroup; active: boolean; open: boolean; onToggle: () => void }) {
-  const expanded = group.fixed || open || active;
-  const id = "nav-" + group.section.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+export function PageSearch({ groups, onClose }: { groups: NavGroup[]; onClose: () => void }) {
+  const [query, setQuery] = useState("");
+  const navigate = useNavigate();
+  const hits = searchNav(groups, query);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    return () => opener?.focus();
+  }, []);
+  return (
+    <Modal open onClose={onClose} title="Seite suchen">
+      <form onSubmit={(e) => { e.preventDefault(); if (hits.length) { onClose(); navigate(hits[0].to); } }}>
+        <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Seite suchen" placeholder="z. B. Ladezeit, 404, Keywords…" />
+      </form>
+      <ul className="mt-2">
+        {hits.map((item) => <li key={item.to}>
+          <Link to={item.to} onClick={onClose} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800">
+            {item.icon}<span className="flex-1">{item.label}</span><span className="text-xs text-slate-500 dark:text-slate-400">{item.section}</span>
+          </Link>
+        </li>)}
+      </ul>
+      {!hits.length && <p className="px-2 py-3 text-sm text-slate-500">Keine Seite gefunden.</p>}
+    </Modal>
+  );
+}
+
+function NavGroupBlock({ group, active, onNavigate }: { group: NavGroup; active: boolean; onNavigate: () => void }) {
   return (
     <div className={group.section === "System" ? "mt-auto" : undefined}>
-      {group.fixed ? (
-        <div className="mb-1 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{group.section}</div>
-      ) : (
-        <button type="button" onClick={onToggle} aria-expanded={expanded} aria-controls={id} disabled={active}
-          title={active ? "Enthält die geöffnete Seite" : undefined}
-          className={clsx("group flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left transition",
-            !active && "hover:bg-slate-100 dark:hover:bg-slate-800")}>
-          <ChevronRight className={clsx("h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform", expanded && "rotate-90")} />
-          <span className="min-w-0 flex-1">
-            <span className={clsx("block text-[11px] font-semibold uppercase tracking-wider",
-              active ? "text-brand-700 dark:text-brand-300" : "text-slate-500 dark:text-slate-400")}>{group.section}</span>
-            {group.hint && !expanded && <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{group.hint}</span>}
-          </span>
-          {!expanded && <span className="text-[11px] tabular-nums text-slate-400 dark:text-slate-500">{group.items.length}</span>}
-        </button>
-      )}
-      {expanded && (
-        <ul id={id} className={clsx("space-y-0.5", !group.fixed && "mt-0.5")}>
+      <Link to={group.items[0].to} aria-expanded={active}
+        className={clsx("flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold uppercase tracking-wider transition hover:bg-slate-100 dark:hover:bg-slate-800",
+          active ? "text-brand-700 dark:text-brand-300" : "text-slate-500 dark:text-slate-400")}>
+        <ChevronRight className={clsx("h-3.5 w-3.5 shrink-0 transition-transform", active && "rotate-90")} />
+        {group.section}
+      </Link>
+      {active && (
+        <ul className="space-y-0.5">
           {group.items.map((item) => (
             <li key={item.to}>
-              <NavLink to={item.to} end={item.to === "/"}
+              <NavLink to={item.to} end={item.to === "/"} onClick={onNavigate}
                 className={({ isActive }) => clsx("flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition",
                   isActive ? "bg-brand-50 font-medium text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50")}>
@@ -159,7 +167,7 @@ function NavGroupBlock({ group, active, open, onToggle }: { group: NavGroup; act
 
 function Brand() {
   return (
-    <Link to="/" className="flex shrink-0 items-center gap-3 rounded-lg" aria-label="SEO-Werkbank – Übersicht">
+    <Link to="/" className="flex shrink-0 items-center gap-3 rounded-lg" aria-label="SEO-Werkbank – Start">
       <Share2 className="hidden h-7 w-7 sm:block" aria-hidden="true" />
       <span className="leading-tight">
         <span className="block text-sm font-bold sm:text-xl">SEO-Werkbank</span>
@@ -176,7 +184,17 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const location = useLocation();
-  useEffect(() => setOpen(false), [location.pathname]);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const openSearch = (event: KeyboardEvent) => {
+      if ((!event.ctrlKey && !event.metaKey) || event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      setOpen(false);
+      setSearching(true);
+    };
+    window.addEventListener("keydown", openSearch);
+    return () => window.removeEventListener("keydown", openSearch);
+  }, []);
   useEffect(() => {
     if (!open) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -188,22 +206,15 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { data: alerts } = useQuery({ queryKey: ["alerts", "unread"], queryFn: () => api.get("/alerts", { unread: true, per_page: 1 }), refetchInterval: 60_000 });
   const unread = alerts?.unread ?? 0;
   const activeSection = sectionFor(location.pathname);
-  const [openGroups, setOpenGroups] = useState<string[]>(readOpen);
-  const toggleGroup = (section: string) => setOpenGroups((prev) => {
-    const next = prev.includes(section) ? prev.filter((s) => s !== section) : [...prev, section];
-    try { localStorage.setItem(NAV_KEY, JSON.stringify(next)); } catch { /* storage unavailable: keep in memory only */ }
-    return next;
-  });
   const visibleNav = NAV.map((group) => ({
     ...group,
     items: group.items.filter((item) => item.to !== "/maintenance" || user?.is_admin),
   })).filter((group) => group.items.length > 0);
 
   const sidebar = (
-    <nav className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-5 pt-1.5" aria-label="Hauptnavigation">
+    <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-5 pt-1.5" aria-label="Hauptnavigation">
       {visibleNav.map((group) => (
-        <NavGroupBlock key={group.section} group={group} active={group.section === activeSection}
-          open={openGroups.includes(group.section)} onToggle={() => toggleGroup(group.section)} />
+        <NavGroupBlock key={group.section} group={group} active={group.section === activeSection} onNavigate={() => setOpen(false)} />
       ))}
     </nav>
   );
@@ -225,6 +236,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         ) : <Link to="/sites" className="min-w-0 truncate rounded text-sm hover:underline">Website anlegen</Link>}
         {site?.active_crawl && <span className="hidden text-sm text-blue-100 xl:inline">Crawl läuft</span>}
         <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <button type="button" className="workspace-icon" onClick={() => setSearching(true)} aria-label="Seite suchen (Strg+K)" title="Seite suchen (Strg+K)"><Search className="h-5 w-5" /></button>
           <Link to="/monitoring?tab=alerts" className="workspace-icon relative" aria-label={`Meldungen (${unread} ungelesen)`}>
             <Bell className="h-5 w-5" />
             {unread > 0 && <span className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-700 px-1 text-[10px] font-semibold">{unread > 99 ? "99+" : unread}</span>}
@@ -252,6 +264,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </details>
         </div>
       </header>
+      {searching && <PageSearch groups={visibleNav} onClose={() => setSearching(false)} />}
       {open && (
         <div className="fixed inset-x-0 bottom-0 top-16 z-40 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/50" onClick={() => setOpen(false)} />

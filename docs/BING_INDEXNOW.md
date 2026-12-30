@@ -1,6 +1,6 @@
 # Bing Webmaster Tools und IndexNow
 
-Seite in der Werkbank: **Sichtbarkeit → Bing & IndexNow** (`/bing`).
+Seite in der Werkbank: **Rankings → Bing & IndexNow** (`/bing`).
 Einrichtung: **System → Einstellungen → Bing Webmaster Tools / IndexNow**
 (nur Administratoren).
 
