@@ -62,7 +62,7 @@ const Maintenance = lazy(() => import("./pages/Maintenance"));
 
 export default function App() {
   const { user, loading } = useAuth();
-  if (loading) return <Spinner label="Starting…" />;
+  if (loading) return <Spinner label="Wird gestartet…" />;
   if (!user) return <Login />;
   return (
     <SiteProvider>

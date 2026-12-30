@@ -1,6 +1,6 @@
 # Schema-Management: Crawl → Entwurf → Freigabe
 
-Das Schema-Management ist ein neuer Reiter unter **Analyse → Strukturierte Daten**.
+Das Schema-Management ist ein neuer Reiter unter **Technik → Strukturierte Daten**.
 Es ersetzt weder Googles Rich Results Test noch die redaktionelle Prüfung.
 
 ## Ablauf

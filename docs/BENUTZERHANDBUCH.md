@@ -46,7 +46,7 @@ Das Handbuch ist nach dem **Weg durch die Anwendung** aufgebaut. Jeder Ablauf en
 - **Ergebnis:** Was anschließend sichtbar bzw. gespeichert wird.
 - **Grenze:** Was das Ergebnis *nicht* beweist.
 
-Die Oberfläche ist deutschsprachig. Die Menübereiche lauten **Übersicht, Analyse, Sichtbarkeit, Content, Conversion, Maßnahmen und System**. Sie lassen sich auf- und zuklappen. Auf schmalen Bildschirmen wird die Navigation über das Menü geöffnet. Die aktive Website wird oben in der Kopfzeile ausgewählt; fast alle Auswertungen beziehen sich auf diese Auswahl.
+Die Oberfläche ist deutschsprachig. Die Menübereiche lauten **Start, Technik, Rankings, KI & Wettbewerb, Content, Conversion, Maßnahmen und System**. Aufgeklappt ist immer nur der Bereich der geöffneten Seite. Auf schmalen Bildschirmen wird die Navigation über das Menü geöffnet. Die aktive Website wird oben in der Kopfzeile ausgewählt; fast alle Auswertungen beziehen sich auf diese Auswahl.
 
 **Begriffe:**
 
@@ -65,12 +65,12 @@ Die Oberfläche ist deutschsprachig. Die Menübereiche lauten **Übersicht, Anal
 
 1. Installation gemäß Kapitel 3 starten und die Oberfläche öffnen.
 2. Beim ersten Besuch ein Administratorkonto einrichten und anmelden.
-3. **Übersicht → Websites → Website hinzufügen** öffnen. Projektname und vollständige Start-URL eintragen, z. B. `https://example.de/`.
+3. **Start → Websites → Website hinzufügen** öffnen. Projektname und vollständige Start-URL eintragen, z. B. `https://example.de/`.
 4. Die neue Website über **Auswählen** aktivieren; sie erscheint danach in der Kopfzeile.
-5. **Analyse → Crawler** öffnen. Falls nötig über **Optionen** das URL-Limit und die Parallelität anpassen. **Crawl starten** wählen.
-6. Nach Abschluss **Analyse → Website-Audit** öffnen. Zuerst *kritische* und *hohe* Befunde ansehen und die betroffenen URLs prüfen.
-7. **Analyse → Interne Verlinkung** öffnen und Seiten mit geringer Verlinkung oder konkrete Linkchancen betrachten.
-8. Optional **Sichtbarkeit → Search Console** öffnen. Dort entweder Google verbinden oder eine vorhandene Leistungs-CSV importieren.
+5. **Technik → Crawler** öffnen. Falls nötig über **Optionen** das URL-Limit und die Parallelität anpassen. **Crawl starten** wählen.
+6. Nach Abschluss **Technik → Website-Audit** öffnen. Zuerst *kritische* und *hohe* Befunde ansehen und die betroffenen URLs prüfen.
+7. **Technik → Interne Verlinkung** öffnen und Seiten mit geringer Verlinkung oder konkrete Linkchancen betrachten.
+8. Optional **Rankings → Search Console** öffnen. Dort entweder Google verbinden oder eine vorhandene Leistungs-CSV importieren.
 9. **Content → Content-Refresh** aufrufen, sofern **GSC-Suchanfrage-URL-Daten** vorliegen. Eine Seite mit nachvollziehbarem Potenzial auswählen.
 10. **Maßnahmen → SEO-Maßnahmen**: Einen Content-Vorgang mit Ziel-URL anlegen. Weitere Schritte stehen in Kapitel 12.
 
@@ -82,9 +82,9 @@ Die Oberfläche ist deutschsprachig. Die Menübereiche lauten **Übersicht, Anal
 
 Wenn du bereits einen Crawl hast, sind drei weitere Arbeitswege besonders nützlich:
 
-- **Analyse → Tracking & Rendering:** Eine **URL deiner ausgewählten Website** eingeben und Roh-HTML mit dem JavaScript-Rendering vergleichen; bei installiertem Playwright und entsprechender Berechtigung optional Consent-Abläufe ausdrücklich testen. Bildwarnungen nutzen den letzten Crawl (Kapitel 7.4 und 7.5).
-- **Analyse → Crawler → einen Crawl anzeigen → Relaunch:** Zwei abgeschlossene Crawls derselben Website vor und nach einer Umstellung auswählen (Kapitel 6.4).
-- **Sichtbarkeit → SERP-Analyse → Zwei Keywords vergleichen:** Gemeinsame Ergebnis-URLs zweier Keywords vergleichen, entweder über einen konfigurierten Anbieter oder zwei manuelle URL-Listen (Kapitel 9.4).
+- **Technik → Tracking & Rendering:** Eine **URL deiner ausgewählten Website** eingeben und Roh-HTML mit dem JavaScript-Rendering vergleichen; bei installiertem Playwright und entsprechender Berechtigung optional Consent-Abläufe ausdrücklich testen. Bildwarnungen nutzen den letzten Crawl (Kapitel 7.4 und 7.5).
+- **Technik → Crawler → einen Crawl anzeigen → Relaunch:** Zwei abgeschlossene Crawls derselben Website vor und nach einer Umstellung auswählen (Kapitel 6.4).
+- **Rankings → SERP-Analyse → Zwei Keywords vergleichen:** Gemeinsame Ergebnis-URLs zweier Keywords vergleichen, entweder über einen konfigurierten Anbieter oder zwei manuelle URL-Listen (Kapitel 9.4).
 
 Im weiteren Verlauf findest du auch die Paginierung, die Schema-Prüfung, die Verzeichnisbewertung und wiederholte KI-Zitationsquellen – jeweils im passenden Fachmodul. Für den laufenden Betrieb lohnen sich außerdem **Maßnahmen → Website Health** (Erreichbarkeit und Antwortzeit, Kapitel 15.1) und das **Portfolio im Ranktracker** (echte GSC-Positionen der Zielkeywords, Kapitel 9.2).
 
@@ -151,13 +151,13 @@ Detaillierte Betriebsanleitung: [Docker-Gesamtausgabe](DOCKER_FULL.md).
 
 **Links:** Die Funktionsgruppen. **Oben:** Auswahl der aktuell bearbeiteten Website, Crawl-Status, Meldungen sowie Konto-/Darstellungsaktionen. **Mitte:** Der jeweils gewählte Arbeitsbereich.
 
-Die Navigation bleibt trotz vieler Unterseiten kompakt: Ein Klick auf eine Gruppe klappt sie auf; der Bereich der aktiven Seite ist automatisch geöffnet.
+Ein Klick auf einen Bereich öffnet dessen erste Seite und klappt seine Unterseiten auf. Wer weiß, was er sucht, drückt **Strg+K** (Mac: Cmd+K) oder das Lupensymbol oben und tippt den Seitennamen oder ein Stichwort wie „Ladezeit“ oder „404“.
 
 **System → Hilfe & Handbuch** führt von jedem Thema direkt zum passenden Bildschirm und zur ausführlichen Anleitung.
 
 ### 4.2 Was zeigt das Dashboard?
 
-**Übersicht → Dashboard** enthält für die gewählte Website vier Bereichskarten:
+Die Seite **Start** enthält für die gewählte Website vier Bereichskarten:
 
 1. **Technisches SEO:** Letzter Crawl, Score, wichtige Probleme, untersuchte Seiten.
 2. **Google-Suche:** GSC-Klicks, Impressionen, mittlere Position und ggf. ein vergleichbarer Vorzeitraum.
@@ -166,11 +166,13 @@ Die Navigation bleibt trotz vieler Unterseiten kompakt: Ein Klick auf eine Grupp
 
 Darunter folgen technische Crawl-Diagramme sowie Meldungen und Jobs. Bei fehlenden Daten erscheint eine Leermeldung, **kein geschätzter Ersatzwert**.
 
+Ganz oben führt eine Schrittliste durch die Einrichtung: Website anlegen, ersten Crawl starten, Search-Console-Daten holen, wichtigste Befunde entscheiden, Erfolg beobachten. Darunter steht **Dein nächster Schritt**. Zurückgestellte Voraussetzungen heißen „übersprungen“. Ist alles erledigt, schrumpft die Liste auf eine Zeile.
+
 **Tipp:** Immer zuerst kontrollieren, ob oben die **richtige Website** ausgewählt ist. Dies ist die häufigste Ursache für vermeintlich „fehlende“ Daten.
 
 ## 5. Website anlegen und auswählen
 
-**Wo:** `Übersicht → Websites`
+**Wo:** `Start → Websites`
 
 1. **Website hinzufügen** klicken.
 2. Im Feld **Name** eine sprechende Projektbezeichnung eintragen.
@@ -186,7 +188,7 @@ Darunter folgen technische Crawl-Diagramme sowie Meldungen und Jobs. Bei fehlend
 
 ## 6. Crawler einrichten und starten
 
-**Wo:** `Analyse → Crawler`
+**Wo:** `Technik → Crawler`
 
 ### 6.1 Ersten Crawl ausführen
 
@@ -242,7 +244,7 @@ Im geöffneten Crawl stehen unter anderem folgende Reiter zur Verfügung:
 
 ### 6.4 Relaunch nach einer Website-Umstellung überprüfen
 
-**Wo:** `Analyse → Crawler → abgeschlossenen Crawl mit „Anzeigen“ öffnen → Reiter „Relaunch“`
+**Wo:** `Technik → Crawler → abgeschlossenen Crawl mit „Anzeigen“ öffnen → Reiter „Relaunch“`
 
 **Voraussetzungen:** Mindestens **zwei abgeschlossene Crawls derselben Website**, idealerweise einer *vor* und einer *nach* dem Relaunch. Ohne den älteren Crawl kann das Werkzeug keine historische Ausgangslage rekonstruieren.
 
@@ -264,7 +266,7 @@ Im geöffneten Crawl stehen unter anderem folgende Reiter zur Verfügung:
 
 ### 7.1 Website-Audit und Template-Prüfung
 
-**Wo:** `Analyse → Website-Audit`
+**Wo:** `Technik → Website-Audit`
 
 1. Website auswählen und abgeschlossenen Crawl sicherstellen.
 2. **Website-Audit** öffnen.
@@ -299,7 +301,7 @@ Im geöffneten Crawl stehen unter anderem folgende Reiter zur Verfügung:
 
 ### 7.2 Interne Links
 
-**Wo:** `Analyse → Interne Verlinkung`
+**Wo:** `Technik → Interne Verlinkung`
 
 Unter **Top-Seiten**, **Schwache Seiten**, **Verwaist**, **Ankertexte**, **Linkchancen**, **Linkgraph** und **Paginierung** findest du verschiedene Sichten auf die internen Links.
 
@@ -309,21 +311,21 @@ Ein Linkvorschlag ändert die Website noch nicht.
 
 ### 7.3 Sitemaps, Schema, PageSpeed, International und Local
 
-**Sitemaps & Indexierung:** `Analyse → Sitemaps & Indexierung`. Prüft Sitemap-URLs, robots.txt, fehlende indexierbare Seiten und Canonical-Abweichungen. Ein erzeugtes `sitemap.xml`-Dokument muss bei Bedarf selbst im Webauftritt bereitgestellt werden.
+**Sitemaps & Indexierung:** `Technik → Sitemaps & Indexierung`. Prüft Sitemap-URLs, robots.txt, fehlende indexierbare Seiten und Canonical-Abweichungen. Ein erzeugtes `sitemap.xml`-Dokument muss bei Bedarf selbst im Webauftritt bereitgestellt werden.
 
 **Neu seit PR #49 – robots.txt und Sitemap:** Im Website-Audit erscheinen bei entsprechendem Befund die zusätzlichen Regeln `robots_googlebot_blocked` (Googlebot für die Startseite gesperrt, Werkbank-Crawler nicht), `robots_bingbot_blocked` (entsprechend Bingbot), `robots_bingbot_group_incomplete` (eigene Bingbot-Gruppe übernimmt allgemeine Sperren nicht) und `sitemap_lastmod_missing` (keine URL der XML-Sitemap mit `lastmod`). Prüfe die tatsächliche robots.txt samt User-Agent-Gruppen; eine für die Werkbank abrufbare Seite ist nicht zwingend für Google oder Bing crawlbar. **Bei Brave ist eine Googlebot-Sperre ebenfalls relevant**. Ein `lastmod`-Wert sollte nur bei nachweisbarer Änderung gesetzt werden, niemals erfunden werden. Fehlende `lastmod`-Einträge sind ein Hinweis, keine allgemeine Indexierungsblockade. Details: [Suchmaschinen-Regeln](SEARCH_ENGINE_RULES.md).
 
-**Strukturierte Daten:** `Analyse → Strukturierte Daten`. Unter **Validator** eine URL oder JSON-LD eingeben und prüfen; unter **Generator** einen Schema-Typ auswählen, Felder ausfüllen, Markup erzeugen und anschließend **selbst** in die Website einbauen. Der zusätzliche Reiter **Rich-Result-Potenzial** wertet JSON-LD des letzten Crawls aus (siehe 7.7).
+**Strukturierte Daten:** `Technik → Strukturierte Daten`. Unter **Validator** eine URL oder JSON-LD eingeben und prüfen; unter **Generator** einen Schema-Typ auswählen, Felder ausfüllen, Markup erzeugen und anschließend **selbst** in die Website einbauen. Der zusätzliche Reiter **Rich-Result-Potenzial** wertet JSON-LD des letzten Crawls aus (siehe 7.7).
 
-**PageSpeed:** `Analyse → PageSpeed`. URL und Gerät auswählen, Quelle festlegen, **Test starten**. Feldwerte echter Chrome-Nutzer (wenn vorhanden) von Lighthouse-Labormesswerten unterscheiden. Unter **Top-Seiten im Batch prüfen** lassen sich die 3, 5 oder 10 am besten verlinkten Seiten des letzten Crawls auf einmal mobil testen; die **Felddaten-Abdeckung** zeigt, für welche Seiten echte LCP-, INP- und CLS-Werte vorliegen. Fehlen Chrome-UX-Report-Daten, bleibt der echte Wert unbekannt. Details: [Monitoring und Batch-PageSpeed](NOTIFICATIONS_PAGESPEED.md).
+**PageSpeed:** `Technik → PageSpeed`. URL und Gerät auswählen, Quelle festlegen, **Test starten**. Feldwerte echter Chrome-Nutzer (wenn vorhanden) von Lighthouse-Labormesswerten unterscheiden. Unter **Top-Seiten im Batch prüfen** lassen sich die 3, 5 oder 10 am besten verlinkten Seiten des letzten Crawls auf einmal mobil testen; die **Felddaten-Abdeckung** zeigt, für welche Seiten echte LCP-, INP- und CLS-Werte vorliegen. Fehlen Chrome-UX-Report-Daten, bleibt der echte Wert unbekannt. Details: [Monitoring und Batch-PageSpeed](NOTIFICATIONS_PAGESPEED.md).
 
-**Internationales SEO:** `Analyse → Internationales SEO`. Hreflang-Angaben, HTML-Sprache und Sprach-/Länderverzeichnisse kontrollieren.
+**Internationales SEO:** `Technik → Internationales SEO`. Hreflang-Angaben, HTML-Sprache und Sprach-/Länderverzeichnisse kontrollieren.
 
-**Lokales SEO:** `Analyse → Lokales SEO`. LocalBusiness-Daten, NAP-Konsistenz (Name/Adresse/Telefon), Standortseiten und importierte Verzeichniseinträge prüfen.
+**Lokales SEO:** `Technik → Lokales SEO`. LocalBusiness-Daten, NAP-Konsistenz (Name/Adresse/Telefon), Standortseiten und importierte Verzeichniseinträge prüfen.
 
 ### 7.4 Consent- und Tracking-Zeitfolge im Browser untersuchen
 
-**Wo:** `Analyse → Tracking & Rendering`, Karte **Consent- und Tracking-Zeitfolge**
+**Wo:** `Technik → Tracking & Rendering`, Karte **Consent- und Tracking-Zeitfolge**
 
 **Voraussetzungen:** Die gewünschte URL gehört zur aktuell ausgewählten Website. Auf dem Backend müssen **Playwright und Chromium** installiert sein (siehe Kapitel 21 und [Browserdiagnostik](TECHNICAL_DIAGNOSTICS.md)). Standard-Docker enthält Chromium nicht. Teste nur Websites, auf denen du zu solchen Browserinteraktionen berechtigt bist.
 
@@ -341,7 +343,7 @@ Ein Linkvorschlag ändert die Website noch nicht.
 
 ### 7.5 Roh-HTML mit JavaScript-Rendering vergleichen und Bilder prüfen
 
-**Wo:** `Analyse → Tracking & Rendering`
+**Wo:** `Technik → Tracking & Rendering`
 
 **Roh-HTML vs. Rendering:**
 
@@ -359,13 +361,13 @@ Das Ergebnis ist der Vergleich zwischen HTTP-Roh-HTML und **einem** Playwright-R
 2. Auf derselben Seite die Karte **Bild- und mögliche LCP-Risiken (letzter Crawl)** aufrufen.
 3. Geprüft werden die im HTML erfassten Bilder, insbesondere **fehlende `width`-/`height`-Attribute** und **frühe Bilder mit `loading="lazy"`**.
 4. Den betreffenden Bildbereich manuell prüfen. Ein fehlendes HTML-Attribut kann durch CSS kompensiert sein; ein Bild weit oben im HTML muss nicht das tatsächliche LCP-Element sein.
-5. Für echte LCP-/CLS-Messungen **Analyse → PageSpeed** und reale bzw. Lighthouse-Daten verwenden.
+5. Für echte LCP-/CLS-Messungen **Technik → PageSpeed** und reale bzw. Lighthouse-Daten verwenden.
 
 **Grenze:** Die Bildhinweise sind Markup-Heuristiken aus den ersten untersuchten Bildern/Seiten des letzten Crawls. Weder das echte LCP-Element noch die Wirkung auf den Core Web Vitals Score wird hier gemessen.
 
 ### 7.6 Paginierung und tiefe Archivseiten überprüfen
 
-**Wo:** `Analyse → Interne Verlinkung → Reiter „Paginierung“`
+**Wo:** `Technik → Interne Verlinkung → Reiter „Paginierung“`
 
 1. Einen Crawl durchführen, der auch Kategorie- und Archivseiten einschließt.
 2. **Interne Verlinkung → Paginierung** öffnen.
@@ -377,7 +379,7 @@ Das Ergebnis ist der Vergleich zwischen HTTP-Roh-HTML und **einem** Playwright-R
 
 ### 7.7 Strukturierte Daten und mögliches Rich-Result-Potenzial
 
-**Wo:** `Analyse → Strukturierte Daten → Reiter „Rich-Result-Potenzial“`
+**Wo:** `Technik → Strukturierte Daten → Reiter „Rich-Result-Potenzial“`
 
 1. Den jüngsten Crawl der Website abschließen.
 2. **Strukturierte Daten** öffnen und **Rich-Result-Potenzial** auswählen.
@@ -389,7 +391,7 @@ Das Ergebnis ist der Vergleich zwischen HTTP-Roh-HTML und **einem** Playwright-R
 
 ## 8. Google Search Console verbinden oder importieren
 
-**Wo:** `Sichtbarkeit → Search Console`
+**Wo:** `Rankings → Search Console`
 
 Es gibt zwei Wege. Du brauchst **keinen** Google-OAuth-Client, um CSV-Daten einzulesen.
 
@@ -399,7 +401,7 @@ Es gibt zwei Wege. Du brauchst **keinen** Google-OAuth-Client, um CSV-Daten einz
 2. In Google Cloud ein Projekt anlegen, die **Google Search Console API** aktivieren und einen OAuth-Client vom Typ **Webanwendung** erstellen.
 3. Die unter Einstellungen angezeigte **Autorisierte Weiterleitungs-URI** bei Google **exakt** hinterlegen.
 4. **OAuth-Client-ID** und **OAuth-Client-Secret** in der Werkbank speichern.
-5. **Sichtbarkeit → Search Console** öffnen und **Google Search Console verbinden** auswählen.
+5. **Rankings → Search Console** öffnen und **Google Search Console verbinden** auswählen.
 6. Ein Google-Konto autorisieren, das Zugriff auf die gewünschte Search-Console-Property besitzt.
 7. Die **Property für die ausgewählte Website** wählen und **Property speichern** anklicken.
 8. **Tage synchronisieren** einstellen und **Jetzt synchronisieren** starten.
@@ -443,7 +445,7 @@ GSC-Positionen sind **impressionsgewichtete Durchschnittswerte**, keine neutrale
 
 ### 8.4 Eine URL bei Google auf Indexierung prüfen
 
-**Wo:** `Sichtbarkeit → Search Console`, Bereich **Google URL Inspection**
+**Wo:** `Rankings → Search Console`, Bereich **Google URL Inspection**
 
 **Voraussetzung:** Search Console per OAuth verbunden (8.1) und die zur Website gehörende Property gespeichert.
 
@@ -457,7 +459,7 @@ Die Abfrage nutzt die **Google URL Inspection API**. Sie führt **keinen Live-Te
 
 ### 9.1 Keyword-Recherche
 
-**Wo:** `Sichtbarkeit → Keyword-Recherche`
+**Wo:** `Rankings → Keyword-Recherche`
 
 1. Im Reiter **Recherche** ein Ausgangs-Keyword und passende Sprache/Land eingeben.
 2. Autocomplete-Vorschläge abrufen und passende Begriffe **speichern**.
@@ -470,7 +472,7 @@ Die Abfrage nutzt die **Google URL Inspection API**. Sie führt **keinen Live-Te
 
 ### 9.2 Ranktracking
 
-**Wo:** `Sichtbarkeit → Ranktracker`, Tabs **Portfolio (GSC)**, **Alle GSC-Keywords** und **Anbieter-Messungen**
+**Wo:** `Rankings → Ranktracker`, Tabs **Portfolio (GSC)**, **Alle GSC-Keywords** und **Anbieter-Messungen**
 
 **Portfolio (GSC)** zeigt die echten Positionen deiner Zielkeywords aus der Search Console, also dort, wo Google die Website tatsächlich ausgespielt hat.
 
@@ -501,7 +503,7 @@ Bei mobilen oder stadtspezifischen Suchen sind die automatischen Anbieterabfrage
 
 ### 9.3 SERP-Analyse
 
-**Wo:** `Sichtbarkeit → SERP-Analyse`
+**Wo:** `Rankings → SERP-Analyse`
 
 **Voraussetzung:** Unter **Einstellungen → SERP-Anbieter** muss z. B. SearXNG, Brave oder Google Programmable Search eingerichtet sein.
 
@@ -514,7 +516,7 @@ SearXNG verwendet externe Suchmaschinen. Es kann CAPTCHA/Sperren erhalten und is
 
 ### 9.4 Zwei Keywords anhand ihrer SERP-Überschneidung vergleichen
 
-**Wo:** `Sichtbarkeit → SERP-Analyse`, Karte **„Zwei Keywords vergleichen (SERP-Überschneidung)“**
+**Wo:** `Rankings → SERP-Analyse`, Karte **„Zwei Keywords vergleichen (SERP-Überschneidung)“**
 
 1. **Keyword A** und **Keyword B** eintragen, beispielsweise `günstige bürostühle` und `ergonomische bürostühle`.
 2. Entweder einen SERP-Anbieter unter **System → Einstellungen → SERP-Anbieter** eingerichtet haben **oder** für **beide** Keywords Ergebnis-URLs in die beiden optionalen URL-Felder kopieren (jeweils eine vollständige URL pro Zeile, idealerweise in der beobachteten Ranking-Reihenfolge).
@@ -530,7 +532,7 @@ SearXNG verwendet externe Suchmaschinen. Es kann CAPTCHA/Sperren erhalten und is
 
 ### 10.1 Wettbewerber untersuchen
 
-**Wo:** `Sichtbarkeit → Wettbewerber`
+**Wo:** `KI & Wettbewerb → Wettbewerber`
 
 1. Konkurrenzwebsite mit Namen und URL eintragen.
 2. **Crawlen** anklicken.
@@ -542,7 +544,7 @@ Der Themenradar verwendet Wortgruppen aus tatsächlich gefundenen Seitenübersch
 
 ### 10.2 Backlinks
 
-**Wo:** `Sichtbarkeit → Backlinks`
+**Wo:** `KI & Wettbewerb → Backlinks`
 
 Vorhandene Backlinkdaten importieren und über die Ansichten **Links**, **Verweisende Domains**, **Anker**, **Linkziele** und **Chancen** sichten. Mit **Links prüfen** kann der gespeicherte Status überprüft werden; Export als CSV und Excel ist vorgesehen.
 
@@ -719,7 +721,7 @@ zeigen weiterhin die Messung des damaligen Crawls.
 
 ### 13.1 GEO-Check
 
-**Wo:** `Sichtbarkeit → GEO-Check`
+**Wo:** `KI & Wettbewerb → GEO-Check`
 
 1. Öffentliche URL eingeben und **Prüfen** anklicken.
 2. Die Ergebnisse nach Gruppen durchgehen:
@@ -738,13 +740,13 @@ Die Erfüllung solcher Kriterien garantiert keine Aufnahme in KI-Antworten.
 
 ### 13.2 KI-Erwähnungen
 
-**Wo:** `Sichtbarkeit → KI-Erwähnungen`
+**Wo:** `KI & Wettbewerb → KI-Erwähnungen`
 
 Manuell beobachtete Antworten mit Plattform, Prompt, möglicher Markennennung und belegter URL erfassen. Auswertungen beziehen sich **nur auf diese Stichproben**.
 
 ### 13.3 Wiederholbare KI-Prompttests
 
-**Wo:** `Sichtbarkeit → KI-Empfehlungen & Referrals`
+**Wo:** `KI & Wettbewerb → KI-Empfehlungen & Referrals`
 
 1. Unter **Prompt-Test anlegen** die **Testfrage** eingeben.
 2. **Eigene Markennamen** und optional Wettbewerbernamen kommagetrennt erfassen.
@@ -756,13 +758,13 @@ Ein normales Sprachmodell, das einen Prompt beantwortet, ist **keine verifiziert
 
 ### 13.4 SEO-Verlauf & GEO
 
-**Wo:** `Sichtbarkeit → SEO-Verlauf & GEO`
+**Wo:** `KI & Wettbewerb → SEO-Verlauf & GEO`
 
 Hier werden zuvor unter **SEO-Research** erfasste Änderungsevents, SERP-Merkmale, Indexierungsnotizen und KI-Zitationsstichproben zusammengeführt. Eine Kombination von zeitlich nahen Veränderungen ist noch keine Ursache-Wirkung-Beziehung.
 
 ### 13.5 Stabilität beobachteter KI-Quellen prüfen
 
-**Wo:** `Sichtbarkeit → KI-Erwähnungen`, Karte **„Wiederkehrende KI-Quellen“**
+**Wo:** `KI & Wettbewerb → KI-Erwähnungen`, Karte **„Wiederkehrende KI-Quellen“**
 
 1. Eine für deine Zielgruppe relevante Frage auswählen und sie **auf derselben KI-Plattform** an verschiedenen Tagen unter möglichst vergleichbaren Bedingungen erneut stellen.
 2. Jede tatsächliche Beobachtung unter **KI-Erwähnungen** mit **Plattform**, **exaktem Prompt**, bei Bedarf **Modell/Version**, **tatsächlich angegebener Quellen-URL** und Datum erfassen; bei Bedarf alternativ passende `geo_sample`-Einträge unter **Content → SEO-Research** pflegen.
@@ -790,7 +792,7 @@ Crawl- und Matomo-Daten werden in der Auswertung auf die Website bezogen. Nicht 
 
 ### 14.2 KI-Referrals in Matomo
 
-**Wo:** `Sichtbarkeit → KI-Empfehlungen & Referrals`, Bereich **KI-Referral-Besuche aus Matomo**.
+**Wo:** `KI & Wettbewerb → KI-Empfehlungen & Referrals`, Bereich **KI-Referral-Besuche aus Matomo**.
 
 1. Als Administrator die Matomo-Integration einrichten.
 2. Einen Zeitraum wählen.
@@ -893,32 +895,32 @@ Diese Tabelle ist zugleich ein **„Wo finde ich was?“**-Nachschlagewerk.
 
 | Menübereich | Bildschirm | Zweck / Einstieg |
 |---|---|---|
-| Übersicht | **Dashboard** (`/`) | Lagebild zu Technik, Google, KI und Maßnahmen |
-| Übersicht | **Prioritäten-Center** (`/priorities`) | Dringendste nächste Handlung, Warteschlange und getrennte Voraussetzungen |
-| Übersicht | **Websites** (`/sites`) | Website anlegen, wählen, Crawl-Standards ändern |
-| Analyse | **Website-Audit** (`/audit`) | 122 Regeln mit Google-/Bing-/Brave-/GEO-Profilen, Quellen-Nachweisstufen und Befunddetails |
-| Analyse | **Crawler** (`/crawler`) | Crawls starten, Fortschritt, Seiten, Links, Duplikate und **Relaunch**-Reiter |
-| Analyse | **Weiterleitungen** (`/redirects`) | Regeln vorschlagen, simulieren, freigeben und als Apache-/Nginx-/CSV-Entwurf exportieren |
-| Analyse | **Tracking & Rendering** (`/diagnostics`) | Consent-Zeitfolge, Roh-/JS-Rendering und Bildhinweise |
-| Analyse | **Interne Verlinkung** (`/internal-links`) | Linkstruktur, verwaiste Seiten, Linkchancen und **Paginierung** |
-| Analyse | **Sitemaps & Indexierung** (`/sitemaps`) | Sitemap-/robots-/Canonical-Abgleich |
-| Analyse | **Strukturierte Daten** (`/schema`) | JSON-LD prüfen, Markup erstellen, **Rich-Result-Potenzial** und **Schema-Management** (Vorlagen, Diff, Entwürfe) |
-| Analyse | **PageSpeed** (`/pagespeed`) | Performance- und Web-Vitals-Prüfung |
-| Analyse | **Internationales SEO** (`/international`) | Sprach- und Länderangaben |
-| Analyse | **Lokales SEO** (`/local`) | LocalBusiness, NAP, Standortdaten |
-| Sichtbarkeit | **Search Console** (`/search-console`) | Google-Messwerte per API oder CSV |
-| Sichtbarkeit | **Bing & IndexNow** (`/bing`) | Bing-Webmaster-Daten und IndexNow für neue, geänderte und gelöschte (404/410) URLs nach zwei Crawls ([Anleitung](BING_INDEXNOW.md)) |
-| Sichtbarkeit | **Logfile & 404** (`/logs`) | Serverlog-Import, aggregierte 404-Pfade, User-Agent-Indizien und Redirect-Entwürfe |
-| Sichtbarkeit | **Ranktracker** (`/rank-tracking`) | GSC-Portfolio, alle GSC-Keywords mit Chancen, Anbieter-Messungen; Keyword-Detail unter `/rank-tracking/keywords/…` |
-| Sichtbarkeit | **Keyword-Recherche** (`/keywords`) | Vorschläge, Keywords, Zuordnung, Cluster |
-| Sichtbarkeit | **SERP-Analyse** (`/serp`) | Suchergebnisse und **Keyword-SERP-Überschneidungen** analysieren |
-| Sichtbarkeit | **KI-Erwähnungen** (`/ai-visibility`) | Manuelle KI-Antworten und **wiederkehrende Zitationsquellen** |
-| Sichtbarkeit | **KI-Empfehlungen & Referrals** (`/ai-intelligence`) | Prompttests und Matomo-KI-Referrals |
-| Sichtbarkeit | **GEO-Check** (`/geo`) | KI-Zugang, Integrität, CDN-Test für KI-Crawler, llms.txt-Entwurf |
-| Sichtbarkeit | **SEO-Verlauf & GEO** (`/research-monitoring`) | Änderungshistorie, SERP-/Index-/KI-Notizen |
-| Sichtbarkeit | **Wettbewerber** (`/competitors`) | Konkurrenten hinzufügen und crawlen |
-| Sichtbarkeit | **Themenradar** (`/competitor-radar`) | Themenindikatoren aus Wettbewerber-Crawls |
-| Sichtbarkeit | **Backlinks** (`/backlinks`) | Importierte Links und Überprüfungen |
+| Start | **Start** (`/`) | Lagebild zu Technik, Google, KI und Maßnahmen |
+| Maßnahmen | **Prioritäten-Center** (`/priorities`) | Dringendste nächste Handlung, Warteschlange und getrennte Voraussetzungen |
+| Start | **Websites** (`/sites`) | Website anlegen, wählen, Crawl-Standards ändern |
+| Technik | **Website-Audit** (`/audit`) | 122 Regeln mit Google-/Bing-/Brave-/GEO-Profilen, Quellen-Nachweisstufen und Befunddetails |
+| Technik | **Crawler** (`/crawler`) | Crawls starten, Fortschritt, Seiten, Links, Duplikate und **Relaunch**-Reiter |
+| Technik | **Weiterleitungen** (`/redirects`) | Regeln vorschlagen, simulieren, freigeben und als Apache-/Nginx-/CSV-Entwurf exportieren |
+| Technik | **Tracking & Rendering** (`/diagnostics`) | Consent-Zeitfolge, Roh-/JS-Rendering und Bildhinweise |
+| Technik | **Interne Verlinkung** (`/internal-links`) | Linkstruktur, verwaiste Seiten, Linkchancen und **Paginierung** |
+| Technik | **Sitemaps & Indexierung** (`/sitemaps`) | Sitemap-/robots-/Canonical-Abgleich |
+| Technik | **Strukturierte Daten** (`/schema`) | JSON-LD prüfen, Markup erstellen, **Rich-Result-Potenzial** und **Schema-Management** (Vorlagen, Diff, Entwürfe) |
+| Technik | **PageSpeed** (`/pagespeed`) | Performance- und Web-Vitals-Prüfung |
+| Technik | **Internationales SEO** (`/international`) | Sprach- und Länderangaben |
+| Technik | **Lokales SEO** (`/local`) | LocalBusiness, NAP, Standortdaten |
+| Rankings | **Search Console** (`/search-console`) | Google-Messwerte per API oder CSV |
+| Rankings | **Bing & IndexNow** (`/bing`) | Bing-Webmaster-Daten und IndexNow für neue, geänderte und gelöschte (404/410) URLs nach zwei Crawls ([Anleitung](BING_INDEXNOW.md)) |
+| Rankings | **Logfile & 404** (`/logs`) | Serverlog-Import, aggregierte 404-Pfade, User-Agent-Indizien und Redirect-Entwürfe |
+| Rankings | **Ranktracker** (`/rank-tracking`) | GSC-Portfolio, alle GSC-Keywords mit Chancen, Anbieter-Messungen; Keyword-Detail unter `/rank-tracking/keywords/…` |
+| Rankings | **Keyword-Recherche** (`/keywords`) | Vorschläge, Keywords, Zuordnung, Cluster |
+| Rankings | **SERP-Analyse** (`/serp`) | Suchergebnisse und **Keyword-SERP-Überschneidungen** analysieren |
+| KI & Wettbewerb | **KI-Erwähnungen** (`/ai-visibility`) | Manuelle KI-Antworten und **wiederkehrende Zitationsquellen** |
+| KI & Wettbewerb | **KI-Empfehlungen & Referrals** (`/ai-intelligence`) | Prompttests und Matomo-KI-Referrals |
+| KI & Wettbewerb | **GEO-Check** (`/geo`) | KI-Zugang, Integrität, CDN-Test für KI-Crawler, llms.txt-Entwurf |
+| KI & Wettbewerb | **SEO-Verlauf & GEO** (`/research-monitoring`) | Änderungshistorie, SERP-/Index-/KI-Notizen |
+| KI & Wettbewerb | **Wettbewerber** (`/competitors`) | Konkurrenten hinzufügen und crawlen |
+| KI & Wettbewerb | **Themenradar** (`/competitor-radar`) | Themenindikatoren aus Wettbewerber-Crawls |
+| KI & Wettbewerb | **Backlinks** (`/backlinks`) | Importierte Links und Überprüfungen |
 | Content | **SEO-Research** (`/research`) | Manuelle Forschungs-/Planungseinträge |
 | Content | **Content-Optimierung** (`/content`) | Einzeltext/Seite prüfen |
 | Content | **WDF*IDF** (`/wdf-idf`) | Sprachstatistischer Wettbewerbsvergleich |
@@ -1162,7 +1164,7 @@ Die drei Module arbeiten zusammen, ändern jedoch **weder Webserver noch CMS aut
 
 ### 23.1 Weiterleitungen prüfen und exportieren
 
-1. Website auswählen, einen Crawl abschließen und **Analyse → Weiterleitungen** öffnen.
+1. Website auswählen, einen Crawl abschließen und **Technik → Weiterleitungen** öffnen.
 2. **Aus letztem Crawl vorschlagen** oder eine Quell- und Ziel-URL manuell eintragen. Vorschläge aus 404-URLs beruhen auf URL-Ähnlichkeit, nicht auf einem Nachweis gleicher Suchintention. Die Vorschlagsmenge ist aus Performancegründen begrenzt.
 3. Die URL-Paare redaktionell kontrollieren. Eine temporäre 302/307-Weiterleitung darf **nur bei dauerhaftem Umzug** zur 301 werden.
 4. **Simulieren** zeigt Schleifen, Ketten, doppelte Quellen und im Crawl unbekannte oder nicht indexierbare Ziele. Ungeprüfte Ziele sind nicht automatisch defekt.
@@ -1176,7 +1178,7 @@ Die drei Module arbeiten zusammen, ändern jedoch **weder Webserver noch CMS aut
 
 ### 23.2 Logfile-Import und 404-Monitor
 
-1. Unter **Sichtbarkeit → Logfile & 404** eine Apache-/Nginx-Datei `.log`, `.txt` oder `.gz` auswählen, Format `auto`, `common` oder `combined` festlegen.
+1. Unter **Rankings → Logfile & 404** eine Apache-/Nginx-Datei `.log`, `.txt` oder `.gz` auswählen, Format `auto`, `common` oder `combined` festlegen.
 2. Der Import läuft als Job. Unterstützt werden klassische Common-/Combined-Zeilen einschließlich **bis zu zwei zusätzlichen quoted-Feldern** hinter dem User-Agent. Beliebige eigene `log_format`-Vorlagen oder JSON-Logs werden nicht unterstützt.
 3. Nach Abschluss die Statusverteilung, User-Agent-Klassen, Zeitverläufe, Top-404 und den Abgleich mit dem letzten Crawl ansehen. **Googlebot-Claim** bezeichnet nur die Angabe im User-Agent, keinen verifizierten Bot.
 4. Bei einem 404-Pfad ein **fachlich passendes Ziel** eingeben und einen Redirect-**Entwurf** erstellen. In der Weiterleitungsverwaltung gesondert freigeben.
@@ -1188,7 +1190,7 @@ Die drei Module arbeiten zusammen, ändern jedoch **weder Webserver noch CMS aut
 
 ### 23.3 JSON-LD vorbefüllen, prüfen und sicher einbetten
 
-1. **Analyse → Strukturierte Daten → Schema-Management** öffnen und aus dem letzten Crawl eine Seite wählen.
+1. **Technik → Strukturierte Daten → Schema-Management** öffnen und aus dem letzten Crawl eine Seite wählen.
 2. Schema-Typ auswählen und einen **Entwurf** erzeugen. Title, H1, Beschreibung, Canonical, Sprache und gegebenenfalls OG-Bild sind Crawl-Daten; Preise, Lagerbestände und Adressen werden nicht erfunden.
 3. Diff und Warnungen prüfen, JSON-LD bei Bedarf ändern; Vorlagen können für ausgewählte URL-Pfade als **Vorschau** angewendet werden.
 4. **Als Maßnahme speichern** und unter **Content → Content-Entwürfe** getrennt freigeben. Es erfolgt **keine automatische Veröffentlichung**.
@@ -1203,7 +1205,7 @@ Der integrierte Validator deckt nur ausgewählte Feldanforderungen ab. Eine erfo
 
 ### PDF-Bericht des Website-Audits
 
-Der **PDF-Bericht** aus **Analyse → Website-Audit** und **Berichte → Crawl-Berichte** verwendet deutsche Bezeichnungen. Er enthält den SEO-Gesamtscore, die Google-/Bing-/Brave-/GEO-Profilwerte, die zugeordneten Regelzahlen, alle im Crawl ausgelösten Befundarten und die Einordnung der jeweiligen Regel. Für Bing und Brave werden – soweit vorhanden – die Nachweisstufen **Zitat (`quoted`)** bzw. **Themenbezug (`topic`)** mit Abschnitt, Originalzitat, Quellenstand und Primärquellenadresse im PDF dokumentiert.
+Der **PDF-Bericht** aus **Technik → Website-Audit** und **Berichte → Crawl-Berichte** verwendet deutsche Bezeichnungen. Er enthält den SEO-Gesamtscore, die Google-/Bing-/Brave-/GEO-Profilwerte, die zugeordneten Regelzahlen, alle im Crawl ausgelösten Befundarten und die Einordnung der jeweiligen Regel. Für Bing und Brave werden – soweit vorhanden – die Nachweisstufen **Zitat (`quoted`)** bzw. **Themenbezug (`topic`)** mit Abschnitt, Originalzitat, Quellenstand und Primärquellenadresse im PDF dokumentiert.
 
 **Grenzen:** Das PDF bildet den zuletzt abgeschlossenen Crawl ab; es ersetzt weder eine Prüfung der Live-Seite noch die offiziellen Suchmaschinenwerkzeuge. Ein Profil-Score ist keine Rankingprognose und keine verbindliche Google-/Bing-/Brave-Bewertung. Es erscheinen die im Crawl tatsächlich ausgelösten Regeln, **nicht alle 122 Regeln**, wenn diese nicht ausgelöst wurden. Ausführliche URL-Treffer werden bei zahlreichen Befunden weiterhin im CSV-/Excel-Export vollständig angeboten.
 
@@ -1216,7 +1218,7 @@ die anderen. Zuordnung und Quellen: [Suchmaschinenbezogene Audit-Evidenz](SEARCH
 
 ### 24.1 Profile und Herkunft im Website-Audit
 
-**Wo:** `Analyse → Website-Audit`
+**Wo:** `Technik → Website-Audit`
 
 - Vier Kacheln zeigen den **Google-, Bing-, Brave- und GEO-Score**. Ein Klick filtert die Befundtabelle auf das Profil, ein
   zweiter hebt den Filter auf. Die Scores nutzen dieselben Punktabzüge, zählen aber nur die Regeln, die dem Profil zugeordnet
@@ -1234,7 +1236,7 @@ die anderen. Zuordnung und Quellen: [Suchmaschinenbezogene Audit-Evidenz](SEARCH
 
 1. In [Bing Webmaster Tools](https://www.bing.com/webmasters) die Website verifizieren.
 2. Unter *Einstellungen → API-Zugriff* einen API-Schlüssel erzeugen und in der Werkbank speichern.
-3. `Sichtbarkeit → Bing & IndexNow` öffnen. Die Bing-Website mit gleicher Domain wird automatisch gewählt.
+3. `Rankings → Bing & IndexNow` öffnen. Die Bing-Website mit gleicher Domain wird automatisch gewählt.
 
 Angezeigt werden Suchanfragen (Bing liefert Wochenwerte, die Werkbank summiert sie je Anfrage) und die Crawl-Statistik des Bingbot.
 Unter **Bing Intelligence** können ausschließlich die angebotenen Leseoperationen ausdrücklich abgerufen und als site-scoped
@@ -1249,7 +1251,7 @@ Eine Meldung ist ein Hinweis, keine Garantie für Crawling oder Indexierung.
 
 1. `System → Einstellungen → IndexNow`: Schlüssel **erzeugen** und speichern.
 2. Auf der Website die Datei `/<schlüssel>.txt` mit genau dem Schlüssel als Inhalt ablegen und die Erreichbarkeit prüfen. Die Datei darf nicht nur per Redirect erreichbar sein.
-3. `Sichtbarkeit → Bing & IndexNow`: Als Auswahl stehen **neue/geänderte URLs**, **neue, geänderte und gelöschte URLs** sowie **eine eigene Liste** zur Verfügung. Der Vergleich benötigt **zwei abgeschlossene Crawls**.
+3. `Rankings → Bing & IndexNow`: Als Auswahl stehen **neue/geänderte URLs**, **neue, geänderte und gelöschte URLs** sowie **eine eigene Liste** zur Verfügung. Der Vergleich benötigt **zwei abgeschlossene Crawls**.
 4. Als **gelöscht** gelten URLs, die im vorherigen Crawl indexierbar waren und beim neuen Crawl **404 oder 410** liefern. Eine **301-Weiterleitung ist keine Löschung**; eine verschwundene URL ohne eindeutigen 404-/410-Nachweis wird nicht allein deshalb als gelöscht gemeldet.
 5. Nach dem Senden den Status der IndexNow-API prüfen und echte Änderungen möglichst **zeitnah nach Veröffentlichung oder Löschung** melden. Bing empfiehlt laufende Meldungen statt seltener Sammelmeldungen. Die Werkbank sendet die ausgewählte Liste **pro Klick**, nicht automatisch dauerhaft im Hintergrund.
 

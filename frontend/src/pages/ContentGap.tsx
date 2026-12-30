@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { BusinessBadges, BusinessProfileCard, type BusinessSignal } from "../components/BusinessWeighting";
-import { Badge, Button, Card, EmptyState, ErrorBox, Input, PageHeader, Select, Spinner, Stat } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBox, Input, PageHeader, Select, Spinner, Stat, useFilter } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtInt, fmtNum, shortUrl } from "../lib/format";
@@ -61,6 +61,7 @@ export default function ContentGap() {
   });
   const d = result.data;
   const shown = useMemo(() => (d?.clusters ?? []).filter(c => filter === "all" || c.category === filter), [d, filter]);
+  const [clusters, clusterFilter] = useFilter(shown);
   const makeBrief = async (cluster: GapCluster) => {
     const rows = [
       "Content-Gap-Briefing – vor einer Umsetzung manuell prüfen",
@@ -141,7 +142,8 @@ export default function ContentGap() {
         {(d.truncated || d.truncated_pairs || d.truncated_pages) && <p className="mt-2 text-xs font-medium">Auswertung wurde zur Laufzeitbegrenzung gekürzt; fehlende Treffer sind kein Beleg für fehlende Inhalte.</p>}
       </Card>
       {shown.length === 0 && <Card><EmptyState title="Keine passenden Keywordgruppen" description="Mindestimpressionen, Zeitraum oder Kategorie anpassen." /></Card>}
-      {shown.map(cluster => <Card key={cluster.id} title={cluster.query}
+      {clusterFilter}
+      {clusters.map(cluster => <Card key={cluster.id} title={cluster.query}
         actions={<Button size="sm" onClick={() => void makeBrief(cluster)}>Briefing kopieren</Button>}>
         <div className="mb-3 flex flex-wrap gap-2">
           <Badge tone={CAT[cluster.category].tone}>{CAT[cluster.category].label}</Badge>

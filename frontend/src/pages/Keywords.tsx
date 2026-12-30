@@ -384,7 +384,7 @@ function SavedTab() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-3 dark:border-slate-800">
           <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Nach Keyword oder Cluster filtern…" />
           <Button size="sm" variant="danger" icon={<Trash2 className="h-3.5 w-3.5" />} disabled={!selected.size} loading={remove.isPending}
-            onClick={() => remove.mutate(Array.from(selected))}>Delete selected{selected.size ? ` (${selected.size})` : ""}</Button>
+            onClick={() => remove.mutate(Array.from(selected))}>Auswahl löschen{selected.size ? ` (${selected.size})` : ""}</Button>
         </div>
         {list.isLoading ? <Spinner /> : list.error ? <div className="p-3"><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div> : (
           <>

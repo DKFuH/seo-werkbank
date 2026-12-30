@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Badge, Card, chartColors, type Column, DataTable, EmptyState, ErrorBox, NeedsCrawl, Notice, PageHeader, Pagination, SearchInput,
-  SeverityBadge, Spinner, Stat, Url,
+  SeverityBadge, Spinner, Stat, Url, useFilter
 } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -43,6 +43,7 @@ export default function International() {
   const perPage = 25;
 
   const header = <PageHeader title="Internationales SEO" description="hreflang-Angaben, Sprachattribute und Länder-URL-Struktur für Websites mit mehreren Sprachen oder Ländern." />;
+  const [shownIssues, issueFilter, filteringIssues] = useFilter<any>(q.data?.issues ?? []);
   if (!crawlId) return <>{header}<NeedsCrawl hasSite={!!site} running={!!site?.active_crawl} /></>;
   if (q.isLoading) return <>{header}<Spinner /></>;
   if (q.error) return <>{header}<ErrorBox error={q.error} onRetry={() => q.refetch()} /></>;
@@ -144,8 +145,9 @@ export default function International() {
 
       {(d.is_multilingual || issues.length > 0) && (
         <Card padded={false} title="Befunde" description="Befund anklicken, um die betroffenen URLs zu sehen" className="mb-4">
-          <DataTable columns={issueColumns} rows={issues} rowKey={(i) => i.id} onRowClick={(i) => navigate(`/audit/issues/${i.id}`)}
-            empty={<EmptyState title="Keine internationalen Befunde" description="hreflang-Angaben und Sprachattribute bestehen alle Prüfungen." />} />
+          {issueFilter}
+          <DataTable columns={issueColumns} rows={shownIssues} rowKey={(i) => i.id} onRowClick={(i) => navigate(`/audit/issues/${i.id}`)}
+            empty={filteringIssues ? undefined : <EmptyState title="Keine internationalen Befunde" description="hreflang-Angaben und Sprachattribute bestehen alle Prüfungen." />} />
         </Card>
       )}
 

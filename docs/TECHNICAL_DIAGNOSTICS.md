@@ -1,6 +1,6 @@
 # Browser-, Tracking- und Bild-Diagnostik
 
-Im Frontend unter **Analyse → Tracking & Rendering**.
+Im Frontend unter **Technik → Tracking & Rendering**.
 
 - **Consent-Zeitfolge:** Explizit gestarteter Browser-Test in separaten, frischen Playwright-Kontexten. Initiale Anfragezeitpunkte und optionale Tests über eindeutig benannte Accept-/Reject-All-Buttons. Die Anwendung protokolliert Hostnamen, zeitlichen Ablauf und Ressourcentypen, nicht Querystrings, Cookies, Header, Request-Körper oder Nutzerdaten. Ein geklickter Button ist **kein** Nachweis erfolgreicher Speicherung der Einwilligung, eine fremde Anfrage kein Gesetzesverstoß.
 - **Raw vs. Render:** Abruf des Roh-HTML mit sicherem Fetcher und separater Browser-Render. Zeigt Unterschiede bei Textumfang, Title, Überschriften und Links. Keine Behauptung, dass ein bestimmter KI-Crawler dieselben Ressourcen sieht.
@@ -11,13 +11,13 @@ Im Frontend unter **Analyse → Tracking & Rendering**.
 
 ## Bedienung Schritt für Schritt
 
-**Navigation:** `Analyse → Tracking & Rendering`.
+**Navigation:** `Technik → Tracking & Rendering`.
 
 1. Oben die richtige Website auswählen und die vollständige URL aus dieser Domain eintragen.
 2. Für den Roh-HTML-/JavaScript-Vergleich **„Roh-HTML und JavaScript vergleichen“** drücken. Unterschiede bei Wortzahl, Title, Überschriften und Links sind manuell zu interpretieren.
 3. Für Consent zuerst **nur die Initialsitzung** aktiv lassen; die Berechtigungs-Checkbox setzen und **„Consent-Diagnose ausdrücklich starten“** klicken.
 4. Erst bei konkretem Bedarf die optionalen getrennten Klickversuche **„Alle akzeptieren“** und/oder **„Alle ablehnen“** auswählen. Die Software erkennt keine beliebigen CMP-Oberflächen und prüft keinen gespeicherten Consent-Zustand.
-5. Die **Bildwarnungen aus dem letzten Crawl** betrachten. Für reale LCP-/CLS-Metriken **Analyse → PageSpeed** öffnen.
+5. Die **Bildwarnungen aus dem letzten Crawl** betrachten. Für reale LCP-/CLS-Metriken **Technik → PageSpeed** öffnen.
 
 **Beispiel:** Zeitfolge mit einer Anfrage an einen Analyse-Host vor einem sichtbaren Consent-Klick → den konkreten Tracking-Aufbau im Browser manuell untersuchen. Daraus folgt weder automatisch ein rechtswidriges Tracking noch eine gesicherte Ursache fehlender Conversions.
 

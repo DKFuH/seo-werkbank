@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
   Badge, Button, Card, Checkbox, chartColors, type Column, DataTable, EmptyState, ErrorBox, ExportMenu, Field, Input, Modal, Notice,
-  PageHeader, Pagination, ProgressBar, SearchInput, Select, Spinner, Stat, StatusCode, Tabs, Textarea, Url,
+  PageHeader, Pagination, ProgressBar, SearchInput, Select, Spinner, Stat, StatusCode, Tabs, Textarea, Url, useFilter
 } from "../components/ui";
 import { RelaunchPanel } from "../components/AdvancedSeoPanels";
 import { api } from "../lib/api";
@@ -341,7 +341,7 @@ function DuplicatesTab({ crawlId, base }: { crawlId: number; base: string }) {
       )}
       {groups.length > shown && (
         <div className="border-t border-slate-100 p-3 text-center dark:border-slate-800">
-          <Button size="sm" onClick={() => setShown(shown + 20)}>Show more ({groups.length - shown} remaining)</Button>
+          <Button size="sm" onClick={() => setShown(shown + 20)}>Mehr anzeigen (noch {groups.length - shown})</Button>
         </div>
       )}
     </Card>
@@ -454,6 +454,7 @@ export default function Crawler() {
   const inspectedId = inspected?.id ?? null;
   const detail = useQuery({ queryKey: ["crawl", inspectedId], queryFn: () => api.get(`/crawls/${inspectedId}`), enabled: inspectedId !== null });
 
+  const [shownCrawls, crawlFilter, filteringCrawls] = useFilter(crawls);
   if (loading) return <Spinner />;
   if (!site) {
     return (
@@ -536,8 +537,8 @@ export default function Crawler() {
 
         <Card title="Crawl-Verlauf" description="Der als „angezeigt“ markierte Crawl füllt die Reiter unten." padded={false}>
           {history.isLoading ? <Spinner /> : history.error ? <div className="p-3"><ErrorBox error={history.error} onRetry={() => history.refetch()} /></div> : (
-            <DataTable columns={historyColumns} rows={crawls} rowKey={(c) => c.id} dense
-              empty={<EmptyState title="Noch keine Crawls" description="Starte den ersten Crawl, um diese Website zu prüfen." />} />
+            <>{crawlFilter}<DataTable columns={historyColumns} rows={shownCrawls} rowKey={(c) => c.id} dense
+              empty={filteringCrawls ? undefined : <EmptyState title="Noch keine Crawls" description="Starte den ersten Crawl, um diese Website zu prüfen." />} /></>
           )}
         </Card>
 
@@ -552,7 +553,7 @@ export default function Crawler() {
               <div className="mb-3"><Notice tone="warn">Dieser Crawl hat am URL-Limit gestoppt, Teile der Website fehlen. Für vollständige Abdeckung „Max. URLs“ in den Optionen erhöhen.</Notice></div>
             )}
             {inspected && inspected.status !== "completed" && (
-              <div className="mb-3"><Notice tone="warn">This crawl did not complete ({inspected.status}). The data below is partial and site-wide analysis may be missing.</Notice></div>
+              <div className="mb-3"><Notice tone="warn">Dieser Crawl wurde nicht abgeschlossen ({titleCase(inspected.status)}). Die Daten darunter sind unvollständig, websiteweite Auswertungen können fehlen.</Notice></div>
             )}
             <Tabs<TabId> value={tab} onChange={setTab} tabs={[
               { id: "pages", label: "Seiten", count: stats.total_urls ?? null },

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Globe, Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Spinner, Url } from "../components/ui";
+import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Spinner, Url, useFilter } from "../components/ui";
 import { api } from "../lib/api";
 import { type Site, useSite } from "../lib/context";
 import { fmtInt, fmtNum, scoreColor, timeAgo } from "../lib/format";
@@ -80,6 +80,7 @@ export default function Sites() {
     },
   });
 
+  const [shown, filterBox, filtering] = useFilter(sites);
   const columns: Column<Site>[] = [
     { key: "name", header: "Website", render: (s) => (
       <div className="flex items-center gap-2">
@@ -108,9 +109,9 @@ export default function Sites() {
         actions={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>Website hinzufügen</Button>} />
       <Card padded={false}>
         {loading ? <Spinner /> : (
-          <DataTable columns={columns} rows={sites} rowKey={(s) => s.id}
-            empty={<EmptyState icon={<Globe className="h-6 w-6" />} title="Noch keine Websites" description="Lege deine erste Website an und starte einen Crawl für das technische SEO-Audit."
-              action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>Website hinzufügen</Button>} />} />
+          <>{filterBox}<DataTable columns={columns} rows={shown} rowKey={(s) => s.id}
+            empty={filtering ? undefined : <EmptyState icon={<Globe className="h-6 w-6" />} title="Noch keine Websites" description="Lege deine erste Website an und starte einen Crawl für das technische SEO-Audit."
+              action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>Website hinzufügen</Button>} />} /></>
         )}
       </Card>
 

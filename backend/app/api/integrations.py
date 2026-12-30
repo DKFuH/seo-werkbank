@@ -507,13 +507,17 @@ async def run_monitor_now(monitor_id: int, user: User = Depends(current_user), d
 
 @router.get("/alerts")
 def list_alerts(site_id: int | None = None, unread: bool = False, page: int = 1, per_page: int = 50,
-                user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+                user: User = Depends(current_user), db: Session = Depends(get_db),
+                q: str | None = Query(None, max_length=200)) -> dict:
     sites = {s.id: s.name for s in db.scalars(select(Site).where(Site.owner_id == user.id))}
     stmt = select(Alert).where(Alert.site_id.in_(list(sites) or [-1]))
     if site_id:
         stmt = stmt.where(Alert.site_id == site_id)
     if unread:
         stmt = stmt.where(Alert.read.is_(False))
+    if q:
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Alert.title.ilike(like), Alert.message.ilike(like)))
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     offset, limit = page_params(page, per_page)
     rows = db.scalars(stmt.order_by(Alert.created_at.desc(), Alert.id.desc()).offset(offset).limit(limit)).all()
@@ -542,7 +546,7 @@ def mark_alerts_read(body: AlertsRead, user: User = Depends(current_user), db: S
 
 @router.get("/alerts/export")
 def export_alerts(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    rows = [{k: a[k] for k in ("created_at", "site", "severity", "title", "message", "read")} for a in list_alerts(None, False, 1, 500, user, db)["items"]]
+    rows = [{k: a[k] for k in ("created_at", "site", "severity", "title", "message", "read")} for a in list_alerts(None, False, 1, 500, user, db, q=None)["items"]]
     return download(to_csv(rows), "alerts.csv", "text/csv")
 
 

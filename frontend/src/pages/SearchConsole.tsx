@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
   Badge, Button, Card, chartColors, Checkbox, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, Modal, NeedsCrawl, Notice,
-  PageHeader, Pagination, ProgressBar, SearchInput, Select, Spinner, Stat, Tabs, Url,
+  PageHeader, Pagination, ProgressBar, SearchInput, Select, Spinner, Stat, Tabs, Url, useFilter
 } from "../components/ui";
 import { CsvImportButton, type ImportFields } from "../components/CsvImport";
 import { api, ApiError } from "../lib/api";
@@ -96,7 +96,7 @@ function ConnectionPanel({ site, onData }: { site: Site; onData: () => void }) {
           {jobId && <ProgressBar value={job?.progress ?? 0} label={job?.message ?? "Synchronisierung startet…"} />}
           {syncResult && (syncResult.status === "completed" ? (
             <Notice tone="success">
-              Synced {syncResult.result?.property} from {fmtDate(syncResult.result?.start)} to {fmtDate(syncResult.result?.end)}: {Object.entries((syncResult.result?.rows ?? {}) as Record<string, number>).map(([k, v]) => `${fmtInt(v)} ${k.replace("_", "/")} rows`).join(", ")}. Search Console data lags about two days.
+              {syncResult.result?.property} von {fmtDate(syncResult.result?.start)} bis {fmtDate(syncResult.result?.end)} synchronisiert: {Object.entries((syncResult.result?.rows ?? {}) as Record<string, number>).map(([k, v]) => `${fmtInt(v)} Zeilen ${k.replace("_", "/")}`).join(", ")}. Search-Console-Daten kommen mit etwa zwei Tagen Verzug.
             </Notice>
           ) : <ErrorBox error={syncResult.error ?? `Sync ${syncResult.status}.`} />)}
           <div className="flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-800">
@@ -185,7 +185,7 @@ function DimensionTable({ rows, label, isUrl, siteUrl, emptyHint }: { rows: any[
     { key: "ctr", header: "CTR", align: "right", render: (r) => fmtPct(r.ctr) },
     { key: "position", header: "Ø Position", align: "right", render: (r) => (r.position === null ? dash : fmtNum(r.position)) },
   ];
-  if (!rows.length) return <EmptyState title={`No ${label.toLowerCase()} data`} description={emptyHint} />;
+  if (!rows.length) return <EmptyState title={`Keine Daten: ${label}`} description={emptyHint} />;
   return (
     <>
       {rows.length > 10 && <div className="border-b border-slate-100 p-3 dark:border-slate-800"><SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder={`${label} filtern…`} /></div>}
@@ -288,11 +288,13 @@ type InsightTab = "opportunities" | "declining_queries" | "declining_pages" | "n
 
 function PagedTable({ columns, rows, rowKey, empty }: { columns: Column<any>[]; rows: any[]; rowKey: (r: any, i: number) => string | number; empty: ReactNode }) {
   const [page, setPage] = useState(1);
+  const [shown, filterBox] = useFilter(rows, () => setPage(1));
   if (!rows.length) return <>{empty}</>;
   return (
     <>
-      <DataTable dense columns={columns} rows={rows.slice((page - 1) * PER_PAGE, page * PER_PAGE)} rowKey={rowKey} />
-      <Pagination page={page} perPage={PER_PAGE} total={rows.length} onPage={setPage} />
+      {filterBox}
+      <DataTable dense columns={columns} rows={shown.slice((page - 1) * PER_PAGE, page * PER_PAGE)} rowKey={rowKey} />
+      <Pagination page={page} perPage={PER_PAGE} total={shown.length} onPage={setPage} />
     </>
   );
 }
