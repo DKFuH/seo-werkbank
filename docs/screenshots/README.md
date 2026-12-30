@@ -1,17 +1,17 @@
 # Screenshots der SEO-Werkbank
 
-Aufnahmen vom **6. Dezember 2026** aus einer isolierten, lokalen Demo-Installation. Der Crawl erfasste 46 URLs der
+Aufnahmen vom **30. Dezember 2026** aus einer isolierten, lokalen Demo-Installation. Der Crawl erfasste 46 URLs der
 mitgelieferten Testwebsite und lieferte 63 Audit-Befunde. Es werden keine echten Kunden- oder Zugangsdaten gezeigt.
-Die Screenshots decken alle 49 Navigationsbereiche, den Linkgraph und zwei Detailansichten ab. Screens ohne angebundene
+Die Screenshots decken alle 51 Navigationsbereiche, den Linkgraph und zwei Detailansichten ab. Screens ohne angebundene
 externe Datenquellen zeigen deren tatsächlichen Einrichtungs- oder Leerzustand statt erfundener Messwerte.
 
 Die Ansichten werden mit `scripts/capture_screenshots.py` erstellt. Das Skript bildet die Workspace-Navigation ab und sollte
 bei neuen Hauptbereichen ergänzt werden. Es nimmt die vorhandenen Daten auf; verwende deshalb ausschließlich eine eigene
 Demo-Installation, prüfe alle Bilder vor dem Commit und veröffentliche keine Screenshots aus Produktivsystemen.
 
-## Übersicht
+## Start
 
-![Dashboard](dashboard-2026-12.png)
+![Start](dashboard-2026-12.png)
 
 ![Websites](sites.png)
 
@@ -19,7 +19,7 @@ Demo-Installation, prüfe alle Bilder vor dem Commit und veröffentliche keine S
 
 ![KI-Ergebnisse](ai-results.png)
 
-## Analyse
+## Technik
 
 ![Website-Audit](site-audit.png)
 
@@ -47,7 +47,7 @@ Demo-Installation, prüfe alle Bilder vor dem Commit und veröffentliche keine S
 
 ![Lokales SEO](local.png)
 
-## Sichtbarkeit
+## Rankings
 
 ![Google Search Console](search-console.png)
 
@@ -62,6 +62,8 @@ Demo-Installation, prüfe alle Bilder vor dem Commit und veröffentliche keine S
 ![Keyword-Recherche](keywords.png)
 
 ![SERP-Analyse](serp.png)
+
+## KI & Wettbewerb
 
 ![KI-Erwähnungen](ai-visibility.png)
 
@@ -87,6 +89,8 @@ Demo-Installation, prüfe alle Bilder vor dem Commit und veröffentliche keine S
 
 ![Content-Refresh](content-refresh.png)
 
+![URL-Portfolio](url-portfolio.png)
+
 ![Content-Gaps](content-gaps.png)
 
 ![Content Intelligence](content-intelligence.png)
@@ -109,6 +113,8 @@ Demo-Installation, prüfe alle Bilder vor dem Commit und veröffentliche keine S
 
 ## Maßnahmen
 
+![Prioritäten-Center](priorities.png)
+
 ![SEO-Maßnahmen](seo-work.png)
 
 ![Lokale Nachweise](seo-evidence.png)
@@ -129,7 +135,7 @@ Demo-Installation, prüfe alle Bilder vor dem Commit und veröffentliche keine S
 
 ## Dunkles Design
 
-![Dashboard im dunklen Design](dashboard-dark.png)
+![Start im dunklen Design](dashboard-dark.png)
 
 ![Website-Audit im dunklen Design](site-audit-dark.png)
 
