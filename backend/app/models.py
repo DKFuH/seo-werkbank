@@ -142,6 +142,38 @@ class UrlPortfolioRow(Base):
     )
 
 
+class CroRun(Base):
+    """One browser-based CRO check of selected pages. Outlives the crawl it chose its pages from."""
+
+    __tablename__ = "cro_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    crawl_id: Mapped[int | None] = mapped_column(ForeignKey("crawls.id", ondelete="SET NULL"), nullable=True)
+    job_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class CroPageResult(Base):
+    """Measurements and findings for one page of a :class:`CroRun`; screenshots live under ``data_dir``."""
+
+    __tablename__ = "cro_page_results"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("cro_runs.id", ondelete="CASCADE"), index=True)
+    url: Mapped[str] = mapped_column(String(2048))
+    title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    h1: Mapped[str | None] = mapped_column(Text, nullable=True)
+    visits: Mapped[float | None] = mapped_column(Float, nullable=True)
+    findings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    measurements: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    page_text: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 class Page(Base):
     """One crawled URL (HTML page, redirect, asset or failed request)."""
 

@@ -19,6 +19,7 @@ from ..reports.exports import competitor_pdf
 from ..security.auth import current_user, get_site_for
 from ..services import competitors as comp_service
 from ..services.business_value import clean_profile
+from ..services.cro_runs import has_active_run, remove_site_files
 from .deps import checked_url, download, latest_crawl
 
 router = APIRouter(tags=["sites"])
@@ -152,8 +153,11 @@ def delete_site(site_id: int, user: User = Depends(current_user), db: Session = 
     site = get_site_for(db, user, site_id)
     if db.scalar(select(func.count()).select_from(Crawl).where(Crawl.site_id == site.id, Crawl.status.in_(("queued", "running")))):
         raise HTTPException(409, "A crawl is still running for this site. Cancel it and try again.")
+    if has_active_run(db, site.id):
+        raise HTTPException(409, "Für diese Website läuft noch ein Seitencheck. Erst abbrechen, dann erneut versuchen.")
     db.delete(site)
     db.commit()
+    remove_site_files(site_id)
 
 
 @router.get("/sites/{site_id}/overview")
