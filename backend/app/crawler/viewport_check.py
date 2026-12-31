@@ -19,7 +19,8 @@ VIEWPORTS: dict[str, dict[str, Any]] = {
     "mobile": {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True, "device_scale_factor": 2},
     "desktop": {"viewport": {"width": 1440, "height": 900}},
 }
-TRACKERS = tuple(pattern for patterns in TRACKER_DOMAINS.values() for pattern in patterns)
+TRACKERS = tuple(pattern for patterns in TRACKER_DOMAINS.values() for pattern in patterns) + (
+    "matomo.php", "piwik.php", "/js/container_")  # Matomo's endpoint and its tag manager
 CHECK_TIMEOUT_S = 60
 
 _MEASURE = r"""() => {
@@ -54,7 +55,7 @@ _MEASURE = r"""() => {
     }
     return hit;
   };
-  const actions = [];
+  const actions = [], banners = new Set();
   for (const el of document.querySelectorAll("a[href], button, input[type=submit], input[type=button], [role=button]")) {
     if (actions.length >= 1000) break;
     if (!visible(el)) continue;
@@ -66,9 +67,15 @@ _MEASURE = r"""() => {
     if (seen) {
       const hit = topmost(x, y), over = hit && overlay(hit);
       covered = !!over && !el.contains(hit) && !hit.contains(el) && !over.contains(el);
+      if (covered) {
+        const o = over.getBoundingClientRect();
+        if (o.width * o.height >= vw * vh / 4) banners.add(over);
+      }
     }
-    actions.push({label, target: el.href || "button:" + label, in_first_view: seen, covered});
+    actions.push({label, target: el.href || "button:" + label, in_first_view: seen, covered, el});
   }
+  // Buttons of a large banner that covers the page ("Jetzt zustimmen") are not the page's own calls to action.
+  const own = actions.filter((a) => ![...banners].some((b) => b.contains(a.el))).map(({el, ...rest}) => rest);
   const fields = (form) => [...form.querySelectorAll("input, select, textarea")].filter((el) =>
     !["hidden", "submit", "button", "reset", "image"].includes(el.type) && el.checkVisibility({visibilityProperty: true})
     && el.getClientRects().length > 0);
@@ -95,7 +102,7 @@ _MEASURE = r"""() => {
     return digits >= 7 && digits <= 15 && !/^\d{1,2}\.\d{1,2}\.\d{2,4}/.test(n);
   });
   return {
-    actions, forms, first_view_text: parts.join(" "),
+    actions: own, forms, first_view_text: parts.join(" "),
     phone: {visible_numbers: phones.length, tel_links: [...document.querySelectorAll('a[href^="tel:"]')].filter(visible).length},
     trust: {
       reviews: /bewertung|rezension|kundenstimme|testimonial|\breviews?\b|trustpilot|provenexpert/i.test(text + " " + alts),
@@ -113,16 +120,21 @@ class ViewportResult:
     error: str | None = None
 
 
+def _text(value: object, limit: int) -> str:
+    """Pages can contain half surrogate pairs, which neither JSON responses nor the database accept."""
+    return str(value)[:limit].encode("utf-8", "replace").decode()
+
+
 def _clean(raw: dict) -> dict:
     """The page's own scripts could tamper with the result, so types and sizes are enforced here."""
     return {
-        "ctas": [{"label": str(a["label"])[:120], "target": str(a["target"])[:500],
+        "ctas": [{"label": _text(a["label"], 120), "target": _text(a["target"], 500),
                   "in_first_view": bool(a["in_first_view"]), "covered": bool(a["covered"])}
                  for a in raw["actions"] if is_cta(str(a["label"])[:120])][:100],
         "forms": [{key: int(form[key]) for key in ("required_visible", "unlabeled")} for form in raw["forms"][:20]],
         "phone": {key: int(raw["phone"][key]) for key in ("visible_numbers", "tel_links")},
         "trust": {key: bool(raw["trust"][key]) for key in ("reviews", "contact_person", "references")},
-        "first_view_text": str(raw["first_view_text"])[:3000],
+        "first_view_text": _text(raw["first_view_text"], 3000),
     }
 
 
@@ -152,16 +164,18 @@ class ViewportChecker(Renderer):
         context = await self._new_context(**VIEWPORTS[viewport])
         try:
             page = await context.new_page()
-            status = None
+            statuses: list[int] = []
+            # goto() returns no response when a busy page times out, so the status is recorded as it arrives.
+            page.on("response", lambda r: statuses.append(r.status)
+                    if r.request.is_navigation_request() and r.frame == page.main_frame else None)
             try:
-                response = await page.goto(url, wait_until="networkidle", timeout=self.timeout_ms)
-                status = response.status if response else None
+                await page.goto(url, wait_until="networkidle", timeout=self.timeout_ms)
             except Exception as exc:  # noqa: BLE001 - a busy page may never go idle; what loaded is still measured
                 log.info("viewport navigation incomplete for %s: %s", url, exc)
             if await self._safe_content(page) is None:
                 return ViewportResult(error="Seite nicht geladen oder weitergeleitet")
-            if status is not None and status >= 400:
-                return ViewportResult(error=f"Seite antwortet mit HTTP {status}")
+            if statuses and statuses[-1] >= 400:
+                return ViewportResult(error=f"Seite antwortet mit HTTP {statuses[-1]}")
             if norm_url(page.url) != norm_url(url):
                 return ViewportResult(error="Seite leitet auf eine andere Adresse weiter")
             measurements = _clean(await page.evaluate(_MEASURE))

@@ -118,3 +118,14 @@ def test_fixed_source_is_not_replaced(site, sources):
 def test_query_and_slash_variants_are_summed(site, sources):
     sources(matomo={SITE_URL + "a": 1, SITE_URL + "a/": 2, SITE_URL + "a?utm_source=x": 3})
     assert _traffic(site).values == {"shop.example.org/a": 6}
+
+
+def test_hanging_provider_is_given_up_after_the_timeout(site, sources, monkeypatch):
+    sources(matomo={}, ga4={SITE_URL + "a": 9})
+
+    async def hang(settings):
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(pt.mt, "sites", hang)
+    result = asyncio.run(pt.page_traffic(site[0], site[1], SITE_URL, "auto", timeout_s=0.1))
+    assert result.source == "ga4" and "Zeitüberschreitung" in result.warnings[0]

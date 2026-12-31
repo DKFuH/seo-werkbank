@@ -19,6 +19,10 @@ PAGES = {
         <input name="trap" style="display:none" required><label for="m">Text</label><textarea id="m"></textarea>
         <button>Anfrage senden</button></form><p>Telefon 0651 1234567, Stand 01.02.2026</p>""",
     "/assets": f"{CTA}<img src='/pic.png'><script src='/matomo.js'></script>",
+    "/consent-cta": f"{CTA}<div style='position:fixed;inset:0;background:#fff'><button>Jetzt zustimmen</button></div>",
+    "/gone": "<p>weg</p><script>setInterval(() => fetch('/poll'), 100)</script>",
+    "/matomo-page": f"{CTA}<img src='/matomo.php?idsite=1'><script src='/js/container_x.js'></script>",
+    "/surrogate": "<button id='b'></button><script>b.textContent = 'Termin buchen \\ud83d'</script>",
     "/script-redirect": "<script>location.href='/form'</script>",
 }
 
@@ -32,7 +36,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         body = PAGES.get(self.path)
-        self.send_response(200 if body else 404)
+        self.send_response(200 if body and self.path != "/gone" else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
         self.wfile.write(("<!doctype html><html lang='de'><meta name='viewport' content='width=device-width'><body>"
@@ -135,3 +139,27 @@ def test_crawl_renderer_still_blocks_images(web):
     asyncio.run(go())
     paths = [path for _, path in web.seen]
     assert "/assets" in paths and "/matomo.js" in paths and "/pic.png" not in paths
+
+
+def test_consent_button_does_not_hide_covered_cta(web):
+    ctas = _check(web, "/consent-cta").measurements["ctas"]
+    assert [(c["label"], c["covered"]) for c in ctas] == [("Termin buchen", True)]
+
+
+def test_error_page_that_never_goes_idle_is_an_error(web, monkeypatch):
+    from app.crawler.viewport_check import ViewportChecker
+
+    original = ViewportChecker.__init__
+    monkeypatch.setattr(ViewportChecker, "__init__", lambda self, ua, private: original(self, ua, private, timeout_s=2))
+    result = _check(web, "/gone")
+    assert result.measurements is None and "404" in result.error
+
+
+def test_matomo_tracking_and_tag_manager_are_blocked(web):
+    _check(web, "/matomo-page")
+    assert [path for _, path in web.seen if "matomo.php" in path or "container_" in path] == []
+
+
+def test_broken_characters_can_be_stored(web):
+    cta, = _check(web, "/surrogate").measurements["ctas"]
+    assert cta["label"].encode("utf-8")

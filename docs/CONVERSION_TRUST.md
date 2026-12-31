@@ -23,8 +23,8 @@ Measures up to 25 selected pages in Chromium, each in a phone (390 × 844) and a
 - **AI assessment (optional, per page, on click):** sends title, H1, stored page text, call-to-action labels and findings to the
   configured provider. Screenshots are never sent.
 
-The check reads pages only: it clicks nothing, submits nothing, respects `robots.txt` and blocks known tracking scripts so that it
-does not count as a visit. All findings are rules of thumb from word lists and measurements. They are no conversion measurement
+The check reads pages only: it clicks nothing, submits nothing, respects `robots.txt` and blocks known tracking scripts and
+Matomo's default endpoints so that it normally does not count as a visit (renamed or proxied trackers are not recognised). All findings are rules of thumb from word lists and measurements. They are no conversion measurement
 and predict no conversion rate.
 
 ## Limits of the recorded evidence

@@ -1,6 +1,7 @@
 """CRO page check: choose pages, run the browser check, read findings and screenshots."""
 from __future__ import annotations
 
+import time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -15,11 +16,28 @@ from ..jobs import JobContext, jobs
 from ..models import CroPageResult, CroRun, Page, User
 from ..security.auth import current_user, get_site_for
 from ..services import cro_runs
-from ..services.page_traffic import TrafficSource
+from ..services.page_traffic import Traffic, TrafficSource
 from .deps import latest_crawl
 
 router = APIRouter(tags=["cro"])
 MAX_PAGES = 25
+TRAFFIC_TTL_S = 120
+TRAFFIC_TIMEOUT_S = 20
+_traffic_cache: dict[tuple, tuple[float, Traffic]] = {}
+
+
+async def _cached_traffic(owner_id: int, site_id: int, site_url: str, source: TrafficSource) -> Traffic:
+    """Searching the page list must not query the analytics provider again, least of all one that is down."""
+    now = time.monotonic()
+    for key in [k for k, (at, _) in _traffic_cache.items() if now - at > TRAFFIC_TTL_S]:
+        del _traffic_cache[key]
+    key = (owner_id, site_id, site_url, source)
+    if key not in _traffic_cache:
+        traffic = await cro_runs.page_traffic(owner_id, site_id, site_url, source, cro_runs.TRAFFIC_DAYS,
+                                              timeout_s=TRAFFIC_TIMEOUT_S)
+        _traffic_cache[key] = (time.monotonic(), traffic)
+        return traffic
+    return _traffic_cache[key][1]
 
 
 class RunIn(BaseModel):
@@ -42,8 +60,10 @@ async def candidates(site_id: int, source: TrafficSource = "auto", q: str = Quer
                      limit: int = Query(100, ge=1, le=500),
                      user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
-    crawl = latest_crawl(db, site.id)
-    traffic = await cro_runs.page_traffic(user.id, site.id, site.url, source, cro_runs.TRAFFIC_DAYS)
+    owner_id, site_url = user.id, site.url
+    db.rollback()  # hand the connection back while an external provider answers
+    traffic = await _cached_traffic(owner_id, site_id, site_url, source)
+    crawl = latest_crawl(db, site_id)
     pages: dict[str, dict] = {}
     if crawl:
         stmt = select(Page.url, Page.title, Page.inlinks).where(*_eligible(crawl.id))

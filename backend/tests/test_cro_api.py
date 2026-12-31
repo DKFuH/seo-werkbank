@@ -5,6 +5,7 @@ import asyncio
 
 import pytest
 
+from app.api import cro
 from app.config import get_settings
 from app.crawler.viewport_check import ViewportResult
 from app.db import session_scope
@@ -44,6 +45,7 @@ class FakeChecker:
 def env(client, auth, monkeypatch):
     FakeChecker.seen, FakeChecker.delay = [], 0.0
     monkeypatch.setattr(cro_runs, "ViewportChecker", FakeChecker)
+    monkeypatch.setattr(cro, "_traffic_cache", {}, raising=False)
     monkeypatch.setattr(cro_runs, "playwright_available", lambda: True)
 
     async def allowed(fetcher, url, cache):
@@ -203,3 +205,18 @@ def test_other_account_gets_404(client, auth, env):
     assert client.get(f"/api/sites/{own}/cro/runs/{run['id']}", headers=headers).status_code == 404
     assert client.get(f"/api/sites/{own}/cro/results/{run['items'][0]['id']}/screenshot/mobile", headers=headers).status_code == 404
     client.delete(f"/api/sites/{own}", headers=headers)
+
+
+def test_search_does_not_ask_the_analytics_provider_again(client, auth, env, monkeypatch):
+    calls = []
+
+    async def traffic(*args, **kwargs):
+        calls.append(args)
+        return Traffic({}, "none", "", 90, ["Matomo: nicht erreichbar"])
+
+    monkeypatch.setattr(cro_runs, "page_traffic", traffic)
+    for query in ("", "p1", "p2"):
+        data = client.get(f"/api/sites/{env}/cro/candidates", headers=auth, params={"q": query}).json()
+        assert data["warnings"] == ["Matomo: nicht erreichbar"]
+    client.get(f"/api/sites/{env}/cro/candidates", headers=auth, params={"source": "gsc"})
+    assert [c[3] for c in calls] == ["auto", "gsc"]

@@ -111,6 +111,7 @@ function ResultPage({ siteId, page, metric }: { siteId: number; page: PageResult
 
 function Results({ siteId, runs }: { siteId: number; runs: Run[] }) {
   const [chosen, setChosen] = useState<number>();
+  useEffect(() => setChosen(undefined), [runs[0].id]); // a new run takes over the view
   const run = runs.find((r) => r.id === chosen) ?? runs[0];
   const job = useJobQuery(isActive(run) ? run.job_id : undefined);
   const cancel = useMutation({ mutationFn: () => api.post(`/jobs/${run.job_id}/cancel`) });

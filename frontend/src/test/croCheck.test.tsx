@@ -45,7 +45,7 @@ describe("CRO-Seitencheck", () => {
     vi.mocked(api.get).mockImplementation(async (path) => {
       if (path.endsWith("/candidates")) return data;
       if (path.endsWith("/runs")) return runs;
-      if (path.endsWith("/runs/5")) return detail;
+      if (/\/runs\/\d+$/.test(path)) return detail;
       return { id: 9, status: "completed", result: { output: "KI-Antwort" } };
     });
     vi.mocked(api.post).mockResolvedValue({ job_id: 9 });
@@ -103,6 +103,17 @@ describe("CRO-Seitencheck", () => {
     expect(screen.getByText(/Faustregeln/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Prioritäten-Center/ })).toHaveAttribute("href", "/priorities");
     expect(api.blob).not.toHaveBeenCalled();
+  });
+
+  it("shows a newly started run even if an older one was selected", async () => {
+    const older = { ...run, id: 4 };
+    runs = [run, older];
+    show();
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Prüflauf" }), "4");
+    vi.mocked(api.post).mockImplementation(async () => { runs = [{ ...run, id: 6, status: "running" }, run, older]; return {}; });
+    await user.click(screen.getByRole("button", { name: /Check starten/ }));
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
   });
 
   it("loads screenshots on demand and asks the AI only after a click", async () => {

@@ -1,6 +1,7 @@
 """Measured visits per page from Matomo, GA4 or Search Console, whichever is configured."""
 from __future__ import annotations
 
+import asyncio
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -75,7 +76,8 @@ def _gsc_clicks(site_id: int, days: int) -> dict[str, float]:
             select(GscRow.page, func.sum(GscRow.clicks)).where(*scope).group_by(GscRow.page))}
 
 
-async def page_traffic(owner_id: int, site_id: int, site_url: str, source: TrafficSource, days: int = 90) -> Traffic:
+async def page_traffic(owner_id: int, site_id: int, site_url: str, source: TrafficSource, days: int = 90,
+                       timeout_s: float | None = None) -> Traffic:
     """Only ``auto`` moves on to the next source; an explicitly chosen one is never replaced."""
     if source == "auto":
         _, _, matomo_ready, ga4_ready = _provider_settings(owner_id, site_id)
@@ -89,8 +91,10 @@ async def page_traffic(owner_id: int, site_id: int, site_url: str, source: Traff
             raw, problem = _gsc_clicks(site_id, days), None
         else:
             try:
-                raw, meta = await load_analytics(owner_id, site_id, site_url, name, days)
+                raw, meta = await asyncio.wait_for(load_analytics(owner_id, site_id, site_url, name, days), timeout_s)
                 problem = meta.get("warning")
+            except TimeoutError:
+                raw, problem = None, "Zeitüberschreitung"
             except httpx.HTTPError as exc:
                 raw, problem = None, f"nicht erreichbar ({type(exc).__name__})"
         if raw:

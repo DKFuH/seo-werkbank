@@ -73,3 +73,20 @@ def test_findings_are_labelled_heuristics():
 def test_cta_terms_match_whole_words():
     assert is_cta("Jetzt Termin buchen") and is_cta("ANGEBOT anfordern") and is_cta("Get started")
     assert not is_cta("Facebook") and not is_cta("Impressum") and not is_cta("")
+
+
+@pytest.mark.parametrize("label", [
+    "Kontakt aufnehmen", "In den Warenkorb", "Kostenlos testen", "Registrieren", "Add to cart", "Sign up",
+    "Request a quote", "Order now", "Schedule a call"])
+def test_common_cta_labels_are_recognised(label):
+    assert is_cta(label)
+
+
+def test_plain_menu_links_are_no_cta():
+    assert not is_cta("Kontakt") and not is_cta("Warenkorb")
+
+
+def test_page_without_cta_gets_no_verdict_on_its_position():
+    status = _status(_m(ctas=[]))
+    assert status["cta_missing"] == "issue"
+    assert "cta_not_in_first_view" not in status and "cta_covered" not in status
