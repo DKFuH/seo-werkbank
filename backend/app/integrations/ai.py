@@ -26,7 +26,7 @@ PROMPT_VERSION = 1
 PROFILE_TASKS = {
     "summary": ("action_plan", "competitor_analysis", "project_chat"),
     "technical": ("explain_issue", "prioritise_fixes", "internal_links", "schema", "ranking_decline", "ranking_opportunity"),
-    "content": ("content_brief", "content_gaps", "titles", "meta_descriptions", "content_refresh_draft"),
+    "content": ("content_brief", "content_gaps", "titles", "meta_descriptions", "content_refresh_draft", "cro_assessment"),
 }
 
 
@@ -108,6 +108,14 @@ TASKS: dict[str, dict] = {
                        "table only if it carries placeholders or given facts), then a line containing only ---, then 2 to "
                        "5 bullet points that name which search queries each section answers and which facts must be "
                        "checked. No introduction before the proposed text."},
+    "cro_assessment": {
+        "label": "CRO-Textbewertung", "needs": "cro_page",
+        "instruction": "Assess this landing page for a first-time visitor using only DATA. Answer under three headings: "
+                       "\"In 5 Sekunden klar?\" (what is offered, for whom, what to do next), \"Offene Einwände\" "
+                       "(questions the text leaves unanswered) and \"Textvorschläge\" (at most 3, each naming the text "
+                       "it replaces). Never invent prices, reviews, guarantees or figures: write [PRÜFEN: ...] where a "
+                       "fact is needed. You have not seen the layout or images; say so if it matters. Do not predict "
+                       "conversion rates or give a score."},
     "content_brief": {"label": "Content brief", "needs": "serp",
                       "instruction": "Create a content brief for the keyword using the SERP analysis data: search intent, recommended structure (H2/H3 outline), topics to cover, questions to answer, suggested word-count range based on the analysed pages, and schema types to use."},
     "schema": {"label": "Schema markup suggestion", "needs": "page",
