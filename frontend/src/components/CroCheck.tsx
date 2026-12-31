@@ -35,21 +35,24 @@ function Warnings({ items }: { items?: string[] }) {
   return items?.length ? <Notice tone="warn">{items.join(" · ")}</Notice> : null;
 }
 
+/** The app's Content-Security-Policy allows data: images but no blob: ones. */
+function dataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
 function Screenshot({ siteId, page, view }: { siteId: number; page: PageResult; view: Viewport }) {
-  const [src, setSrc] = useState<string>();
   const image = useQuery({
     queryKey: ["cro-screenshot", page.id, view], staleTime: Infinity,
-    queryFn: () => api.blob(`/sites/${siteId}/cro/results/${page.id}/screenshot/${view}`),
+    queryFn: async () => dataUrl(await api.blob(`/sites/${siteId}/cro/results/${page.id}/screenshot/${view}`)),
   });
-  useEffect(() => {
-    if (!image.data) return;
-    const url = URL.createObjectURL(image.data);
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [image.data]);
   if (image.error) return <ErrorBox error={image.error} />;
   return <figure className={view === "mobile" ? "w-40 shrink-0" : "min-w-0 flex-1"}>
-    {src ? <img src={src} alt={`Erster Bildschirm ${view === "mobile" ? "auf dem Handy" : "am Desktop"}: ${page.title || page.url}`}
+    {image.data ? <img src={image.data} alt={`Erster Bildschirm ${view === "mobile" ? "auf dem Handy" : "am Desktop"}: ${page.title || page.url}`}
       className="w-full rounded border border-slate-200 dark:border-slate-700" /> : <Spinner />}
     <figcaption className="mt-1 text-xs text-slate-500">{VIEWS[view]}</figcaption>
   </figure>;

@@ -49,9 +49,7 @@ describe("CRO-Seitencheck", () => {
       return { id: 9, status: "completed", result: { output: "KI-Antwort" } };
     });
     vi.mocked(api.post).mockResolvedValue({ job_id: 9 });
-    vi.mocked(api.blob).mockResolvedValue(new Blob(["x"]));
-    URL.createObjectURL = vi.fn(() => "blob:shot");
-    URL.revokeObjectURL = vi.fn();
+    vi.mocked(api.blob).mockResolvedValue(new Blob(["x"], { type: "image/jpeg" }));
   });
   afterEach(() => { cleanup(); vi.clearAllMocks(); sessionStorage.clear(); });
 
@@ -112,12 +110,10 @@ describe("CRO-Seitencheck", () => {
     show();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /Screenshots und KI-Bewertung/ }));
-    expect(await screen.findByAltText("Erster Bildschirm auf dem Handy: Seite 0")).toHaveAttribute("src", "blob:shot");
+    expect(await screen.findByAltText("Erster Bildschirm auf dem Handy: Seite 0")).toHaveAttribute("src", "data:image/jpeg;base64,eA=="); // the app's CSP blocks blob: images
     expect(api.post).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: /KI-Bewertung anfordern/ }));
     expect(api.post).toHaveBeenCalledWith("/ai/jobs", { task: "cro_assessment", site_id: 3, cro_result_id: 11 });
     expect(await screen.findByText("KI-Antwort")).toBeInTheDocument();
-    cleanup();
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:shot");
   });
 });
