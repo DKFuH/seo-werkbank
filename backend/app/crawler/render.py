@@ -27,6 +27,8 @@ def playwright_available() -> bool:
 
 
 class Renderer:
+    BLOCKED_TYPES: tuple[str, ...] = ("image", "media", "font")
+
     def __init__(self, user_agent: str, allow_private: bool, timeout_s: float = 25.0) -> None:
         self.user_agent = user_agent
         self.allow_private = allow_private
@@ -36,14 +38,24 @@ class Renderer:
         self._context = None
 
     async def start(self) -> None:
+        await self._launch()
+        self._context = await self._new_context()
+
+    async def _launch(self) -> None:
         from playwright.async_api import async_playwright
 
         self._pw = await async_playwright().start()
         self._browser = await self._pw.chromium.launch(headless=True, chromium_sandbox=get_settings().render_sandbox)
-        self._context = await self._browser.new_context(user_agent=self.user_agent, service_workers="block")
-        await self._context.route("**/*", self._guard)
-        if hasattr(self._context, "route_web_socket"):
-            await self._context.route_web_socket("**/*", self._close_ws)
+
+    async def _new_context(self, **options):
+        context = await self._browser.new_context(user_agent=self.user_agent, service_workers="block", **options)
+        await context.route("**/*", self._guard)
+        if hasattr(context, "route_web_socket"):
+            await context.route_web_socket("**/*", self._close_ws)
+        return context
+
+    def _skip(self, req) -> bool:
+        return req.resource_type in self.BLOCKED_TYPES
 
     @staticmethod
     async def _close_ws(ws) -> None:
@@ -58,7 +70,7 @@ class Renderer:
 
     async def _guard(self, route) -> None:
         req = route.request
-        if req.resource_type in ("image", "media", "font"):
+        if self._skip(req):
             await route.abort()
             return
         try:
