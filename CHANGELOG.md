@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-31
+
+- MCP: Prioritäten, Maßnahmen, URL-Portfolio und weitere gespeicherte Projektauswertungen lesend abrufen; Maßnahmen können nach Freigabe angelegt, im Status geändert oder gelöscht werden.
+- Optionaler, standardmäßig deaktivierter Remote-MCP-Transport mit externem OAuth und projektbezogenen Grants. Ein realer OAuth-/PKCE-Test hinter Nginx und ein produktives Sicherheitsreview stehen noch aus; die Remote-Werkzeuge decken bisher nur einen Teil des lokalen Katalogs ab.
+- Prioritäten-Center: nachvollziehbare Ranking-Chancen mit Evidenz und optionaler KI-Erklärung.
+- Research: Interne Datensätze werden aus der Liste redaktioneller Research-Einträge ausgefiltert und verursachen dort keine leere Seite mehr.
+
 ## [0.6.0] - 2026-12-30
 
 Datenbankmigration `0023`; vor dem Update sichern.

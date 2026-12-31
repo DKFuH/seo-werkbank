@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/DKFuH/seo-werkbank/actions/workflows/ci.yml/badge.svg)](https://github.com/DKFuH/seo-werkbank/actions/workflows/ci.yml)
 [![Security](https://github.com/DKFuH/seo-werkbank/actions/workflows/security.yml/badge.svg)](https://github.com/DKFuH/seo-werkbank/actions/workflows/security.yml)
-[![Version](https://img.shields.io/badge/Version-0.6.0-6366f1)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-0.6.2-6366f1)](CHANGELOG.md)
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-green)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![Node 20](https://img.shields.io/badge/Node-20-339933)
@@ -46,7 +46,7 @@ Die vollständige, laufend ergänzte Funktionsliste findest du in der [Funktions
 
 ## Entwicklungsstand
 
-**Aktive Vorabversion 0.6.0 – Stand 30. Dezember 2026.** Die SEO-Werkbank ist seit dem Fork von OpenSEOSuite 0.1.0 eigenständig weiterentwickelt worden; die Änderungen stehen im [Changelog](CHANGELOG.md). Crawler, Audit, Imports, Auswertungen und Exporte sind implementiert und automatisiert getestet. Neu in 0.6.0 sind die Suchintentions-Auswertung, die neue Navigation mit Seitensuche und geführtem Start und eine einheitliche Kannibalisierungs-Regel. Seit 0.5.0 dabei sind unter anderem das Prioritäten-Center, das URL-Portfolio, Business-Gewichtung und Content-Aufgaben mit Wirkungsmessung, die Google/Bing-Parität mit normalisierter Bing-Historie, der MCP-Server mit bestätigungspflichtigen Aktionen und die Docker-Wartung mit geprüftem Backup vor Updates. Die Versionsnummer bleibt unter 1.0, solange die unten genannten Live-Verifizierungen offen sind.
+**Aktive Vorabversion 0.6.2 – Stand 31. Dezember 2026.** Die SEO-Werkbank ist seit dem Fork von OpenSEOSuite 0.1.0 eigenständig weiterentwickelt worden; die Änderungen stehen im [Changelog](CHANGELOG.md). Crawler, Audit, Imports, Auswertungen und Exporte sind implementiert und automatisiert getestet. Neu in 0.6.2 sind zusätzliche MCP-Funktionen und nachvollziehbare Ranking-Chancen. Neu in 0.6.0 waren die Suchintentions-Auswertung, die neue Navigation mit Seitensuche und geführtem Start und eine einheitliche Kannibalisierungs-Regel. Seit 0.5.0 dabei sind unter anderem das Prioritäten-Center, das URL-Portfolio, Business-Gewichtung und Content-Aufgaben mit Wirkungsmessung, die Google/Bing-Parität mit normalisierter Bing-Historie, der MCP-Server mit bestätigungspflichtigen Aktionen und die Docker-Wartung mit geprüftem Backup vor Updates. Die Versionsnummer bleibt unter 1.0, solange die unten genannten Live-Verifizierungen offen sind.
 
 Search Console (OAuth, Property-Sync, URL Inspection), PageSpeed Insights, Matomo, Bing Webmaster Tools und der MCP-Server laufen stabil im Produktivbetrieb des Maintainers. Das ist eine Installation mit einem Konto, keine Garantie für jede Konstellation. Noch nicht mit einem Live-Konto verifiziert sind unter anderem SERP-Anbieter, KI-Anbieter, SMTP/Webhook-Benachrichtigungen und IndexNow; nicht jeder Bedienablauf wurde manuell vollständig durchgeklickt. Ergebnisse hängen außerdem von Zugangsdaten, Berechtigungen und Anbieterquoten ab. Die konkreten Grenzen stehen in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md); Verifizierungsdetails und offene Arbeiten in [PROJECT_STATUS.md](PROJECT_STATUS.md) und der [Roadmap](docs/ROADMAP.md).
 
