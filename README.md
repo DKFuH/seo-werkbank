@@ -27,15 +27,18 @@ eigener Konfiguration angebunden.
 
 | Dein Ziel | Was die Werkbank dafür bietet |
 | --- | --- |
-| **Technische Probleme finden** | Website-Crawler mit optionalem JavaScript-Rendering, technisches Audit mit 140 Prüfregeln, interne Verlinkung, Sitemap-, Schema-, PageSpeed-, International- und Local-SEO-Analysen. Regelherkunft und getrennte Google-, Bing-, Brave- und GEO-Profile helfen, Befunde einzuordnen. |
+| **Technische Probleme finden** | Website-Crawler mit optionalem JavaScript-Rendering und 140 Auditregeln, darunter 21 GEO-Prüfungen. Das Audit untersucht unter anderem Indexierung, Ressourcen, interne Links, Sitemaps und strukturierte Daten. Regelherkunft, Erfahrungswerte und Google-, Bing-, Brave- und GEO-Profile helfen, Befunde einzuordnen. |
 | **Suchsichtbarkeit verstehen** | Google Search Console und Bing Webmaster Tools, IndexNow, Keyword- und SERP-Analysen, GSC-Keyword-Portfolio, Content-Gaps, Content-Decay- und Trendhinweise. CSV-Importe erleichtern den Einstieg ohne API-Verbindung. |
 | **Content verbessern** | Content-Optimierung, WDF*IDF, Content-Refresh und Content-Gaps mit Business-Gewichtung, ein datenquellenoffenes URL-Portfolio mit Score und Prüf-To-do, Recherche, Content Studio und redaktionelle Entwürfe mit Diff, QA-Hinweisen und Freigabe. Aus einem Refresh-Befund wird eine Content-Aufgabe mit automatischer Wirkungsmessung nach 14, 28 und 56 Tagen; ein optionaler KI-Entwurf durchläuft dieselbe menschliche Freigabe. |
+| **Conversion-Hürden prüfen** | Der CRO-Seitencheck untersucht bis zu 25 ausgewählte Seiten in mobiler und Desktop-Ansicht im Browser, etwa auf Handlungsaufrufe, Formulare und Vertrauenshinweise. Er erstellt Screenshots und Hinweise für das Prioritäten-Center; die Ergebnisse sind Erfahrungswerte, keine gemessenen Conversion-Raten. |
 | **Änderungen sicher planen** | Redirects simulieren und nach Freigabe exportieren, Logfiles und 404s auswerten, JSON-LD vorbereiten, Backlinks und Quellenbelege prüfen. Die Werkbank ändert weder Serverkonfiguration noch CMS-Inhalte automatisch. |
 | **Wissen, was als Nächstes zählt** | Das Prioritäten-Center bündelt Monitoring-, Audit-, Rank-, GSC- und URL-Portfolio-Signale zu einer nachvollziehbaren Reihenfolge. Voraussetzungen bleiben getrennt von SEO-Problemen; Vorschläge lassen sich erinnern oder begründet ausblenden. Erst deine Bestätigung erzeugt eine SEO-Maßnahme mit Fälligkeit und Herkunft. |
 | **Ergebnisse im Blick behalten** | SEO-Maßnahmen mit Fälligkeit und GSC-Vorher-Nachher-Daten, Website-Health, Monitoring und Benachrichtigungen sowie Exporte. |
 | **Eigene Workflows verbinden** | Optionaler MCP-Server für KI-Assistenten: Projektinformationen abrufen und ausgewählte Aktionen zur Bestätigung in der Weboberfläche vorlegen. |
 
 Die vollständige, laufend ergänzte Funktionsliste findest du in der [Funktionsübersicht](docs/FEATURES.md).
+
+Das [Regelhandbuch](docs/AUDIT_REGELHANDBUCH.md) erklärt jede Auditregel mit Prüfansatz, Einordnung, Grenzen und Lösung. Die Suchmaschinenprofile umfassen unterschiedliche Regelmengen; ihre Scores sind keine offiziellen Suchmaschinenbewertungen und nicht direkt miteinander vergleichbar.
 
 ### Ein anderer Anspruch an SEO-Daten
 
@@ -47,6 +50,8 @@ Die vollständige, laufend ergänzte Funktionsliste findest du in der [Funktions
 ## Entwicklungsstand
 
 **Aktive Vorabversion 0.6.2 – Stand 31. Dezember 2026.** Die SEO-Werkbank ist seit dem Fork von OpenSEOSuite 0.1.0 eigenständig weiterentwickelt worden; die Änderungen stehen im [Changelog](CHANGELOG.md). Crawler, Audit, Imports, Auswertungen und Exporte sind implementiert und automatisiert getestet. Neu in 0.6.2 sind zusätzliche MCP-Funktionen und nachvollziehbare Ranking-Chancen. Neu in 0.6.0 waren die Suchintentions-Auswertung, die neue Navigation mit Seitensuche und geführtem Start und eine einheitliche Kannibalisierungs-Regel. Seit 0.5.0 dabei sind unter anderem das Prioritäten-Center, das URL-Portfolio, Business-Gewichtung und Content-Aufgaben mit Wirkungsmessung, die Google/Bing-Parität mit normalisierter Bing-Historie, der MCP-Server mit bestätigungspflichtigen Aktionen und die Docker-Wartung mit geprüftem Backup vor Updates. Die Versionsnummer bleibt unter 1.0, solange die unten genannten Live-Verifizierungen offen sind.
+
+**Nach 0.6.2 auf `main` ergänzt, noch nicht als neue Version veröffentlicht:** zusätzliche Auditregeln und das Regelhandbuch sowie der CRO-Seitencheck. Der CRO-Check benötigt Playwright mit Chromium und die Datenbankmigration `0024`; vor einem Update eine Sicherung erstellen. Details und Grenzen stehen im [Changelog](CHANGELOG.md) und unter [Conversion & Trust](docs/CONVERSION_TRUST.md).
 
 Search Console (OAuth, Property-Sync, URL Inspection), PageSpeed Insights, Matomo, Bing Webmaster Tools und der MCP-Server laufen stabil im Produktivbetrieb des Maintainers. Das ist eine Installation mit einem Konto, keine Garantie für jede Konstellation. Noch nicht mit einem Live-Konto verifiziert sind unter anderem SERP-Anbieter, KI-Anbieter, SMTP/Webhook-Benachrichtigungen und IndexNow; nicht jeder Bedienablauf wurde manuell vollständig durchgeklickt. Ergebnisse hängen außerdem von Zugangsdaten, Berechtigungen und Anbieterquoten ab. Die konkreten Grenzen stehen in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md); Verifizierungsdetails und offene Arbeiten in [PROJECT_STATUS.md](PROJECT_STATUS.md) und der [Roadmap](docs/ROADMAP.md).
 
