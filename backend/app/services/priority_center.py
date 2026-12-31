@@ -13,6 +13,8 @@ from ..audit.rules import RULES
 from ..models import (
     Alert,
     Crawl,
+    CroPageResult,
+    CroRun,
     GscRow,
     Issue,
     Monitor,
@@ -96,6 +98,40 @@ def _setup(key: str, title: str, description: str, href: str, *, optional: bool 
 
 def _impact(value: float) -> int:
     return 3 if value >= 1000 else 2 if value >= 100 else 1
+
+
+def _cro_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
+    """One suggestion per page with at least one finding in the latest completed CRO check."""
+    run = db.scalar(select(CroRun).where(CroRun.site_id == site.id, CroRun.status == "completed")
+                    .order_by(CroRun.id.desc()).limit(1))
+    if run is None:
+        return []
+    found = []
+    for row in db.scalars(select(CroPageResult).where(CroPageResult.run_id == run.id)
+                          .order_by(func.coalesce(CroPageResult.visits, 0).desc(), CroPageResult.id)):
+        views: dict[str, list[str]] = {}
+        for viewport, label in (("mobile", "Handy"), ("desktop", "Desktop")):
+            for finding in row.findings.get(viewport, []):
+                if finding["status"] == "issue":
+                    views.setdefault(finding["title"], []).append(label)
+        if not views:
+            continue
+        summary = ", ".join(views)
+        found.append(_candidate(
+            f"cro:{hashlib.sha256(row.url.encode('utf-8')).hexdigest()[:16]}", kind="cro",
+            title=f"Seite für Besucher verbessern: {row.title or row.url}"[:255],
+            description=f"{summary}. Faustregeln aus dem Seitencheck vom {run.finished_at:%d.%m.%Y}, keine Conversion-Messung.",
+            urgency="week", impact=_impact(row.visits or 0), business_weight=1.0, confidence="derived", effort="medium",
+            # The date and visit count stay out of source and evidence: they would revive dismissed suggestions.
+            source={"label": "Conversion & Trust", "href": "/conversion-trust", "observed_at": None},
+            evidence=[{"label": " und ".join(labels), "value": title} for title, labels in views.items()],
+            target_url=row.url,
+            suggested_work={"kind": "content", "title": f"CRO prüfen: {row.title or row.url}"[:255],
+                            "notes": f"Herkunft: CRO-Seitencheck, {row.url}. {summary}."},
+        ))
+        if len(found) >= 15:
+            break
+    return found
 
 
 def collect_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
@@ -301,7 +337,7 @@ def collect_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
         else:
             remaining.append(item)
     candidates = remaining
-    return (candidates[:65] + ranking)[:80]
+    return (candidates[:65] + ranking)[:80] + _cro_candidates(db, site)
 
 
 def active_work(db: Session, site_id: int) -> list[dict[str, Any]]:

@@ -1,11 +1,12 @@
 """Priority Center ordering and confirmed workflow tests."""
 from __future__ import annotations
 
+import hashlib
 from datetime import date
 
 from app.db import session_scope
-from app.models import Alert, GscRow, Keyword, SeoWorkItem
-from app.services.priority_center import candidate_fingerprint, rank_candidates
+from app.models import Alert, CroPageResult, CroRun, GscRow, Keyword, SeoWorkItem, Site, utcnow
+from app.services.priority_center import candidate_fingerprint, collect_candidates, rank_candidates
 
 
 def _candidate(key: str, **values):
@@ -162,3 +163,55 @@ def test_ranking_ai_is_explicit_and_handles_provider_failure(client, auth, monke
     monkeypatch.setattr(ai, "complete_with_metadata", failure)
     assert client.post(path + "/ranking-explanation", headers=auth, json=body).status_code == 400
     assert client.get(path, headers=auth).json()["ranking_opportunities"]
+
+
+def _cro_site(client, auth, *runs):
+    """Create a site with one CRO run per entry; each entry maps URL to (visits, finding status)."""
+    site_id = client.post("/api/sites", headers=auth, json={"name": "CRO", "url": "https://cro-prio.example.org/"}).json()["id"]
+    with session_scope() as db:
+        for status, pages in runs:
+            run = CroRun(site_id=site_id, status=status, finished_at=utcnow())
+            db.add(run)
+            db.flush()
+            for url, (visits, finding) in pages.items():
+                findings = {"mobile": [{"code": "cta_missing", "status": finding, "title": "Kein Handlungsaufruf erkannt"}],
+                            "desktop": [{"code": "cta_missing", "status": finding, "title": "Kein Handlungsaufruf erkannt"}]}
+                db.add(CroPageResult(run_id=run.id, url=url, visits=visits, findings=findings))
+    return site_id
+
+
+def _cro_candidates(site_id):
+    with session_scope() as db:
+        return [c for c in collect_candidates(db, db.get(Site, site_id)) if c["kind"] == "cro"]
+
+
+def test_cro_candidates_use_latest_completed_run(client, auth):
+    base = "https://cro-prio.example.org"
+    site_id = _cro_site(
+        client, auth, ("completed", {f"{base}/old": (5000, "issue")}),
+        ("completed", {**{f"{base}/{n}": (n, "issue") for n in range(20)}, f"{base}/fine": (9000, "ok"),
+                       f"{base}/unknown": (9000, "unknown")}),
+        ("failed", {f"{base}/failed": (5000, "issue")}))
+    found = _cro_candidates(site_id)
+    assert [c["target_url"] for c in found] == [f"{base}/{n}" for n in range(19, 4, -1)]  # 15 most visited
+    first = found[0]
+    assert first["key"] == "cro:" + hashlib.sha256(first["target_url"].encode()).hexdigest()[:16]
+    assert first["evidence"] == [{"label": "Handy und Desktop", "value": "Kein Handlungsaufruf erkannt"}]
+    assert (first["confidence"], first["source"]["href"], first["source"]["observed_at"]) == ("derived", "/conversion-trust", None)
+    client.delete(f"/api/sites/{site_id}", headers=auth)
+
+
+def test_repeated_cro_finding_keeps_its_fingerprint(client, auth):
+    page = "https://cro-prio.example.org/a"
+    one = _cro_site(client, auth, ("completed", {page: (10, "issue")}))
+    two = _cro_site(client, auth, ("completed", {page: (10, "issue")}), ("completed", {page: (12, "issue")}))
+    prints = [candidate_fingerprint(_cro_candidates(site)[0]) for site in (one, two)]
+    assert prints[0] == prints[1]
+    for site in (one, two):
+        client.delete(f"/api/sites/{site}", headers=auth)
+
+
+def test_cro_without_visits_has_lowest_impact(client, auth):
+    site_id = _cro_site(client, auth, ("completed", {"https://cro-prio.example.org/a": (None, "issue")}))
+    assert _cro_candidates(site_id)[0]["impact"] == 1
+    client.delete(f"/api/sites/{site_id}", headers=auth)

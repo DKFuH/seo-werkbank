@@ -125,7 +125,15 @@ the current implementation.
 - Rank observations from a SERP provider follow that provider's ordering, not Google's. Capture needs a configured provider and works
   only for desktop targets without a city.
 - GSC snapshots and the change timeline show temporal changes only; no causal attribution.
-- CTA and CRO hints are word matches in page text (for example "jetzt" or "book"); layout, forms and real conversions are not examined.
+- CTA hints in Research Quality and in the crawl comparison are word matches in page text (for example "jetzt" or "book").
+- The CRO page check needs Playwright and Chromium. Its findings are rules of thumb with German and English word lists; pages in other
+  languages produce false "missing" findings. Content behind a click, a login or a consent banner is not examined. No source provides
+  conversions per page here, and none are estimated. The AI assessment does not see screenshots.
+  Consent banners loaded through a blocked tag manager do not appear in the check.
+- Visits are matched without query strings. Sites whose pages differ only by a parameter (for example `?page_id=5`) show up as one page
+  in the check's list; a search for the exact parameter still finds the others.
+- The priority center shows its first 50 entries; with many urgent findings, CRO suggestions can be missing there.
+- Visits from GA4 have only been tested with simulated responses, not with a live account.
 - The new screens were tested through the API; they have not been clicked through one by one in a browser.
 
 ## Keyword portfolio (GSC positions)

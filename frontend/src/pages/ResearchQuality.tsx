@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Card, EmptyState, ErrorBox, PageHeader, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -48,7 +49,8 @@ export default function ResearchQuality() {
           {" · "}CTA-Wort im Text: {p.text_contains_possible_cta ? "gefunden" : "nicht gefunden"}</p>
         {p.manual_reviews.map((x, i) => <p className="text-xs text-slate-500" key={i}>{x.criterion}: {x.result}</p>)}
       </div>)}
-      <p className="text-xs text-slate-500">Nicht automatisch geprüft: visueller Einstieg, Mobilansicht, echte Conversion, Vertrauenswürdigkeit und Formulare.</p>
+      <p className="text-xs text-slate-500">Diese Liste wertet nur Text aus. Ersten Bildschirm, Handyansicht und Formulare misst der{" "}
+        <Link className="underline" to="/conversion-trust">CRO-Seitencheck im Browser</Link>. Echte Conversions und Vertrauenswürdigkeit prüft keiner von beiden.</p>
     </Card>
     <Card title="Vergleichsdaten">
       {comparisons.data?.items.length === 0 && <EmptyState title="Keine Produkt- oder Alternativenvergleiche erfasst" />}

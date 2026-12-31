@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import CroCheck from "../components/CroCheck";
 import { Card, EmptyState, ErrorBox, PageHeader, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -33,6 +34,7 @@ export default function ConversionTrust() {
       </p>
     </Card>
     {!site && <Card><EmptyState title="Website auswählen" /></Card>}
+    {site && <CroCheck key={site.id} siteId={site.id} />}
     {q.isLoading && <Card><Spinner /></Card>}
     {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
     {q.data && <>

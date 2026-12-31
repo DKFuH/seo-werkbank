@@ -104,10 +104,12 @@ async def overview(settings: dict, id_site: int, days: int = 30) -> dict:
             call(settings, "VisitsSummary.get", client=client, idSite=id_site, period="day", date=f"last{days}"),
         )
     summary = summary if isinstance(summary, dict) else {}
-    entry_by_url = {}
+    entry_by_url: dict[str, dict] = {}
     for e in entries or []:
         if e.get("url"):
-            entry_by_url[norm_url(e["url"])] = e
+            # Query and slash variants are one page: add their entries, keep the rates of the largest (first) row.
+            total = entry_by_url.setdefault(norm_url(e["url"]), {**e, "entry_nb_visits": 0})
+            total["entry_nb_visits"] += _num(e.get("entry_nb_visits"))
     page_rows = []
     for p in pages or []:
         if not p.get("url"):

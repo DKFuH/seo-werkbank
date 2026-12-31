@@ -22,7 +22,24 @@ from ..db import get_db, session_scope
 from ..integrations import ai, bing, gsc
 from ..integrations import matomo as mt
 from ..jobs import JobContext, JobLimitError, jobs
-from ..models import Alert, Backlink, Citation, Crawl, GscRow, Issue, Job, Link, Monitor, Page, SeoResearchRecord, Site, User, utcnow
+from ..models import (
+    Alert,
+    Backlink,
+    Citation,
+    Crawl,
+    CroPageResult,
+    CroRun,
+    GscRow,
+    Issue,
+    Job,
+    Link,
+    Monitor,
+    Page,
+    SeoResearchRecord,
+    Site,
+    User,
+    utcnow,
+)
 from ..reports.exports import to_csv, to_xlsx
 from ..security.auth import admin_user, current_user, get_site_for
 from ..services import backlinks as bl
@@ -676,6 +693,7 @@ class AITaskIn(BaseModel):
     question: str = Field("", max_length=800)
     history: list[ChatTurn] = Field(default_factory=list, max_length=4)
     work_item_id: int | None = None
+    cro_result_id: int | None = None
 
 
 @router.get("/ai/status")
@@ -776,6 +794,21 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
         if site is None:
             raise HTTPException(400, "site_id is required")
         data = build_refresh_draft_context(db, site, crawl, body.work_item_id)
+    elif needs == "cro_page":
+        if not body.cro_result_id:
+            raise HTTPException(400, "cro_result_id is required")
+        row = db.get(CroPageResult, body.cro_result_id)
+        run = db.get(CroRun, row.run_id) if row else None
+        if row is None or run is None or (site is not None and run.site_id != site.id):
+            raise HTTPException(404, "Prüfergebnis nicht gefunden")
+        site = get_site_for(db, user, run.site_id)
+        crawl = None  # only the stored check counts, not whatever was crawled since
+        view = row.measurements.get("mobile") or row.measurements.get("desktop") or {}
+        data = {"url": row.url, "title": row.title, "h1": row.h1,
+                "findings": [{"viewport": viewport, "title": f["title"]} for viewport, found in row.findings.items()
+                             for f in found if f["status"] == "issue"],
+                "ctas": [cta["label"] for cta in (view.get("ctas") or [])[:20]],
+                "first_view_text": view.get("first_view_text"), "page_text": row.page_text}
     elif needs == "gsc":
         if site is None:
             raise HTTPException(400, "site_id is required")
@@ -796,6 +829,7 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
             "rule_id": body.rule_id,
             "page_id": body.page_id,
             **({"work_item_id": body.work_item_id} if needs == "work_item" else {}),
+            **({"cro_result_id": body.cro_result_id} if needs == "cro_page" else {}),
             "prompt_version": ai.PROMPT_VERSION,
             "source_digest": hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest(),
         },

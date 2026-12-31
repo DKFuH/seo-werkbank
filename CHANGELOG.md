@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Datenbankmigration `0024`; vor dem Update sichern.
+
+- CRO-Seitencheck unter „Conversion & Trust“: misst ausgewählte Seiten im Browser auf Handy und Desktop (Handlungsaufrufe, Formulare, Telefonnummer, Vertrauenshinweise) mit Screenshots des ersten Bildschirms. Seitenauswahl nach Besuchen aus Matomo, GA4 oder Search Console, sonst nach internen Links. Benötigt Playwright und Chromium.
+- Prioritäten-Center: Vorschläge aus dem letzten CRO-Seitencheck.
+- Matomo: Einstiege von URL-Varianten (Parameter, Schrägstrich am Ende) werden addiert statt überschrieben. Einstiegszahlen auf der Matomo-Seite und im URL-Portfolio können dadurch steigen.
+- KI: optionale Textbewertung einer geprüften Seite, nur auf Klick und ohne Screenshots.
 - Website-Audit: CSS- und JavaScript-Ressourcen, HTTP-Verlinkungen, mehrfache Sitemap-URLs und weitere Indexierungs- und Linkhinweise; Crawlvergleich zeigt Änderungen an Canonical, Weiterleitung und Indexierbarkeit. Neue Regeln sind SEO-Erfahrungswerte.
 
 - Website-Audit: zusätzliche Prüfungen für Canonicals, Zertifikatsablauf, Textkompression, Platzhalter, Ankertexte, Absatzduplikate und hreflang; neue Befunde beeinflussen den Gesamtscore.

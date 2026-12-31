@@ -80,6 +80,21 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
   return (type.includes("application/json") ? res.json() : res.text()) as Promise<T>;
 }
 
+async function fetchFile(path: string, query?: Query): Promise<Response> {
+  const token = tokenStore.get();
+  const res = await fetch(withQuery(`/api${path}`, query), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    let message = `${res.status} ${res.statusText}`;
+    try {
+      message = detailToMessage((await res.json()).detail) || message;
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(res.status, message);
+  }
+  return res;
+}
+
 export const api = {
   get: <T = any>(path: string, query?: Query) => request<T>("GET", path, undefined, query),
   post: <T = any>(path: string, body?: unknown, query?: Query) => request<T>("POST", path, body ?? {}, query),
@@ -92,19 +107,11 @@ export const api = {
     for (const [k, v] of Object.entries(fields ?? {})) form.append(k, v);
     return request<T>("POST", path, form, query);
   },
+  /** Authenticated file for display, e.g. a screenshot: an <img> tag cannot send the Bearer header. */
+  blob: async (path: string): Promise<Blob> => (await fetchFile(path)).blob(),
   /** Download an authenticated export and hand it to the browser as a file. */
   async download(path: string, query?: Query, fallbackName = "export"): Promise<void> {
-    const token = tokenStore.get();
-    const res = await fetch(withQuery(`/api${path}`, query), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-    if (!res.ok) {
-      let message = `${res.status} ${res.statusText}`;
-      try {
-        message = detailToMessage((await res.json()).detail) || message;
-      } catch {
-        /* ignore */
-      }
-      throw new ApiError(res.status, message);
-    }
+    const res = await fetchFile(path, query);
     const disposition = res.headers.get("content-disposition") ?? "";
     const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? fallbackName;
     const url = URL.createObjectURL(await res.blob());
