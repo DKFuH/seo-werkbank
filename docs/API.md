@@ -97,6 +97,7 @@ Sämtliche Pfade in dieser Tabelle haben das Präfix `/api`, benötigen ein auth
 | Rank tracker | `GET/POST /sites/{id}/rank-targets`, `DELETE .../{target}`, `POST .../{target}/observations`, `POST .../{target}/capture` |
 | SEO research | `GET/POST /sites/{id}/research`, `PATCH/DELETE .../{record}`; `GET /sites/{id}/research/topic-coverage`, `/question-tree`, `/journeys`, `/content-evidence`, `/cro-audit`, `/comparison-review`, `/asset-briefs`, `/change-timeline`, `/serp-features`, `/indexing-review`, `/geo-citations` |
 | Conversion & trust | `GET /sites/{id}/conversion-trust` |
+| CRO page check | `GET /sites/{id}/cro/candidates?source=auto\|matomo\|ga4\|gsc&q=`, `POST /sites/{id}/cro/runs` with `{"urls": [1..25], "source": "auto"}`, `GET /sites/{id}/cro/runs`, `GET /sites/{id}/cro/runs/{run_id}`, `GET /sites/{id}/cro/results/{result_id}/screenshot/mobile\|desktop` |
 | Jobs | `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` |
 | Settings (admin) | `GET/PUT /settings` |
 | AI (optional) | `GET /ai/status`, `POST /ai/jobs`, synchronous compatibility endpoint `POST /ai/run` |

@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Datenbankmigration `0024`; vor dem Update sichern.
+
+- CRO-Seitencheck unter „Conversion & Trust“: misst ausgewählte Seiten im Browser auf Handy und Desktop (Handlungsaufrufe, Formulare, Telefonnummer, Vertrauenshinweise) mit Screenshots des ersten Bildschirms. Seitenauswahl nach Besuchen aus Matomo, GA4 oder Search Console, sonst nach internen Links. Benötigt Playwright und Chromium.
+- Prioritäten-Center: Vorschläge aus dem letzten CRO-Seitencheck.
+- KI: optionale Textbewertung einer geprüften Seite, nur auf Klick und ohne Screenshots.
+
 ## [0.6.2] - 2026-12-31
 
 - MCP: Prioritäten, Maßnahmen, URL-Portfolio und weitere gespeicherte Projektauswertungen lesend abrufen; Maßnahmen können nach Freigabe angelegt, im Status geändert oder gelöscht werden.

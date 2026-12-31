@@ -86,7 +86,8 @@ Exporten und Fehlerbehebung.
 - **SEO-Verlauf & GEO** (`/research-monitoring`): erfasste Ereignisse mit Positionshistorie,
   beobachtete SERP-Features, Indexierungs-Crawl-Abgleich und KI-Zitationsstichproben.
 - **Conversion & Trust** (`/conversion-trust`): dokumentierte Funnel-Stufen, Vertrauensbelege
-  und Markenpositionierungen im Abgleich mit dem Website-Crawl.
+  und Markenpositionierungen im Abgleich mit dem Website-Crawl; CRO-Seitencheck im Browser für Handy und
+  Desktop mit Seitenauswahl nach Matomo-, GA4- oder GSC-Daten und optionaler KI-Textbewertung.
 - **KI-Stichproben & Referrals** (`/ai-intelligence`): explizite Prompttests, manuelle oder
   konfigurierte Chatmodellantworten und optionale Matomo-Referrals (keine garantierte KI-Suche).
 - **Content Studio** (`/content-studio`): Fallstudien aus erfassten Fakten als freizugebende
