@@ -78,10 +78,12 @@ def optimise_png(path: Path, colors: int = 256) -> None:
 # ------------------------------------------------------------------------------------------------ hero + social
 def hero() -> None:
     body = (f'<div style="position:absolute;inset:0;{BG}"></div>{GLOWS}'
-            '<div style="position:absolute;left:78px;top:72px;font-size:50px;font-weight:700;letter-spacing:-.5px;line-height:1.1">'
-            'Crawl. Audit. Research.<br>Monitor.</div>'
-            '<div style="position:absolute;left:80px;top:196px;font-size:23px;color:#a9b9f0">One self-hosted app. No paid APIs. '
-            'No invented numbers.</div>'
+            '<div style="position:absolute;left:78px;top:58px;font-size:42px;font-weight:700;letter-spacing:-.5px">'
+            'SEO-Werkbank</div>'
+            '<div style="position:absolute;left:80px;top:126px;font-size:45px;font-weight:700;letter-spacing:-.5px;line-height:1.12">'
+            'SEO analysieren.<br>Maßnahmen steuern.</div>'
+            '<div style="position:absolute;left:80px;top:244px;font-size:19px;color:#a9b9f0">'
+            'Selbst gehostet. Deutsche Oberfläche. Nachvollziehbare Daten.</div>'
             + window(SHOTS / "site-audit-dark.png", 700, 60, 860, "localhost:8000/audit")
             + window(SHOTS / "dashboard.png", 70, 300, 860, "localhost:8000/"))
     out = OUT / "hero.png"
@@ -91,16 +93,16 @@ def hero() -> None:
 
 def social() -> None:
     chips = "".join(
-        f'<span style="display:inline-block;margin:0 10px 10px 0;padding:8px 16px;border-radius:999px;font-size:21px;'
+        f'<span style="display:inline-block;margin:0 10px 10px 0;padding:8px 16px;border-radius:999px;font-size:18px;'
         f'background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18)">{c}</span>'
-        for c in ("Crawler", "95 audit rules", "Keywords", "Link graph", "Monitoring"))
+        for c in ("Crawler", "122 Audit-Regeln", "Google & Bing", "Content", "Monitoring"))
     body = (f'<div style="position:absolute;inset:0;{BG}"></div>{GLOWS}'
-            '<div style="position:absolute;left:70px;top:120px;font-size:92px;font-weight:800;letter-spacing:-2px">OpenSEOSuite</div>'
-            '<div style="position:absolute;left:74px;top:250px;font-size:36px;color:#c4d0ff;width:600px;line-height:1.25">'
-            'Self-hosted, open-source SEO platform</div>'
-            f'<div style="position:absolute;left:74px;top:372px;width:600px">{chips}</div>'
-            '<div style="position:absolute;left:74px;bottom:56px;font-size:23px;color:#8fa0d6">MIT licence · no paid APIs · '
-            'your data stays with you</div>'
+            '<div style="position:absolute;left:70px;top:118px;font-size:72px;font-weight:800;letter-spacing:-2px">SEO-Werkbank</div>'
+            '<div style="position:absolute;left:74px;top:226px;font-size:30px;color:#c4d0ff;width:600px;line-height:1.25">'
+            'SEO-Analyse, Sichtbarkeit und Content in einer Plattform</div>'
+            f'<div style="position:absolute;left:74px;top:350px;width:600px">{chips}</div>'
+            '<div style="position:absolute;left:74px;bottom:56px;font-size:19px;color:#8fa0d6">'
+            'MIT-Lizenz · selbst gehostet · Messwerte klar gekennzeichnet</div>'
             + window(SHOTS / "dashboard.png", 720, 140, 800, "localhost:8000"))
     out = OUT / "social-preview.png"
     render_html(body, 1280, 640, out)
@@ -119,12 +121,12 @@ def _font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
 
 
 TOUR = [
-    ("dashboard.png", "Dashboard", "Score, crawl history and HTTP status at a glance"),
-    ("site-audit-dark.png", "Site audit", "95 rules, prioritised, with a transparent score"),
-    ("issue-detail.png", "Issue detail", "Why it matters, how to fix it, every affected URL"),
-    ("internal-links-dark.png", "Internal linking", "Link distribution, click depth, orphan pages and link opportunities"),
-    ("keywords.png", "Keyword research", "Live autocomplete, clusters and questions - never invented volumes"),
-    ("monitoring.png", "Monitoring", "Uptime, metadata and sitemap change detection with alerts"),
+    ("dashboard.png", "Übersicht", "Website-Score, Crawl-Befunde und Statuscodes"),
+    ("site-audit-dark.png", "Website-Audit", "122 Prüfregeln mit nachvollziehbarer Herkunft"),
+    ("issue-detail.png", "Befunddetails", "Herkunft, betroffene URLs und konkrete Hinweise"),
+    ("internal-links-dark.png", "Interne Verlinkung", "Linkverteilung, Crawltiefe, verwaiste Seiten und Linkchancen"),
+    ("keywords.png", "Keyword-Recherche", "Ideen und Cluster, keine erfundenen Suchvolumina"),
+    ("monitoring.png", "Monitoring", "Erreichbarkeit, Änderungen und Meldungen"),
 ]
 
 
@@ -167,21 +169,21 @@ def icon_svg(name: str) -> str:
 
 
 MODULES = [
-    ("file-search", "Crawler", "robots.txt, sitemaps, JS rendering", "#3b6cf6"),
-    ("bug", "Site audit", "95 rules with scores and fixes", "#ef4444"),
-    ("network", "Internal linking", "PageRank, depth, orphans, graph", "#8b5cf6"),
-    ("key-round", "Keyword research", "Autocomplete, clusters, intent", "#f59e0b"),
-    ("search", "SERP analysis", "Provider results or pasted URLs", "#06b6d4"),
-    ("pen-line", "Content optimizer", "Terms, readability, FAQ ideas", "#22c55e"),
-    ("swords", "Competitors", "Crawl and compare on-site metrics", "#ec4899"),
-    ("link-2", "Backlinks", "Import, verify live, anchors", "#3b6cf6"),
-    ("chart-line", "Search Console", "OAuth or CSV: clicks and position", "#ef4444"),
-    ("gauge", "Page speed", "PageSpeed API and Lighthouse", "#8b5cf6"),
-    ("braces", "Schema markup", "Validate 25 types, generate 12", "#f59e0b"),
-    ("list-tree", "Sitemaps", "Validate, find gaps, generate", "#06b6d4"),
-    ("languages", "International SEO", "hreflang validation", "#22c55e"),
-    ("map-pin", "Local SEO", "NAP and LocalBusiness checks", "#ec4899"),
-    ("activity", "Monitoring", "Uptime, change alerts, schedules", "#3b6cf6"),
+    ("file-search", "Crawler", "Robots, Sitemaps, JavaScript", "#3b6cf6"),
+    ("bug", "Website-Audit", "122 Regeln, Herkunft, Profile", "#ef4444"),
+    ("network", "Interne Links", "Linkgraph, Tiefe, Linkchancen", "#8b5cf6"),
+    ("chart-line", "Search Console", "Google-Daten und CSV-Import", "#ef4444"),
+    ("search", "Bing & IndexNow", "Bing-Daten und URL-Meldungen", "#06b6d4"),
+    ("key-round", "Keyword-Recherche", "Ideen, Cluster, Suchintention", "#f59e0b"),
+    ("search", "SERP-Analyse", "Anbieter oder echte URL-Listen", "#06b6d4"),
+    ("pen-line", "Content & WDF*IDF", "Optimieren und aktualisieren", "#22c55e"),
+    ("activity", "Content Intelligence", "Trends, Gaps, Content-Decay", "#8b5cf6"),
+    ("languages", "GEO & KI-Sichtbarkeit", "Crawler, Quellen, Stichproben", "#22c55e"),
+    ("swords", "Wettbewerber", "Crawls und Themen vergleichen", "#ec4899"),
+    ("link-2", "Backlinks & Belege", "Import, Quellen, Ankertexte", "#3b6cf6"),
+    ("list-tree", "Redirects & Logs", "Simulation, 404, Export", "#f59e0b"),
+    ("braces", "Schema & Sitemaps", "Prüfen und Lücken erkennen", "#06b6d4"),
+    ("gauge", "Health & Monitoring", "Status, Meldungen, Berichte", "#3b6cf6"),
 ]
 
 
@@ -192,7 +194,7 @@ def features(dark: bool) -> None:
     rows = (len(MODULES) + cols - 1) // cols
     height = rows * h + (rows - 1) * gap + 2
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" '
-           f'aria-label="The 15 modules of OpenSEOSuite" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">']
+           f'aria-label="15 Funktionsbereiche der SEO-Werkbank" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">']
     for i, (icon, name, desc, color) in enumerate(MODULES):
         x, y = 1 + (i % cols) * (w + gap), 1 + (i // cols) * (h + gap)
         out.append(f'<g transform="translate({x} {y})">'
@@ -207,11 +209,11 @@ def features(dark: bool) -> None:
 
 
 def data_labels() -> None:
-    items = [("Measured", "#1a7f37", "from your crawl or Google"), ("Imported", "#0969da", "from files you provide"),
-             ("Estimated", "#bf8700", "a labelled heuristic"), ("Unavailable", "#6e7781", "left empty, never guessed")]
+    items = [("Gemessen", "#1a7f37", "im Crawl oder via Google"), ("Importiert", "#0969da", "aus bereitgestellten Dateien"),
+             ("Geschätzt", "#bf8700", "klar markierte Heuristik"), ("Nicht verfügbar", "#6e7781", "bleibt offen, wird nicht geraten")]
     w, h = 1000, 96
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" '
-           f'aria-label="Every number is labelled measured, imported, estimated or unavailable" '
+           f'aria-label="Jede Zahl ist als gemessen, importiert, geschätzt oder nicht verfügbar gekennzeichnet" '
            f'font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">']
     cell = (w - 3 * 12) / 4
     for i, (label, color, note) in enumerate(items):

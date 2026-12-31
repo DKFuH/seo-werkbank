@@ -143,7 +143,7 @@ def test_saved_explanations_restore_after_reload_and_stay_scoped(client, auth, c
     assert all(item["id"] != job for item in client.get(path, headers=auth).json()["items"])
 
 
-def test_streamed_job_polling_requires_owner_and_discards_cancelled_output(client, auth, crawled, monkeypatch):
+def test_streamed_job_polling_requires_owner_and_keeps_cancelled_output_marked_incomplete(client, auth, crawled, monkeypatch):
     monkeypatch.setattr(integrations, "get_setting", lambda db, name: {
         "provider": "ollama", "model": "base", "model_technical": "test", "stream_responses": "true",
     })
@@ -168,7 +168,10 @@ def test_streamed_job_polling_requires_owner_and_discards_cancelled_output(clien
     assert client.get(route, headers=foreign).status_code == 404
     assert client.post(f"{route}/cancel", headers=auth).json()["cancelled"]
     cancelled = wait_for_job(client, auth, job, timeout=5)
-    assert cancelled["status"] == "cancelled" and cancelled["result"] == {}
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["result"]["partial_output"] == "Noch unvollständig"
+    assert cancelled["result"]["incomplete"] is True and cancelled["result"]["stop_reason"] == "cancelled"
+    assert "output" not in cancelled["result"]  # never presented as a finished answer
 
 
 def test_project_chat_uses_bounded_owned_evidence(client, auth, crawled, monkeypatch, ai_provider):

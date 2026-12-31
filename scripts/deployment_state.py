@@ -17,7 +17,9 @@ VALID_PHASES = {
 
 
 class DeploymentError(ValueError):
-    pass
+    def __init__(self, message: str, *, reason: str | None = None) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 @dataclass

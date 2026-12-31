@@ -1,6 +1,6 @@
 # Redirect-Management
 
-**Navigation:** Analyse → Weiterleitungen · API: `/api/sites/{site_id}/redirects`
+**Navigation:** Technik → Weiterleitungen · API: `/api/sites/{site_id}/redirects`
 
 Ablauf: **Crawl → Vorschlag → Simulation → explizite Freigabe → Export → manuelle Installation → erneuter Crawl.**
 Die Werkbank verändert niemals fremde Server oder CMS-Konfigurationen.

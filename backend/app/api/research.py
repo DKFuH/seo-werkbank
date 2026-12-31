@@ -107,7 +107,9 @@ def _out(r: SeoResearchRecord) -> dict:
 def list_records(site_id: int, kind: Kinds | None = None, limit: int = Query(200, ge=1, le=500),
                  user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
-    query = select(SeoResearchRecord).where(SeoResearchRecord.site_id == site.id)
+    # Jobs store internal kinds in the same table; the limit must count only the listed ones.
+    query = select(SeoResearchRecord).where(
+        SeoResearchRecord.site_id == site.id, SeoResearchRecord.kind.in_(REQUIRED))
     if kind:
         query = query.where(SeoResearchRecord.kind == kind)
     rows = db.scalars(query.order_by(SeoResearchRecord.id.desc()).limit(limit)).all()

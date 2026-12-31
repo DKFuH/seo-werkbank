@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -25,10 +26,15 @@ def content_gap(
     days: int = Query(90, ge=7, le=365),
     min_impressions: int = Query(10, ge=1, le=100000),
     limit: int = Query(80, ge=1, le=150),
+    sort: Literal["business", "impressions"] = "business",
+    min_position: float | None = Query(None, ge=1, le=200),
+    max_position: float | None = Query(None, ge=1, le=200),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     site = get_site_for(db, user, site_id)
+    if min_position is not None and max_position is not None and min_position > max_position:
+        raise HTTPException(422, "Positionsbereich: Minimum größer als Maximum")
     crawl = latest_crawl(db, site.id)
     if crawl is None:
         return {"has_data": False, "reason": "Zuerst einen vollständigen Website-Crawl durchführen.",
@@ -79,12 +85,15 @@ def content_gap(
          "description": page.meta_description, "text": page.text or ""}
         for page in pages[:4000]
     ]
-    result = analyze(paired_rows, crawl_pages, min_impressions=min_impressions, max_results=limit)
+    result = analyze(paired_rows, crawl_pages, min_impressions=min_impressions, max_results=limit,
+                     profile=site.business_profile, sort=sort,
+                     min_position=min_position, max_position=max_position)
     result.update(
         has_data=True, source=source, crawl_id=crawl.id,
         start_date=first_day.isoformat() if first_day else None,
         end_date=last_day.isoformat() if last_day else None,
         days=days, undated=undated, truncated_pairs=truncated_pairs,
+        min_position=min_position, max_position=max_position,
         truncated_pages=truncated_pages,
         notes=[
             "Nur gemessene GSC-Daten: Impressionen sind keine monatlichen Suchvolumina.",
@@ -99,6 +108,15 @@ def content_gap(
     return result
 
 
+def own_site_url(site, url: str) -> str:
+    """Accept only a plain http(s) URL on the project's own host; returns the GSC page key."""
+    target = urlsplit(url)
+    if (target.scheme not in ("https", "http") or target.hostname != urlsplit(site.url).hostname or
+            target.username or target.password or target.query or target.fragment):
+        raise HTTPException(422, "Ziel-URL muss zur eigenen Website gehören")
+    return page_key(url)
+
+
 class WorkFromGap(BaseModel):
     query: str = Field(min_length=2, max_length=700)
     target_url: str = Field(min_length=8, max_length=2048)
@@ -110,15 +128,11 @@ def save_gap_work(site_id: int, body: WorkFromGap, user: User = Depends(current_
                   db: Session = Depends(get_db)) -> dict:
     """Only create a reviewed *task*, never a page or publishing proposal."""
     site = get_site_for(db, user, site_id)
-    site_host = urlsplit(site.url).hostname
-    target = urlsplit(body.target_url)
-    if (target.scheme not in ("https", "http") or target.hostname != site_host or
-            target.username or target.password or target.query or target.fragment):
-        raise HTTPException(422, "Ziel-URL muss zur eigenen Website gehören")
+    target_url = own_site_url(site, body.target_url)
     item = SeoWorkItem(
         site_id=site.id, kind="content", status="planned",
         title=("Content-Gap prüfen: " + body.query)[:300],
-        target_url=page_key(body.target_url),
+        target_url=target_url,
         notes=f"Herkunft: Content-Gap; vorgeschlagene Aktion: {body.action}. "
               "Suchintention, bestehende Inhalte und mögliche Kannibalisierung manuell prüfen. "
               "Keine automatische Erstellung oder Veröffentlichung.",

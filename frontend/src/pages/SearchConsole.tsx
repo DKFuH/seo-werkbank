@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, useAiJob } from "../components/AiJob";
+import { AiJobProgress, AiOutputLimitNotice, aiResultLabel, AiStoppedPartial, useAiJob, useAiResumeKey } from "../components/AiJob";
 import { BarChart3, ExternalLink, RefreshCw, Sparkles, Trash2, Unplug } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
   Badge, Button, Card, chartColors, Checkbox, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, Modal, NeedsCrawl, Notice,
-  PageHeader, Pagination, ProgressBar, SearchInput, Select, Spinner, Stat, Tabs, Url,
+  PageHeader, Pagination, ProgressBar, SearchInput, Select, Spinner, Stat, Tabs, Url, useFilter
 } from "../components/ui";
 import { CsvImportButton, type ImportFields } from "../components/CsvImport";
 import { api, ApiError } from "../lib/api";
@@ -96,7 +96,7 @@ function ConnectionPanel({ site, onData }: { site: Site; onData: () => void }) {
           {jobId && <ProgressBar value={job?.progress ?? 0} label={job?.message ?? "Synchronisierung startet…"} />}
           {syncResult && (syncResult.status === "completed" ? (
             <Notice tone="success">
-              Synced {syncResult.result?.property} from {fmtDate(syncResult.result?.start)} to {fmtDate(syncResult.result?.end)}: {Object.entries((syncResult.result?.rows ?? {}) as Record<string, number>).map(([k, v]) => `${fmtInt(v)} ${k.replace("_", "/")} rows`).join(", ")}. Search Console data lags about two days.
+              {syncResult.result?.property} von {fmtDate(syncResult.result?.start)} bis {fmtDate(syncResult.result?.end)} synchronisiert: {Object.entries((syncResult.result?.rows ?? {}) as Record<string, number>).map(([k, v]) => `${fmtInt(v)} Zeilen ${k.replace("_", "/")}`).join(", ")}. Search-Console-Daten kommen mit etwa zwei Tagen Verzug.
             </Notice>
           ) : <ErrorBox error={syncResult.error ?? `Sync ${syncResult.status}.`} />)}
           <div className="flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-800">
@@ -185,7 +185,7 @@ function DimensionTable({ rows, label, isUrl, siteUrl, emptyHint }: { rows: any[
     { key: "ctr", header: "CTR", align: "right", render: (r) => fmtPct(r.ctr) },
     { key: "position", header: "Ø Position", align: "right", render: (r) => (r.position === null ? dash : fmtNum(r.position)) },
   ];
-  if (!rows.length) return <EmptyState title={`No ${label.toLowerCase()} data`} description={emptyHint} />;
+  if (!rows.length) return <EmptyState title={`Keine Daten: ${label}`} description={emptyHint} />;
   return (
     <>
       {rows.length > 10 && <div className="border-b border-slate-100 p-3 dark:border-slate-800"><SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder={`${label} filtern…`} /></div>}
@@ -288,23 +288,26 @@ type InsightTab = "opportunities" | "declining_queries" | "declining_pages" | "n
 
 function PagedTable({ columns, rows, rowKey, empty }: { columns: Column<any>[]; rows: any[]; rowKey: (r: any, i: number) => string | number; empty: ReactNode }) {
   const [page, setPage] = useState(1);
+  const [shown, filterBox] = useFilter(rows, () => setPage(1));
   if (!rows.length) return <>{empty}</>;
   return (
     <>
-      <DataTable dense columns={columns} rows={rows.slice((page - 1) * PER_PAGE, page * PER_PAGE)} rowKey={rowKey} />
-      <Pagination page={page} perPage={PER_PAGE} total={rows.length} onPage={setPage} />
+      {filterBox}
+      <DataTable dense columns={columns} rows={shown.slice((page - 1) * PER_PAGE, page * PER_PAGE)} rowKey={rowKey} />
+      <Pagination page={page} perPage={PER_PAGE} total={shown.length} onPage={setPage} />
     </>
   );
 }
 
 function AiDecline({ siteId }: { siteId: number }) {
-  const run = useAiJob(() => ({ task: "ranking_decline", site_id: siteId }));
+  const run = useAiJob(() => ({ task: "ranking_decline", site_id: siteId }), useAiResumeKey(`ranking-decline:${siteId}`));
   return (
     <Card title="KI-Erklärung für Rückgänge" description="Nutzt die rückläufigen und verlorenen Suchanfragen oben sowie Audit-Befunde rückläufiger Seiten, falls ein Crawl existiert."
       actions={<Button size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} loading={run.isPending} onClick={() => run.mutate()}>Rückgang mit KI erklären</Button>}>
       {run.isPending ? <AiJobProgress progress={run.progress} /> : run.error ? (
         <div className="space-y-2">
           <ErrorBox error={run.error} onRetry={() => run.mutate()} />
+          <AiStoppedPartial progress={run.progress} />
           {run.error instanceof ApiError && run.error.status === 400 && (
             <p className="text-xs text-slate-500 dark:text-slate-400">Dafür braucht es einen KI-Anbieter in den <Link to="/settings" className="font-medium text-brand-700 hover:underline dark:text-brand-300">Einstellungen</Link> und datierte Search-Console-Daten für zwei Vergleichszeiträume.</p>
           )}
@@ -359,7 +362,7 @@ function Insights({ site }: { site: Site }) {
     { key: "position", header: "Ø Position", align: "right", render: (r) => pos(r.position) },
   ];
   const cannibalColumns: Column<any>[] = [
-    { key: "query", header: "Suchanfrage", render: (c) => <span className="block max-w-xs break-words font-medium text-slate-900 dark:text-slate-100">{c.query}</span> },
+    { key: "query", header: "Suchanfrage", render: (c) => <span className="block max-w-xs break-words font-medium text-slate-900 dark:text-slate-100">{c.query}{c.watch && <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Beobachten: eine Seite in den Top 3</span>}</span> },
     { key: "impressions", header: "Impressionen", align: "right", render: (c) => fmtInt(c.impressions) },
     { key: "pages", header: "Seiten, die sich die Impressionen teilen", render: (c) => (
       <ul className="space-y-1">
@@ -405,7 +408,7 @@ function Insights({ site }: { site: Site }) {
         {tab === "lost_queries" && <PagedTable key="lq" columns={plainColumns} rows={d.lost_queries ?? []} rowKey={(r) => r.key} empty={needDated("verlorenen Suchanfragen")} />}
         {tab === "cannibalisation" && (
           <>
-            <div className="px-3 pb-3"><Notice>Suchanfragen, bei denen zwei oder mehr Seiten je mindestens 20 % der Impressionen bekommen (mindestens 50 Impressionen), über alle gespeicherten Daten. Braucht Zeilen mit Suchanfrage und Seite, wie sie die API-Synchronisierung liefert.</Notice></div>
+            <div className="px-3 pb-3"><Notice>Suchanfragen, bei denen zwei oder mehr Seiten je mindestens 15 % der Impressionen und mindestens 20 Impressionen bekommen, über alle gespeicherten Daten. Rankt eine davon in den Top 3, reicht meist Beobachten. Braucht Zeilen mit Suchanfrage und Seite, wie sie die API-Synchronisierung liefert.</Notice></div>
             <PagedTable key="cn" columns={cannibalColumns} rows={d.cannibalisation ?? []} rowKey={(c) => c.query}
               empty={<EmptyState title="Keine Kannibalisierung erkannt" description="Keine Suchanfrage verteilt ihre Impressionen auf mehrere Seiten, oder die Zeilen verbinden Suchanfrage und Seite nicht." />} />
           </>

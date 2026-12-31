@@ -234,3 +234,38 @@ def _interpret_delta(delta: dict[str, Any], status: str, elapsed: int, total_day
         return prefix + "Zu wenige GSC-Daten für eine belastbare Vorher-Nachher-Differenz."
 
     return prefix + "; ".join(points) + ". Kausalität durch externe Faktoren (Saisonalität, Algorithmus-Updates) manuell gegenprüfen."
+
+
+CHECKPOINT_DAYS = (14, 28, 56)
+
+
+def start_from_work_item(db: Session, work: Any, applied: date) -> SeoResearchRecord | None:
+    """Create the follow-up experiment for a published content task (once per task, URL required)."""
+    if not work.target_url:
+        return None
+    for record in db.scalars(select(SeoResearchRecord).where(
+            SeoResearchRecord.site_id == work.site_id, SeoResearchRecord.kind == "seo_experiment")):
+        if (record.payload or {}).get("work_item_id") == work.id:
+            return record
+    record = SeoResearchRecord(
+        site_id=work.site_id, kind="seo_experiment", title=work.title[:300], source="seo_work",
+        payload={"category": "content", "hypothesis": "", "applied_date": applied.isoformat(),
+                 "target_url": work.target_url, "conclusions": "", "work_item_id": work.id,
+                 "checkpoints": list(CHECKPOINT_DAYS)},
+        notes="Automatisch angelegt beim Markieren als veröffentlicht.",
+        observed_at=datetime.combine(applied, datetime.min.time()),
+    )
+    db.add(record)
+    db.flush()
+    return record
+
+
+def checkpoints(db: Session, site_id: int, experiment: SeoResearchRecord, today: date) -> list[dict]:
+    """Before/after windows of 14, 28 and 56 days; a checkpoint is due once its window has passed."""
+    applied = date.fromisoformat(str((experiment.payload or {}).get("applied_date"))[:10])
+    out = []
+    for days in CHECKPOINT_DAYS:
+        due = applied + timedelta(days=days)
+        out.append({"days": days, "due_date": due.isoformat(), "due": today >= due,
+                    "result": evaluate_experiment(db, site_id, experiment, window_days=days)})
+    return out

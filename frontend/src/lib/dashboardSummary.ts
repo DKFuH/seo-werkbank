@@ -7,7 +7,7 @@
 export const DONE_STATES = new Set(["published", "measured", "received", "verified", "lost", "completed", "actioned", "dismissed"]);
 
 export const WORK_KIND_LABEL: Record<string, string> = {
-  content: "Content", review: "Bewertungen", publication: "Veröffentlichungen", local: "Lokal", competitor: "Wettbewerb",
+  technical: "Technik", content: "Content", review: "Bewertungen", publication: "Veröffentlichungen", local: "Lokal", competitor: "Wettbewerb",
 };
 
 export interface WorkItem { id: number; kind: string; status: string; title: string; updated_at: string }

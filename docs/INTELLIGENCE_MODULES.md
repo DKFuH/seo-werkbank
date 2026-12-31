@@ -25,7 +25,7 @@ Keine automatische Publikation oder unverifizierte Ranking-Empfehlung.
 
 Referenz: https://developers.google.com/webmaster-tools/v1/searchanalytics/query
 
-## Index Intelligence (Analyse → Sitemaps & Indexierung)
+## Index Intelligence (Technik → Sitemaps & Indexierung)
 
 **Sitemap-Historie** rekonstruiert die URL-Abdeckung aus den letzten
 abgeschlossenen Crawls. Es werden beobachtete Sitemap-URLs, Lastmod-Abdeckung,
@@ -77,7 +77,7 @@ notwendig. Die Daten werden nicht an einen externen KI-Anbieter gesendet.
 - Die API bietet keinen Edit-Endpunkt für bestehende Snapshots.
   Report-Snapshots benötigen Alembic-Migration `0014`.
 
-## Link-Recovery (Sichtbarkeit → Backlinks)
+## Link-Recovery (KI & Wettbewerb → Backlinks)
 
 Der bestehende Link-Checker speichert nun Übergänge zwischen einem
 zuvor verifizierten Live-Link und `lost` bzw. Wiedergewinnung.
@@ -135,9 +135,9 @@ die Werkbank schickt keine automatischen bezahlten Abfragen.
 Quelle: https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/
 und https://docs.dataforseo.com/v3/serp/google/maps/live/advanced/
 
-## Tracking & Consent Audit (Analyse → Tracking & Consent)
+## Tracking & Consent Audit (Technik → Tracking & Consent)
 
-Unter **Analyse → Tracking, Consent & Diagnosen** führt die Werkbank
+Unter **Technik → Tracking, Consent & Diagnosen** führt die Werkbank
 einen deterministischen technischen Audit der Website durch:
 1. **Tag-Erkennung:** Identifiziert Google Analytics 4 (`G-...`),
    Google Tag Manager (`GTM-...`), Matomo / Piwik (`setSiteId`, Tracker-URLs),

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import SeoResearchRecord, User, utcnow
 from ..security.auth import current_user, get_site_for
-from ..services.seo_experiments import evaluate_experiment
+from ..services.seo_experiments import CHECKPOINT_DAYS, checkpoints, evaluate_experiment
 
 router = APIRouter(tags=["seo-experiments"])
 
@@ -63,6 +63,8 @@ def _record_to_dict(r: SeoResearchRecord) -> dict:
         "target_url": p.get("target_url"),
         "notes": r.notes,
         "conclusions": p.get("conclusions", ""),
+        "work_item_id": p.get("work_item_id"),
+        "checkpoints": p.get("checkpoints") or [],
         "created_at": r.created_at.isoformat(),
         "updated_at": r.updated_at.isoformat(),
     }
@@ -182,6 +184,22 @@ def experiment_metrics(
     site = get_site_for(db, user, site_id)
     record = _experiment_for(db, site.id, experiment_id)
     return evaluate_experiment(db, site.id, record, window_days=days)
+
+
+@router.get("/sites/{site_id}/experiments/{experiment_id}/checkpoints")
+def experiment_checkpoints(
+    site_id: int,
+    experiment_id: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Measured before/after comparison at 14, 28 and 56 days after the change."""
+    site = get_site_for(db, user, site_id)
+    record = _experiment_for(db, site.id, experiment_id)
+    if not (record.payload or {}).get("applied_date"):
+        raise HTTPException(409, "Kein Änderungsdatum hinterlegt")
+    return {"experiment_id": record.id, "days": list(CHECKPOINT_DAYS),
+            "checkpoints": checkpoints(db, site.id, record, date.today())}
 
 
 @router.get("/sites/{site_id}/experiments/timeline-annotations")

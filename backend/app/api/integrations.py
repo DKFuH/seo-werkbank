@@ -16,18 +16,21 @@ from sqlalchemy.orm import Session
 
 from ..audit.explanation_evidence import explanation_evidence
 from ..audit.rules import RULES, rule_dict
+from ..backlink_inputs import BacklinkIn
 from ..config import get_settings
 from ..db import get_db, session_scope
 from ..integrations import ai, bing, gsc
 from ..integrations import matomo as mt
 from ..jobs import JobContext, JobLimitError, jobs
-from ..models import Alert, Backlink, Citation, Crawl, GscRow, Issue, Job, Link, Monitor, Page, Site, User, utcnow
+from ..models import Alert, Backlink, Citation, Crawl, GscRow, Issue, Job, Link, Monitor, Page, SeoResearchRecord, Site, User, utcnow
 from ..reports.exports import to_csv, to_xlsx
 from ..security.auth import admin_user, current_user, get_site_for
 from ..services import backlinks as bl
 from ..services import competitors as comp_service
 from ..services import monitoring
+from ..services.ai_evidence import grounding_report
 from ..services.project_ai_context import build_context as build_project_ai_context
+from ..services.refresh_draft import build_context as build_refresh_draft_context
 from ..services.settings_store import DEFAULTS, get_setting, masked, set_setting
 from .deps import download, get_crawl_for, latest_crawl, page_params, read_upload
 
@@ -184,9 +187,72 @@ def backlink_summary(site_id: int, user: User = Depends(current_user), db: Sessi
     return bl.summary(db, get_site_for(db, user, site_id))
 
 
+@router.get("/sites/{site_id}/backlinks/intelligence")
+def backlink_intelligence(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return bl.intelligence_summary(db, get_site_for(db, user, site_id))
+
+
+def _save_backlink(db: Session, site: Site, body: BacklinkIn, row: Backlink | None = None) -> dict:
+    data = body.model_dump()
+    data["assessment"] = {k: v for k, v in data["assessment"].items() if v is not None}
+    if body.assessment.domain_rating is not None and not (body.assessment.rating_provider or "").strip():
+        raise HTTPException(422, "Bitte den Anbieter des Domain Ratings angeben.")
+    try:
+        return _backlink_out(bl.save_manual(db, site, data, row))
+    except FileExistsError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/sites/{site_id}/backlinks", status_code=201)
+def backlink_create(site_id: int, body: BacklinkIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return _save_backlink(db, get_site_for(db, user, site_id), body)
+
+
+@router.put("/sites/{site_id}/backlinks/{backlink_id}")
+def backlink_update(site_id: int, backlink_id: int, body: BacklinkIn,
+                    user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    row = db.scalar(select(Backlink).where(Backlink.site_id == site.id, Backlink.id == backlink_id).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Eintrag nicht gefunden.")
+    return _save_backlink(db, site, body, row)
+
+
+@router.get("/sites/{site_id}/backlinks/{backlink_id:int}")
+def backlink_detail(site_id: int, backlink_id: int, page: int = 1, per_page: int = 25,
+                    user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    row = db.scalar(select(Backlink).where(Backlink.site_id == site.id, Backlink.id == backlink_id))
+    if row is None:
+        raise HTTPException(404, "Eintrag nicht gefunden.")
+    data = _backlink_out(row, include_links=False)
+    offset, limit = page_params(page, per_page)
+    links = (row.evidence or {}).get("links", [])
+    return {**data, "profiles": bl.quality_profiles(row),
+            "occurrences": {"items": links[offset:offset + limit], "total": len(links), "page": page, "per_page": limit}}
+
+
+@router.get("/sites/{site_id}/backlinks/{backlink_id:int}/history")
+def backlink_history(site_id: int, backlink_id: int, user: User = Depends(current_user),
+                     db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    if db.scalar(select(Backlink.id).where(Backlink.site_id == site.id, Backlink.id == backlink_id)) is None:
+        raise HTTPException(404, "Eintrag nicht gefunden.")
+    records = db.scalars(select(SeoResearchRecord).where(
+        SeoResearchRecord.site_id == site.id, SeoResearchRecord.kind == "link_transition",
+        SeoResearchRecord.source == "verification",
+        SeoResearchRecord.payload["backlink_id"].as_integer() == backlink_id,
+    ).order_by(SeoResearchRecord.id.desc()).limit(10))
+    return {"items": [record.payload for record in records]}
+
+
 @router.get("/sites/{site_id}/backlinks")
 def backlink_list(site_id: int, q: str | None = Query(None, max_length=200), status: str | None = None, rel: str | None = None,
-                  page: int = 1, per_page: int = 50, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+                  category: str | None = Query(None, max_length=30),
+                  page: int = 1, per_page: int = 50, include_links: bool = True,
+                  user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
     stmt = select(Backlink).where(Backlink.site_id == site.id)
     if q:
@@ -196,38 +262,64 @@ def backlink_list(site_id: int, q: str | None = Query(None, max_length=200), sta
         stmt = stmt.where(Backlink.status == status)
     if rel in ("follow", "nofollow"):
         stmt = stmt.where(Backlink.nofollow.is_(rel == "nofollow"))
+    if category:
+        stmt = stmt.where(Backlink.assessment["category"].as_string() == category)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     offset, limit = page_params(page, per_page)
     rows = db.scalars(stmt.order_by(Backlink.source_domain, Backlink.id).offset(offset).limit(limit)).all()
-    return {"total": total, "page": page, "per_page": limit, "items": [_backlink_out(b) for b in rows]}
+    items = [_backlink_out(b, include_links=include_links) for b in rows]
+    if include_links:
+        for item, row in zip(items, rows, strict=True):
+            item["profiles"] = bl.quality_profiles(row)
+    return {"total": total, "page": page, "per_page": limit, "items": items}
 
 
-def _backlink_out(b: Backlink) -> dict:
+def _backlink_out(b: Backlink, *, include_links: bool = True) -> dict:
+    evidence = b.evidence
+    if evidence is not None and not include_links:
+        evidence = {k: v for k, v in evidence.items() if k != "links"}
+        evidence["occurrence_count"] = len(b.evidence.get("links", []))
     return {"id": b.id, "source_url": b.source_url, "source_domain": b.source_domain, "target_url": b.target_url, "anchor": b.anchor,
             "nofollow": b.nofollow, "origin": b.origin, "status": b.status, "http_status": b.http_status,
+            "evidence": evidence, "assessment": b.assessment,
             "first_seen": b.first_seen.isoformat(), "last_checked": b.last_checked.isoformat() if b.last_checked else None}
 
 
 @router.post("/sites/{site_id}/backlinks/import")
 async def backlink_import(site_id: int, file: UploadFile, origin: str = Query("import", max_length=20, pattern=r"^[a-z0-9_-]+$"),
                           mapping: str | None = Form(None, max_length=2000),
+                          verify_after: bool = False, estimate_relevance: bool = False,
                           user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
+    ids: list[int] = []
     try:
-        return bl.import_csv(db, site, await read_upload(file), origin, mapping)
+        result = bl.import_csv(db, site, await read_upload(file), origin, mapping, verification_ids=ids if verify_after else None)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    if ids:
+        async def _job(ctx):
+            return await bl.verify_backlinks(site_id, ctx, len(ids), estimate_relevance=estimate_relevance, backlink_ids=ids)
+
+        try:
+            result["job_id"] = jobs.start("backlink_verify", _job, owner_id=user.id, site_id=site_id)
+        except JobLimitError:
+            result["verification_note"] = "Import gespeichert. Die automatische Prüfung konnte wegen des Joblimits nicht starten."
+    return result
 
 
 @router.post("/sites/{site_id}/backlinks/verify", status_code=202)
-async def backlink_verify(site_id: int, limit: int = Query(300, ge=1, le=5000), user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+async def backlink_verify(site_id: int, limit: int = Query(300, ge=1, le=5000), estimate_relevance: bool = False,
+                          user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
     sid = site.id
 
     async def _job(ctx):
-        return await bl.verify_backlinks(sid, ctx, limit)
+        return await bl.verify_backlinks(sid, ctx, limit, estimate_relevance=estimate_relevance)
 
-    return {"job_id": jobs.start("backlink_verify", _job, owner_id=user.id, site_id=site.id)}
+    try:
+        return {"job_id": jobs.start("backlink_verify", _job, owner_id=user.id, site_id=site.id, dedupe_key=str(site.id))}
+    except JobLimitError as exc:
+        raise HTTPException(429, str(exc)) from exc
 
 
 @router.delete("/sites/{site_id}/backlinks", status_code=204)
@@ -293,7 +385,7 @@ async def citations_import(site_id: int, file: UploadFile, mapping: str | None =
 
 # ----------------------------------------------------------------------------- monitoring & alerts
 class MonitorIn(BaseModel):
-    kind: Literal["uptime", "audit", "sitemap", "metadata", "competitor", "gsc"]
+    kind: Literal["uptime", "audit", "sitemap", "metadata", "competitor", "gsc", "bing"]
     name: str | None = Field(None, max_length=255)
     interval_hours: float | None = Field(None, ge=0.25, le=24 * 60)
     config: dict[str, Any] = Field(default_factory=dict)
@@ -318,6 +410,8 @@ def _monitor_out(m: Monitor) -> dict:
         summary = {k: state.get(k) for k in ("last_crawl_id", "score")}
     elif m.kind == "gsc":
         summary = {"tracked": len(state.get("positions", {})), "as_of": state.get("as_of"), "note": state.get("note")}
+    elif m.kind == "bing":
+        summary = {k: state.get(k) for k in ("last_attempt_at", "last_success_at", "last_error", "last_result")}
     return {"id": m.id, "site_id": m.site_id, "kind": m.kind, "kind_label": monitoring.KINDS[m.kind], "name": m.name,
             "interval_hours": m.interval_hours, "config": m.config, "enabled": m.enabled, "last_status": m.last_status,
             "last_run": m.last_run.isoformat() if m.last_run else None, "next_run": m.next_run.isoformat() if m.next_run else None,
@@ -413,13 +507,17 @@ async def run_monitor_now(monitor_id: int, user: User = Depends(current_user), d
 
 @router.get("/alerts")
 def list_alerts(site_id: int | None = None, unread: bool = False, page: int = 1, per_page: int = 50,
-                user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+                user: User = Depends(current_user), db: Session = Depends(get_db),
+                q: str | None = Query(None, max_length=200)) -> dict:
     sites = {s.id: s.name for s in db.scalars(select(Site).where(Site.owner_id == user.id))}
     stmt = select(Alert).where(Alert.site_id.in_(list(sites) or [-1]))
     if site_id:
         stmt = stmt.where(Alert.site_id == site_id)
     if unread:
         stmt = stmt.where(Alert.read.is_(False))
+    if q:
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Alert.title.ilike(like), Alert.message.ilike(like)))
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     offset, limit = page_params(page, per_page)
     rows = db.scalars(stmt.order_by(Alert.created_at.desc(), Alert.id.desc()).offset(offset).limit(limit)).all()
@@ -448,7 +546,7 @@ def mark_alerts_read(body: AlertsRead, user: User = Depends(current_user), db: S
 
 @router.get("/alerts/export")
 def export_alerts(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    rows = [{k: a[k] for k in ("created_at", "site", "severity", "title", "message", "read")} for a in list_alerts(None, False, 1, 500, user, db)["items"]]
+    rows = [{k: a[k] for k in ("created_at", "site", "severity", "title", "message", "read")} for a in list_alerts(None, False, 1, 500, user, db, q=None)["items"]]
     return download(to_csv(rows), "alerts.csv", "text/csv")
 
 
@@ -577,11 +675,13 @@ class AITaskIn(BaseModel):
     note: str = Field("", max_length=500)
     question: str = Field("", max_length=800)
     history: list[ChatTurn] = Field(default_factory=list, max_length=4)
+    work_item_id: int | None = None
 
 
 @router.get("/ai/status")
 async def ai_status(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    st = await ai.status(get_setting(db, "ai"))
+    st = await ai.cached_status(get_setting(db, "ai"), refresh=True)
+    st = dict(st)
     st["tasks"] = {k: {"label": v["label"], "needs": v["needs"]} for k, v in ai.TASKS.items()}
     return st
 
@@ -607,7 +707,7 @@ def _page_context(db: Session, crawl: Crawl, page_id: int) -> dict:
             "content_excerpt": text[:5000]}
 
 
-def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict, int | None]:
+def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict, int | None, dict]:
     if body.task not in ai.TASKS:
         raise HTTPException(404, "Unbekannte KI-Aufgabe")
     needs = ai.TASKS[body.task]["needs"]
@@ -672,6 +772,10 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
                 "common_terms": (s.get("common_terms") or [])[:30], "questions": (s.get("questions") or [])[:15],
                 "results": [{"position": r.get("position"), "title": r.get("title"), "url": r.get("url"), "word_count": r.get("word_count"),
                              "h2_count": r.get("h2_count")} for r in (s.get("results") or [])[:10]]}
+    elif needs == "work_item":
+        if site is None:
+            raise HTTPException(400, "site_id is required")
+        data = build_refresh_draft_context(db, site, crawl, body.work_item_id)
     elif needs == "gsc":
         if site is None:
             raise HTTPException(400, "site_id is required")
@@ -691,6 +795,7 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
             "crawl_id": crawl.id if crawl else None,
             "rule_id": body.rule_id,
             "page_id": body.page_id,
+            **({"work_item_id": body.work_item_id} if needs == "work_item" else {}),
             "prompt_version": ai.PROMPT_VERSION,
             "source_digest": hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest(),
         },
@@ -699,55 +804,118 @@ def _prepare_ai_run(body: AITaskIn, user: User, db: Session) -> tuple[str, dict,
     }
     if "portfolio_coverage" in data:
         metadata["portfolio_coverage"] = data["portfolio_coverage"]
-    return ai.build_prompt(body.task, data, body.note), metadata, site.id if site is not None else None
+    prompt, trimmed = ai.build_prompt_with_report(body.task, data, body.note)
+    if trimmed:
+        metadata["context_trimmed"] = trimmed
+    return prompt, metadata, site.id if site is not None else None, data
+
+
+def _evidence_check(task: str, answer: str, data: dict, metadata: dict) -> dict:
+    """For project answers: figures and [S#] citations that the supplied data does not back."""
+    if task != "project_chat":
+        return {}
+    ids = [source["id"] for source in metadata.get("sources", []) if source.get("id")]
+    return {"evidence_check": grounding_report(answer, data, ids)}
+
+
+async def _checked_model(cfg: dict, profile: str) -> None:
+    """Refuse a run whose model the provider's catalog does not list. Unknown availability is allowed."""
+    if await ai.model_available(cfg) is False:
+        label = "Standardmodell" if profile == "default" else f"Profil „{profile}“"
+        raise HTTPException(422, f"Das Modell „{cfg.get('model')}“ ({label}) ist beim KI-Anbieter nicht verfügbar. "
+                                 "In den Einstellungen ein vorhandenes Modell wählen; es wird kein anderes Modell ersatzweise genutzt.")
+
+
+def _run_identity(cfg: dict, profile: str) -> dict:
+    note = ai.billing_note(cfg)
+    return {"provider": cfg.get("provider"), "model": cfg.get("model"), "profile": profile,
+            **({"billing_note": note} if note else {})}
 
 
 @router.post("/ai/run")
 async def ai_run(body: AITaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     """Compatibility endpoint for existing synchronous API clients."""
-    prompt, metadata, _site_id = _prepare_ai_run(body, user, db)
+    prompt, metadata, _site_id, data = _prepare_ai_run(body, user, db)
     cfg, profile = ai.task_configuration(get_setting(db, "ai"), body.task)
+    await _checked_model(cfg, profile)
     try:
-        completion = await ai.complete_with_metadata(cfg, prompt)
+        async with ai.provider_slot(wait_seconds=get_settings().ai_run_wait_seconds):
+            completion = await ai.complete_with_metadata(cfg, prompt)
+    except ai.AIBusyError as exc:
+        raise HTTPException(429, str(exc)) from exc
     except ai.AIError as exc:
         raise HTTPException(400, str(exc)) from exc
-    return {**metadata, "output": completion.text, "truncated": completion.truncated,
-            "provider": cfg.get("provider"), "model": cfg.get("model"), "profile": profile}
+    return {**metadata, "output": completion.text, "truncated": completion.truncated, **_run_identity(cfg, profile),
+            **_evidence_check(body.task, completion.text, data, metadata)}
 
 
 @router.post("/ai/jobs", status_code=202)
 async def start_ai_job(body: AITaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    prompt, metadata, site_id = _prepare_ai_run(body, user, db)
+    prompt, metadata, site_id, data = _prepare_ai_run(body, user, db)
     cfg, profile = ai.task_configuration(get_setting(db, "ai"), body.task)
     if cfg.get("provider", "none") == "none":
         raise HTTPException(400, "Kein KI-Anbieter eingerichtet (Einstellungen → KI-Anbieter).")
+    await _checked_model(cfg, profile)
     timeout = get_settings().ai_timeout_seconds
     controls = {key: cfg.get(key) for key in ("provider", "model", "temperature", "max_output_tokens", "stream_responses")}
     request_key = json.dumps([site_id, body.model_dump(mode="json"), controls], sort_keys=True)
     dedupe_key = hashlib.sha256(request_key.encode()).hexdigest()
 
     async def perform(ctx: JobContext) -> dict:
+        if ai.slots_busy():
+            ctx.update(message="Wartet auf einen freien KI-Platz", force=True)
+        async with ai.provider_slot():
+            return await ask(ctx)
+
+    async def ask(ctx: JobContext) -> dict:
         ctx.update(message="KI-Anbieter wird gefragt", force=True)
         first_partial = True
+        partial = ""
+        fallback = False
 
         def publish_partial(answer: str) -> None:
-            nonlocal first_partial
+            nonlocal first_partial, partial
+            partial = answer
             ctx.update(message="Teilantwort verfügbar", partial_output=answer, force=first_partial)
             first_partial = False
 
+        def stopped(reason: str) -> None:
+            # Whatever was streamed stays visible after a stop, marked as incomplete, never as an answer.
+            if partial:
+                ctx.result_on_stop = {**metadata, "partial_output": partial, "incomplete": True,
+                                      "stop_reason": reason, **_run_identity(cfg, profile)}
+
+        async def generate() -> ai.Completion:
+            nonlocal fallback
+            if cfg.get("stream_responses") != "true":
+                return await ai.complete_with_metadata(cfg, prompt)
+            try:
+                return await ai.stream_completion(cfg, prompt, publish_partial)
+            except ai.StreamingUnsupported:
+                if partial:
+                    raise
+                # Same provider and model, once, without streaming. Never another model or provider.
+                fallback = True
+                ctx.update(message="Anbieter ohne Streaming – vollständige Antwort wird abgewartet", force=True)
+                return await ai.complete_with_metadata(cfg, prompt)
+
         try:
-            if cfg.get("stream_responses") == "true":
-                operation = ai.stream_completion(cfg, prompt, publish_partial)
-            else:
-                operation = ai.complete_with_metadata(cfg, prompt)
-            completion = await asyncio.wait_for(operation, timeout=timeout)
+            completion = await asyncio.wait_for(generate(), timeout=timeout)
+        except asyncio.CancelledError:
+            stopped("cancelled")
+            raise
         except TimeoutError:
+            stopped("timeout")
             raise RuntimeError(f"Der KI-Anbieter hat innerhalb von {timeout} Sekunden nicht geantwortet.") from None
+        except ai.StreamEnded:
+            stopped("stream_ended")
+            raise RuntimeError("Der Antwortstrom des KI-Anbieters endete ohne Abschluss.") from None
         except Exception:
+            stopped("provider_error")
             # Provider failures can carry URLs, tokens or response bodies. Log only the local message.
             raise RuntimeError("Die KI-Anfrage ist fehlgeschlagen. Prüfe Anbieter, Modell und Verbindung.") from None
-        return {**metadata, "output": completion.text, "truncated": completion.truncated,
-                "provider": cfg.get("provider"), "model": cfg.get("model"), "profile": profile}
+        return {**metadata, "output": completion.text, "truncated": completion.truncated, **_run_identity(cfg, profile),
+                **({"streaming_fallback": True} if fallback else {}), **_evidence_check(body.task, completion.text, data, metadata)}
 
     try:
         job_id = jobs.start("ai", perform, owner_id=user.id, site_id=site_id, dedupe_key=dedupe_key)

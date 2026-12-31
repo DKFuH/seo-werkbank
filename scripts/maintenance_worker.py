@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -18,7 +19,7 @@ from proxy_maintenance import publish_page
 from stack_update import UpdateStack, maintenance_lock, run_update, state_path
 
 sys.path.insert(0, str(ROOT / "backend"))
-from app.maintenance_protocol import (  # noqa: E402
+from app.maintenance_protocol import (
     CONTROL_FILE,
     REQUEST_FILE,
     read_message,
@@ -27,7 +28,7 @@ from app.maintenance_protocol import (  # noqa: E402
 )
 
 DEFAULT_ACTIONS = ("refresh", "check_update", "backup", "verify_backup", "restart_app", "rollback_plan")
-UPDATE_ACTIONS = ("update", "resume_update")
+UPDATE_ACTIONS = ("update_auto", "update", "resume_update")
 
 
 class Worker:
@@ -54,7 +55,8 @@ class Worker:
         old = read_message(self.control) or {}
         self.latest = old["latest"] if isinstance(old.get("latest"), dict) else None
         if self.latest and self.latest.get("phase") == "running":
-            self.latest["phase"] = "interrupted"
+            reloaded = self.latest.get("stage") == "restart_worker" and self.latest.get("deployed_commit")
+            self.latest["phase"] = "succeeded" if reloaded else "interrupted"
 
     def publish(self, *, online: bool = True) -> None:
         write_control(self.control, {"heartbeat": int(time.time()) if online else 0, "actions": self.actions, "latest": self.latest,
@@ -115,17 +117,37 @@ class Worker:
             if status != "ok":
                 raise DeploymentError("The update check did not succeed.")
 
+    def create_backup(self) -> str:
+        image, health = self.stack.app()
+        if health != "healthy":
+            raise DeploymentError("The app must be healthy before making a browser-initiated backup.",
+                                  reason="source_unhealthy")
+        with self.outage("backup"):
+            try:
+                self.stack.run([*self.stack.compose, "stop", "--timeout", "90", "app"], "Stop selected app")
+                return capture_backup(ROOT, self.backups, self.stack.compose, self.stack.env)
+            finally:
+                self.stack.run([*self.stack.compose, "start", "app"], "Start selected app")
+                self.wait_for_app(image)
+
+    def report_update_stage(self, stage: str) -> None:
+        self.latest["stage"] = stage
+        self.publish()
+
     def execute(self, action: str, backup_id: str | None) -> dict:
         with_backup = {"backup_id": backup_id} if backup_id else {}
         if action in UPDATE_ACTIONS:
             result = run_update(self.stack, self.backups, backup_id, resume=action == "resume_update",
-                                deployment_window=lambda: self.outage("update"))
-            return {"backup_id": result.backup_id, "recovery_image_id": result.recovery_image_id}
+                                deployment_window=lambda: self.outage("update"),
+                                create_backup=self.create_backup if action == "update_auto" else None,
+                                report=self.report_update_stage)
+            return {"backup_id": result.backup_id, "recovery_image_id": result.recovery_image_id,
+                    "deployed_commit": result.deployed_commit}
         with maintenance_lock(ROOT / "data" / "maintenance.lock"):
             project = self.args.project_name
             if action == "verify_backup":
                 if backup_project(self.backups, backup_id) != project:
-                    raise BackupError("Backup is outside the configured project.")
+                    raise DeploymentError("Backup is outside the configured project.", reason="backup_project_mismatch")
                 verify_backup(self.backups, backup_id)
             elif action == "rollback_plan":
                 state = read_state(state_path(ROOT, project))
@@ -138,20 +160,10 @@ class Worker:
                     self.stack.run([*self.stack.compose, "restart", "--timeout", "90", "app"], "Restart selected app")
                     self.wait_for_app(image)
             elif action == "backup":
-                image, health = self.stack.app()
-                if health != "healthy":
-                    raise DeploymentError("The app must be healthy before making a browser-initiated backup.")
-                with self.outage("backup"):
-                    try:
-                        self.stack.run([*self.stack.compose, "stop", "--timeout", "90", "app"], "Stop selected app")
-                        backup_id = capture_backup(ROOT, self.backups, self.stack.compose, self.stack.env)
-                        with_backup = {"backup_id": backup_id}
-                    finally:
-                        self.stack.run([*self.stack.compose, "start", "app"], "Start selected app")
-                        self.wait_for_app(image)
+                return {"backup_id": self.create_backup()}
         return with_backup
 
-    def step(self) -> None:
+    def step(self) -> bool:
         payload = read_message(self.request)
         if not valid_request(payload):
             try:
@@ -160,32 +172,39 @@ class Worker:
                     self.request.unlink()
             except FileNotFoundError:
                 pass
-            return
+            return False
         if self.latest and self.latest.get("id") == payload["id"]:
             self.request.unlink(missing_ok=True)
-            return
+            return False
         action, backup_id = payload["action"], payload["backup_id"]
         self.latest = {"id": payload["id"], "action": action, "phase": "running", "backup_id": backup_id}
         self.publish()
         try:
             if action not in self.actions:
-                raise DeploymentError("Action is disabled by the host configuration.")
+                raise DeploymentError("Action is disabled by the host configuration.", reason="action_disabled")
             if action in ("refresh", "check_update"):
                 self.refresh(check_update=action == "check_update")
             else:
                 self.latest.update(self.execute(action, backup_id))
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             self.latest["phase"] = "failed"
+            if isinstance(exc, DeploymentError) and exc.reason:
+                self.latest["error_code"] = exc.reason
             print(f"Maintenance action {action} failed ({type(exc).__name__}).", file=sys.stderr, flush=True)
         else:
             self.latest["phase"] = "succeeded"
-            if action not in ("refresh", "check_update", "rollback_plan"):
-                try:
-                    self.refresh(backup_id=self.latest.get("backup_id"))
-                except (OSError, ValueError, subprocess.SubprocessError):
-                    print("Maintenance completed, but its dashboard status could not be refreshed.", file=sys.stderr, flush=True)
+        if action in self.actions and action not in ("refresh", "check_update", "rollback_plan"):
+            try:
+                self.refresh(backup_id=self.latest.get("backup_id") if self.latest["phase"] == "succeeded" else None)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                print("Maintenance dashboard status could not be refreshed.", file=sys.stderr, flush=True)
+        reload_worker = (action in UPDATE_ACTIONS and self.latest["phase"] == "succeeded"
+                         and self.latest.get("stage") == "healthcheck")
+        if reload_worker:
+            self.latest.update(phase="running", stage="restart_worker")
         self.publish()
         self.request.unlink(missing_ok=True)
+        return reload_worker
 
 
 def read_status_for_check(path: Path) -> str | None:
@@ -207,6 +226,7 @@ def main() -> int:
     parser.add_argument("--proxy-maintenance-dir", type=Path)
     args = parser.parse_args()
     stopping = False
+    reload_worker = False
 
     def request_stop(_signal, _frame):
         nonlocal stopping
@@ -227,16 +247,21 @@ def main() -> int:
                                 with maintenance_lock(ROOT / "data" / "maintenance.lock"):
                                     worker.reconcile_proxy()
                         next_probe = time.monotonic() + 15
-                    worker.step()
+                    reload_worker = worker.step()
+                    if reload_worker:
+                        break
                     worker.publish()
                     time.sleep(2)
             finally:
                 worker.publish(online=False)
+        if reload_worker and not stopping:
+            os.execv(sys.executable, [sys.executable, *sys.argv])
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError):
         print("The maintenance worker could not start or access its directories.", file=sys.stderr)
         return 2
+    return 0
 
 
 if __name__ == "__main__":

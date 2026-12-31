@@ -6,6 +6,7 @@ import { SiteProvider, useAuth } from "./lib/context";
 import Login from "./pages/Login";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
+const PriorityCenter = lazy(() => import("./pages/PriorityCenter"));
 const Sites = lazy(() => import("./pages/Sites"));
 const Audit = lazy(() => import("./pages/Audit"));
 const IssueDetail = lazy(() => import("./pages/IssueDetail"));
@@ -24,6 +25,7 @@ const Keywords = lazy(() => import("./pages/Keywords"));
 const Serp = lazy(() => import("./pages/Serp"));
 const Content = lazy(() => import("./pages/Content"));
 const ContentRefresh = lazy(() => import("./pages/ContentRefresh"));
+const UrlPortfolio = lazy(() => import("./pages/UrlPortfolio"));
 const ContentGap = lazy(() => import("./pages/ContentGap"));
 const ContentIntelligence = lazy(() => import("./pages/ContentIntelligence"));
 const OpportunityValue = lazy(() => import("./pages/OpportunityValue"));
@@ -60,7 +62,7 @@ const Maintenance = lazy(() => import("./pages/Maintenance"));
 
 export default function App() {
   const { user, loading } = useAuth();
-  if (loading) return <Spinner label="Starting…" />;
+  if (loading) return <Spinner label="Wird gestartet…" />;
   if (!user) return <Login />;
   return (
     <SiteProvider>
@@ -68,6 +70,7 @@ export default function App() {
         <Suspense fallback={<Spinner />}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/priorities" element={<PriorityCenter />} />
             <Route path="/sites" element={<Sites />} />
             <Route path="/audit" element={<Audit />} />
             <Route path="/audit/issues/:ruleId" element={<IssueDetail />} />
@@ -86,6 +89,7 @@ export default function App() {
             <Route path="/serp" element={<Serp />} />
             <Route path="/content" element={<Content />} />
             <Route path="/content-refresh" element={<ContentRefresh />} />
+            <Route path="/url-portfolio" element={<UrlPortfolio />} />
             <Route path="/content-gap" element={<ContentGap />} />
             <Route path="/content-intelligence" element={<ContentIntelligence />} />
             <Route path="/opportunity-value" element={<OpportunityValue />} />

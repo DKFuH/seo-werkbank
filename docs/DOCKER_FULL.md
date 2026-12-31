@@ -158,13 +158,28 @@ die freigegebenen Wartungsaufgaben übernehmen dürfen.
 Die Seite bietet Statusprüfung, Update-Suche, Backup, Integritätsprüfung,
 App-Neustart und den aufgezeichneten Wiederherstellungsplan. Mit der Host-Option
 `--enable-updates` werden Installation und Wiederaufnahme von Updates freigegeben.
+
+**Update installieren** prüft Git und den laufenden Stack, erstellt ein frisches
+Backup und prüft dessen Integrität und Zuordnung zum laufenden App-Image. Für
+die Installation brauchst du keine Backup-ID. Der Dienst sichert das bisherige
+Image, übernimmt den geprüften Ziel-Commit und baut das neue App-Image.
 Ein Backup aus dem Browser hält die App an und startet sie anschließend wieder.
-Laufende Jobs werden beim Anhalten unterbrochen. Der Host verarbeitet jeweils
-einen Auftrag und prüft nach dem Neustart das laufende Image, den Healthcheck
-und die Datenbankverbindung. Nach einem unterbrochenen Host-Dienst bleibt der
-Auftrag als unterbrochen sichtbar. Prüfe dann den App-Status vor einem neuen Auftrag.
-Isolierte Restores und die tatsächliche Durchführung eines Rollbacks bleiben
-separate Host-Abläufe.
+Laufende Jobs werden beim Anhalten unterbrochen. Während des Builds läuft die
+App auf dem bisherigen Image. Nach der Bereitstellung prüft der Dienst Image-ID,
+Healthcheck und Datenbankverbindung. Die Seite zeigt die Phasen und nach Erfolg
+den laufenden Commit. Der Wartungsdienst lädt anschließend seinen aktualisierten
+Code automatisch und behält dabei seine Startoptionen.
+
+Verwende für lokale Sicherungskopien von Compose- oder Env-Dateien ein geschütztes
+Verzeichnis außerhalb des Git-Checkouts. Auch unversionierte Dateien im Checkout
+blockieren die Update-Vorprüfung. Wenn ein Update nach dem Sichern des bisherigen
+Images fehlschlägt, zeigt die Seite die Fehlerphase. Mit **Update fortsetzen**
+prüft der Host den aufgezeichneten Ziel-Commit und das ursprüngliche Backup erneut.
+**Wiederherstellungsdaten anzeigen** liefert Backup-ID und bisheriges Image für
+den Wiederherstellungsplan. Bleibt die App nach der Bereitstellung unerreichbar,
+nutze den hostseitigen [Update- und Wiederherstellungsplan](#sicheren-update-plan-prüfen).
+Ein Image-Rollback setzt die Prüfung der Schema- und Konfigurationskompatibilität
+voraus. Der isolierte Restore ist als eigener Host-Ablauf verfügbar.
 
 ### Geplante Wartung hinter Nginx anzeigen
 
@@ -253,7 +268,7 @@ python scripts/full_stack.py rollback --plan
 `check-update` liest den Stand von `origin/main` und vergleicht ihn mit HEAD und dem
 zuletzt aufgezeichneten Deployment. `update --dry-run` zeigt zusätzlich einen schmutzigen
 Arbeitsbaum an. Beide lesen den Remote-Stand via `git ls-remote`, ohne lokale Git-Referenzen,
-Container oder Daten zu verändern. Ein echter Update-Lauf verlangt eine prüfbare Backup-ID
+Container oder Daten zu verändern. Ein Update über die CLI verlangt eine prüfbare Backup-ID
 für dasselbe Compose-Projekt und dasselbe bisherige App-Image sowie einen sauberen Arbeitsbaum:
 
 ```bash

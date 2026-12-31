@@ -3,6 +3,8 @@ from enum import StrEnum
 
 PROJECT_VIEWS = {
     "tracking_rendering": ("diagnostics/tracking-overview", "crawl_id pages_audited conversion_links method", {}),
+    "index_candidates": ("index-intelligence/candidates", "items source note", {"limit": 25}),
+    "search_coverage": ("search-performance/coverage", "google bing", {}),
     "indexing": ("index-intelligence/history", "items total_stored method", {"limit": 25}),
     "ranktracker": ("rank-targets", "items method", {}),
     "keyword_mapping": ("keywords/mapping", "items crawl_id pages_considered summary gsc_available method message", {}),
@@ -25,9 +27,23 @@ PROJECT_VIEWS = {
     "local_evidence": ("local-action-plan", "citations review_requests method", {}),
     "website_health": ("website-health", "has_monitor period monitor summary bars candles incidents method", {}),
     "economic_opportunities": ("dependency-audit", "has_data reason total_clicks total_impressions landingpage_concentration search_term_concentration channel_resilience method", {}),
+    "research_topic_coverage": ("research/topic-coverage", "crawl_id items method", {}),
+    "research_questions": ("research/question-tree", "topics method", {}),
+    "research_journeys": ("research/journeys", "crawl_id items method", {}),
+    "research_comparisons": ("research/comparison-review", "items method", {}),
+    "research_asset_briefs": ("research/asset-briefs", "items method", {}),
+    "research_indexing": ("research/indexing-review", "crawl_id items method", {}),
+    "link_recovery": ("link-recovery", "items total_lost note", {}),
+    "image_diagnostics": ("diagnostics/images", "crawl_id pages method", {"limit": 25}),
+    "schema_pages": ("schema-manager/pages", "crawl_id pages", {}),
+    "directory_evidence": ("authority/directories", "items method", {}),
+    "ai_source_stability": ("authority/ai-source-stability", "items observations_considered method", {}),
+    "experiments": ("experiments", "items count method", {}),
     "ai_results": ("ai/results", "total items", {"per_page": 10}),
 }
 CRAWL_VIEWS = {
+    "duplicates": ("duplicates", "duplicate_content near_duplicate_content title_duplicate description_duplicate h1_duplicate"),
+    "link_opportunities": ("link-opportunities", "items total method"),
     "internal_links": ("internal-links", "top_pages weak_pages orphans inlink_distribution depth_distribution anchors pagerank_note"),
     "sitemaps": ("sitemaps", "url_count urls_crawled indexable_pages files robots canonical_mismatch non_indexable_in_sitemap indexable_missing_from_sitemap indexing_note"),
     "structured_data": ("schema", "types pages_without_schema pages"),

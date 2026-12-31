@@ -8,7 +8,7 @@ def test_snippet_explanation_uses_curated_sources_separate_from_model(client, au
 
     async def fake_complete(cfg, prompt, system=ai.SYSTEM_PROMPT):
         seen["system"] = system
-        seen["data"] = json.loads(prompt.split("DATA (JSON):\n", 1)[1])
+        seen["data"] = json.loads(ai.prompt_data(prompt))
         return ai.Completion("Eine Modellinterpretation mit https://example.invalid/erfunden.")
 
     monkeypatch.setattr(ai, "complete_with_metadata", fake_complete)

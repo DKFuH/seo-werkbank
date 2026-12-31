@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { ExperimentCheckpoints } from "../components/ExperimentCheckpoints";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Stat, Textarea } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -16,7 +18,8 @@ type Decay = {
 type Cannibal = {
   query: string;
   impressions: number;
-  urls: { url: string; impression_share: number; before: Metric; after: Metric }[];
+  urls: { url: string; impression_share: number; clicks: number; position: number | null; before: Metric; after: Metric }[];
+  watch: boolean;
   previous_leader: string | null;
   current_leader: string | null;
   leader_changed: boolean;
@@ -55,6 +58,8 @@ type SeoExperiment = {
   target_url: string | null;
   notes: string;
   conclusions: string;
+  work_item_id?: number | null;
+  checkpoints?: number[];
 };
 
 type ExperimentMetrics = {
@@ -80,7 +85,9 @@ export default function ContentIntelligence() {
   const { site } = useSite();
   const qc = useQueryClient();
   const [days, setDays] = useState(28);
-  const [tab, setTab] = useState<"decay" | "cannibalisation" | "trends" | "experiments">("decay");
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<"decay" | "cannibalisation" | "trends" | "experiments">(
+    params.get("tab") === "experiments" ? "experiments" : "decay");
 
   // Experiment form state
   const [showAddExp, setShowAddExp] = useState(false);
@@ -421,6 +428,7 @@ export default function ContentIntelligence() {
                       <div className="flex items-center gap-2">
                         <strong className="text-base">{exp.title}</strong>
                         <Badge tone="blue">{exp.category}</Badge>
+                        {exp.work_item_id && <Badge tone="green">aus Optimierung #{exp.work_item_id}</Badge>}
                         <span className="text-xs text-slate-500">Änderung: {exp.applied_date}</span>
                       </div>
                       {exp.target_url && (
@@ -446,6 +454,7 @@ export default function ContentIntelligence() {
                       </Button>
                     </div>
                   </div>
+                  {site && exp.checkpoints && exp.checkpoints.length > 0 && <ExperimentCheckpoints siteId={site.id} experimentId={exp.id} />}
                 </div>
               ))}
             </div>
@@ -507,6 +516,7 @@ export default function ContentIntelligence() {
                   {data.cannibalisation.map((item) => (
                     <div className="border-b py-3 text-sm dark:border-slate-800" key={item.query}>
                       <strong>{item.query}</strong> · {fmt(item.impressions)} Impressionen
+                      {item.watch && <p className="text-xs text-slate-500">Beobachten: eine URL rankt in den Top 3.</p>}
                       {item.leader_changed && <p className="font-medium text-amber-600">Die meistgezeigte URL hat zwischen den Zeitfenstern gewechselt.</p>}
                       <div className="mt-2 space-y-1">
                         {item.urls.map((u) => (
@@ -514,7 +524,7 @@ export default function ContentIntelligence() {
                             <a href={u.url} target="_blank" rel="noreferrer" className="underline">
                               {u.url}
                             </a>{" "}
-                            · Anteil {fmt(u.impression_share * 100)} % · {fmt(u.before.impressions)} → {fmt(u.after.impressions)} Impressionen
+                            · Anteil {fmt(u.impression_share * 100)} % · {fmt(u.before.impressions)} → {fmt(u.after.impressions)} Impressionen · {fmt(u.clicks)} Klicks · Position {u.position ?? "–"}
                           </p>
                         ))}
                       </div>

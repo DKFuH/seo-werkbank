@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
+from .business_value import METHOD as BUSINESS_METHOD
+from .business_value import assess
 from .content_refresh import page_key
 
 # These words are too generic to imply an independent search intent.
@@ -41,12 +43,15 @@ def _page_metadata(p: dict) -> dict:
 
 def analyze(pairs: list[dict], pages: list[dict], *,
             min_impressions: int = 10, max_results: int = 80,
-            source_label: str = "GSC") -> dict:
+            source_label: str = "GSC", profile: dict | None = None, sort: str = "impressions",
+            min_position: float | None = None, max_position: float | None = None) -> dict:
     """Return documented evidence for each query, clustered only by near-token overlap.
 
     Pairs *already* aggregated by a site-scoped SQL query for the chosen period.
     A query may rank on many URLs; the strongest URL is the one with most
     impressions, not necessarily the best content target.
+    sort="business" orders clusters by impressions times the business weight.
+    A position range drops queries without a measured position.
     """
     available = {}
     indexed = []
@@ -87,8 +92,17 @@ def analyze(pairs: list[dict], pages: list[dict], *,
         landing["impressions"] += impressions
         landing["clicks"] += float(row.get("clicks") or 0)
 
+    def in_range(q: dict) -> bool:
+        if min_position is None and max_position is None:
+            return True
+        if not q["weight"]:
+            return False
+        position = q["weighted"] / q["weight"]
+        return ((min_position is None or position >= min_position) and
+                (max_position is None or position <= max_position))
+
     items = []
-    eligible = sorted((q for q in queries.values() if q["impressions"] >= min_impressions),
+    eligible = sorted((q for q in queries.values() if q["impressions"] >= min_impressions and in_range(q)),
                       key=lambda q: (-q["impressions"], q["query"]))
     truncated = len(eligible) > MAX_CANDIDATES
     for q in eligible[:MAX_CANDIDATES]:
@@ -140,6 +154,7 @@ def analyze(pairs: list[dict], pages: list[dict], *,
             reasoning = "Keine deutliche lexikalische Abdeckung gefunden; neue Seite erst nach Intent- und SERP-Prüfung erwägen."
         if overlap_warning:
             reasoning += " Mehrere URLs erhalten relevante Impressionen; mögliche Überschneidung manuell prüfen."
+        business = assess(q["query"], profile)
         items.append({
             "query": q["query"], "tokens": tokens, "category": category,
             "reason": reasoning, "impressions": round(q["impressions"]),
@@ -150,7 +165,8 @@ def analyze(pairs: list[dict], pages: list[dict], *,
             "ranked_body_coverage": round(ranked_body, 2) if ranked else None,
             "best_existing_url": best_url,
             "best_existing_coverage": round(best[0], 2) if best else 0,
-            "multiple_landing_urls": overlap_warning,
+            "multiple_landing_urls": overlap_warning, "business": business,
+            "business_score": round(q["impressions"] * business["weight"]),
             "landing_urls": [{"url": u, "impressions": round(d["impressions"]),
                               "clicks": round(d["clicks"])} for u, d in landings[:5]],
         })
@@ -171,11 +187,12 @@ def analyze(pairs: list[dict], pages: list[dict], *,
         if nearest is None:
             nearest = {"id": len(clusters) + 1, "_tokens": item["tokens"],
                        "query": item["query"], "queries": [], "impressions": 0,
-                       "clicks": 0, "categories": set()}
+                       "clicks": 0, "business_score": 0, "categories": set()}
             clusters.append(nearest)
         nearest["queries"].append({k: v for k, v in item.items() if k != "tokens"})
         nearest["impressions"] += item["impressions"]
         nearest["clicks"] += item["clicks"]
+        nearest["business_score"] += item["business_score"]
         nearest["categories"].add(item["category"])
     category_order = ("review", "expand", "new_candidate", "no_action")
     for c in clusters:
@@ -185,12 +202,21 @@ def analyze(pairs: list[dict], pages: list[dict], *,
         c["best_existing_url"] = c["queries"][0]["best_existing_url"]
         c["multiple_landing_urls"] = any(q["multiple_landing_urls"] for q in c["queries"])
         c["categories"] = sorted(c["categories"])
+        c["intents"] = sorted({q["business"]["intent"] for q in c["queries"]})
+        c["local"] = any(q["business"]["local"] for q in c["queries"])
+        c["priority"] = any(q["business"]["priority"] for q in c["queries"])
         del c["_tokens"]
-    clusters.sort(key=lambda x: (-x["impressions"], x["query"]))
+    if sort == "business":
+        for c in clusters:
+            c["queries"].sort(key=lambda x: (-x["business_score"], -x["impressions"], x["query"]))
+        clusters.sort(key=lambda x: (-x["business_score"], -x["impressions"], x["query"]))
+    else:
+        clusters.sort(key=lambda x: (-x["impressions"], x["query"]))
     return {"clusters": clusters[:max_results], "total_clusters": len(clusters),
+            "sort": "business" if sort == "business" else "impressions",
             "queries_considered": len(items), "truncated": truncated,
             "crawl_pages_compared": len(indexed),
             "method": f"{source_label}-Query-URL-Paare (Impressionen und positionsgewichteter Mittelwert), "
                       "lexikalische Token-Abdeckung in Title/H1/Headings/Body, "
                       "vorsichtige Query-Gruppierung. Keine semantische Intent-Bestätigung, "
-                      f"keine {source_label}-Suchvolumen oder garantierte Content-Lücke."}
+                      f"keine {source_label}-Suchvolumen oder garantierte Content-Lücke. " + BUSINESS_METHOD}

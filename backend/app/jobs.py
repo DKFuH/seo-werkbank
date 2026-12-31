@@ -27,6 +27,8 @@ class JobContext:
     def __init__(self, job_id: int) -> None:
         self.job_id = job_id
         self._last_write = 0.0
+        # Result to keep when the job is cancelled or fails (e.g. a partial AI answer marked incomplete).
+        self.result_on_stop: dict | None = None
 
     def update(self, progress: float | None = None, message: str | None = None, force: bool = False,
                partial_output: str | None = None) -> None:
@@ -104,9 +106,9 @@ class JobManager:
                 self._set(job_id, status="running", message="Startet")
                 result = await func(ctx) or {}
         except asyncio.CancelledError:
-            status = "cancelled"
+            status, result = "cancelled", ctx.result_on_stop or {}
         except Exception as exc:  # noqa: BLE001 - job failures are recorded, never crash the server
-            status, error = "failed", f"{type(exc).__name__}: {exc}"
+            status, error, result = "failed", f"{type(exc).__name__}: {exc}", ctx.result_on_stop or {}
             log.error("job %s failed: %s\n%s", job_id, error, traceback.format_exc())
         fields = {"status": status, "error": error, "result": result, "finished_at": utcnow()}
         if status == "completed":
@@ -147,16 +149,20 @@ def mark_interrupted_jobs() -> None:
     import tempfile
     from pathlib import Path
 
-    from .models import Crawl, LogImport  # local import to avoid a cycle
+    from .models import Crawl, LogImport, UrlPortfolioRun  # local import to avoid a cycle
 
     interrupted_imports: set[int] = set()
     with session_scope() as db:
         for job in db.query(Job).filter(Job.status.in_(("queued", "running"))):
             job.status, job.error, job.finished_at = "failed", "Durch Serverneustart unterbrochen", utcnow()
             if job.kind == "ai":
-                job.result = {}
+                partial = (job.result or {}).get("partial_output")
+                # Keep what the provider had already streamed, clearly marked as incomplete.
+                job.result = {"partial_output": partial, "incomplete": True, "stop_reason": "interrupted"} if partial else {}
         for crawl in db.query(Crawl).filter(Crawl.status.in_(("queued", "running"))):
             crawl.status, crawl.error, crawl.finished_at = "failed", "Durch Serverneustart unterbrochen", utcnow()
+        for run in db.query(UrlPortfolioRun).filter(UrlPortfolioRun.status.in_(("queued", "running"))):
+            run.status, run.error, run.finished_at = "failed", "Durch Serverneustart unterbrochen", utcnow()
         for record in db.query(LogImport).filter(LogImport.state == "processing"):
             interrupted_imports.add(record.id)
             record.state = "failed"  # failed imports can be deleted or uploaded again

@@ -15,7 +15,16 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
 from ..config import APP_VERSION, get_settings
-from ..maintenance_protocol import ACTIONS, CONTROL_FILE, REQUEST_FILE, read_message, valid_request
+from ..maintenance_protocol import (
+    ACTIONS,
+    CONTROL_FILE,
+    REQUEST_FILE,
+    Action,
+    ActionError,
+    UpdateStage,
+    read_message,
+    valid_request,
+)
 from ..models import User
 from ..security.auth import admin_user
 
@@ -80,7 +89,7 @@ class MaintenanceStatus(BaseModel):
 
 class ActionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["refresh", "check_update", "backup", "verify_backup", "restart_app", "rollback_plan", "update", "resume_update"]
+    action: Action
     backup_id: BackupID | None = None
     confirmed: StrictBool = False
 
@@ -88,10 +97,13 @@ class ActionRequest(BaseModel):
 class ActionResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
-    action: Literal["refresh", "check_update", "backup", "verify_backup", "restart_app", "rollback_plan", "update", "resume_update"]
+    action: Action
     phase: Literal["queued", "running", "succeeded", "failed", "interrupted"]
     backup_id: BackupID | None = None
     recovery_image_id: ImageID | None = None
+    stage: UpdateStage | None = None
+    error_code: ActionError | None = None
+    deployed_commit: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{40,64}$")] | None = None
 
 
 def _controls() -> tuple[Path | None, dict]:
@@ -118,6 +130,8 @@ def _controls() -> tuple[Path | None, dict]:
             latest = ActionResult(id=pending["id"], action=pending["action"], phase="queued", backup_id=pending["backup_id"])
     except ValueError:
         latest = None
+    if latest and latest.phase == "running" and latest.stage == "restart_worker":
+        busy = True
     return inbox, {"enabled": True, "online": online, "busy": busy, "actions": actions, "project": project,
                    "latest": latest.model_dump() if latest else None}
 
@@ -136,7 +150,11 @@ def request_maintenance_action(body: ActionRequest, user: User = Depends(admin_u
         raise HTTPException(403, "Diese Aktion ist auf dem Docker-Host nicht freigegeben.")
     payload = {**body.model_dump(), "id": uuid4().hex, "created_at": int(time.time())}
     if not valid_request(payload):
+        if body.action == "update_auto":
+            raise HTTPException(422, "Bestätige die Installation. Das Update legt die benötigte Sicherung automatisch an.")
         raise HTTPException(422, "Bestätigung oder Backup-ID für diese Aktion fehlt oder ist ungültig.")
+    if state["busy"]:
+        raise HTTPException(409, "Ein Wartungsauftrag läuft bereits.")
     try:
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
         with os.fdopen(os.open(inbox, flags, 0o644), "wb") as stream:

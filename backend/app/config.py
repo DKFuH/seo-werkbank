@@ -11,7 +11,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_NAME = "SEO-Werkbank"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.6.0"
 
 
 class Settings(BaseSettings):
@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     max_jobs_per_user: int = 8  # queued + running background jobs per account
     max_competitors_per_site: int = Field(default=50, ge=1, le=100)
     ai_timeout_seconds: int = Field(default=300, ge=5, le=900)
+    ai_context_tokens: int = Field(default=8192, ge=2048, le=131072)  # context window requested from the model (Ollama num_ctx)
+    max_concurrent_ai_jobs: int = Field(default=1, ge=1, le=8)  # parallel calls to the AI provider (all AI features)
+    ai_run_wait_seconds: int = Field(default=30, ge=1, le=300)  # synchronous /ai/run waits this long for a free slot
     maintenance_status_file: str = "./data/maintenance-status.json"
     maintenance_request_dir: str = ""
 

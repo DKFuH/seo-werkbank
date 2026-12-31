@@ -1,6 +1,8 @@
 """Store redaction-ready content revisions with explicit human approval.
 
-All input is supplied by a user. No AI-generated copy, remote CMS write, or publication.
+Texts come from the user or, on request, from an AI draft the user edits and saves
+(task content_refresh_draft). Approval stays a separate human step; no remote CMS
+write or publication.
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ from ..audit.schema_validator import jsonld_script_element, validate_jsonld
 from ..db import get_db
 from ..models import SeoContentProposal, SeoWorkItem, User, utcnow
 from ..security.auth import current_user, get_site_for
+from ..services.seo_experiments import start_from_work_item
 
 router = APIRouter(tags=["content-proposals"])
 
@@ -151,7 +154,9 @@ def mark_published(site_id: int, item_id: int, user: User = Depends(current_user
     p.updated_at = utcnow()
     work.status = "published"
     work.updated_at = utcnow()
+    experiment = start_from_work_item(db, work, p.marked_published_at.date())
     db.commit()
     out = _out(p)
     out["note"] = "Nur manuell als veröffentlicht markiert; keine CMS-Aktion wurde ausgeführt."
+    out["experiment_id"] = experiment.id if experiment else None
     return out

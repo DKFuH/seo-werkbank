@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from urllib.parse import urlsplit
 
 import lxml.html
@@ -42,6 +43,8 @@ class ParsedPage:
     twitter: dict[str, str] = field(default_factory=dict)
     jsonld: list = field(default_factory=list)  # parsed JSON-LD documents
     jsonld_errors: list[str] = field(default_factory=list)
+    content_date: dict | None = None  # chosen {value, source, confidence}
+    content_date_candidates: list[dict] = field(default_factory=list)
     microdata_types: list[str] = field(default_factory=list)
     lang: str | None = None
     viewport: str | None = None
@@ -69,12 +72,13 @@ class ParsedPage:
     simhash: str | None = None
     text_ratio: float = 0.0
     parse_error: str | None = None
+    unlinked_brand: bool | None = None
 
     def to_data(self) -> dict:
         """JSON-serialisable subset stored in ``Page.data``."""
         d = asdict(self)
         for key in ("text", "links", "title", "meta_description", "canonical", "meta_robots", "lang",
-                    "word_count", "content_hash", "simhash"):
+                    "word_count", "content_hash", "simhash", "unlinked_brand"):
             d.pop(key, None)
         d["images"] = d["images"][:300]
         d["headings"] = d["headings"][:300]
@@ -83,6 +87,17 @@ class ParsedPage:
 
 def clean(text: str | None) -> str:
     return _WS.sub(" ", text or "").strip()
+
+
+def _valid_content_date(value: object) -> str | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return text
 
 
 def detect_encoding(body: bytes, content_type_header: str = "") -> str:
@@ -147,7 +162,8 @@ def _flatten_jsonld(doc) -> list[dict]:
     return out
 
 
-def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPage:
+def parse_html(body: bytes, url: str, content_type_header: str = "", *, link_context: bool = False,
+               brand: str = "") -> ParsedPage:
     page = ParsedPage()
     encoding = detect_encoding(body, content_type_header)
     head_bytes = body[:2048].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
@@ -203,7 +219,7 @@ def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPa
             page.viewport = content
         elif name.startswith("twitter:"):
             page.twitter.setdefault(name, content)
-        if prop.startswith("og:"):
+        if prop.startswith(("og:", "article:")):
             page.og.setdefault(prop, content)
         elif prop.startswith("twitter:"):
             page.twitter.setdefault(prop, content)
@@ -238,7 +254,12 @@ def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPa
     for h in doc.xpath("//h1|//h2|//h3|//h4|//h5|//h6"):
         page.headings.append({"level": int(h.tag[1]), "text": clean(h.text_content())[:300]})
 
-    for a in doc.iter("a"):
+    heading = ""
+    heading_tags = ("h1", "h2", "h3", "h4", "h5", "h6")
+    for a in doc.iter("a", *heading_tags) if link_context else doc.iter("a"):
+        if a.tag != "a":
+            heading = clean(a.text_content())[:300]
+            continue
         href = a.get("href")
         if href is None:
             continue
@@ -257,6 +278,21 @@ def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPa
             "url": target, "anchor": anchor[:300],
             "nofollow": "nofollow" in rel, "sponsored": "sponsored" in rel, "ugc": "ugc" in rel,
         })
+        if link_context:
+            ancestors = list(a.iterancestors())
+            region = next((el.tag for el in ancestors if el.tag in ("nav", "footer", "aside", "header", "main", "article")), None)
+            source_section = bool(re.fullmatch(
+                r"(?:quellen(?:verzeichnis|angaben)?|literatur(?:verzeichnis)?|sources|references|bibliography)\s*:?",
+                heading, re.I,
+            ))
+            comment = any(re.search(r"(?:^|[\s_-])(?:comments?|kommentare?)(?:$|[\s_-])",
+                                    f"{el.get('id', '')} {el.get('class', '')}", re.I) for el in ancestors)
+            placement = ("comment" if comment else region if region in ("nav", "footer", "aside", "header") else
+                         "references" if source_section else
+                         "body" if region or any(el.tag == "p" for el in ancestors) else "unknown")
+            page.links[-1].update(rel=sorted(set(word[:80] for word in rel[:32])), placement=placement,
+                                  section=heading if placement in ("references", "body") else "",
+                                  position=len(page.links))
 
     for img in doc.iter("img"):
         src = img.get("src") or img.get("data-src") or ""
@@ -306,6 +342,26 @@ def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPa
         except json.JSONDecodeError as exc:
             page.jsonld_errors.append(f"Ungültiges JSON-LD: {exc.msg} (Zeile {exc.lineno}, Spalte {exc.colno})")
     page.jsonld = page.jsonld[:60]
+    candidates: list[dict] = []
+    for element in doc.xpath("//main//time[@datetime] | //article//time[@datetime]"):
+        value = _valid_content_date(element.get("datetime"))
+        if value:
+            candidates.append({"value": value, "source": "visible_time", "confidence": "high"})
+    for node in page.jsonld:
+        if not isinstance(node, dict):
+            continue
+        for name in ("dateModified", "datePublished"):
+            value = _valid_content_date(node.get(name))
+            if value:
+                candidates.append({"value": value, "source": f"jsonld:{name}", "confidence": "medium"})
+    for name in ("article:modified_time", "article:published_time"):
+        value = _valid_content_date(page.og.get(name))
+        if value:
+            candidates.append({"value": value, "source": f"og:{name}", "confidence": "low"})
+    # Preserve source order: visible dates describe what readers see; metadata
+    # can change after technical edits and is therefore only a fallback.
+    page.content_date_candidates = list({(c["value"], c["source"]): c for c in candidates}.values())[:20]
+    page.content_date = page.content_date_candidates[0] if page.content_date_candidates else None
     page.microdata_types = list(dict.fromkeys(
         el.get("itemtype").strip() for el in doc.xpath("//*[@itemscope][@itemtype]")
     ))[:40]
@@ -316,6 +372,9 @@ def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPa
     page.duplicate_ids = [i for i, n in ids.items() if n > 1 and i][:20]
 
     main_text = _visible_text(doc, _DROP_ALWAYS + _BOILERPLATE)
+    if brand:
+        unlinked_text = _visible_text(doc, (*_DROP_ALWAYS, *_BOILERPLATE, "a"))
+        page.unlinked_brand = bool(re.search(rf"(?<!\w){re.escape(brand)}(?!\w)", unlinked_text, re.I))
     if len(main_text) < 200:
         main_text = _visible_text(doc, _DROP_ALWAYS)
     words = tokenize(main_text)

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..models import GscRow
 from ..security.auth import create_access_token, decode_payload
+from ..services.content_intelligence import overlapping_urls, watch_only
 from ..services.settings_store import get_private, get_setting, set_private
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -389,10 +390,9 @@ def insights(db: Session, site_id: int, days: int = 28) -> dict:
         by_query[q].append({"page": p, "clicks": round(c or 0), "impressions": round(i or 0), "position": round(pos, 1) if pos else None})
     cannibal = []
     for q, plist in by_query.items():
-        total = sum(p["impressions"] for p in plist)
-        strong = [p for p in plist if total and p["impressions"] / total >= 0.2]
-        if len(strong) >= 2 and total >= 50:
-            cannibal.append({"query": q, "impressions": total, "pages": sorted(strong, key=lambda p: -p["impressions"])})
+        strong = overlapping_urls(plist)
+        if strong:
+            cannibal.append({"query": q, "impressions": sum(p["impressions"] for p in plist), "watch": watch_only(strong), "pages": sorted(strong, key=lambda p: -p["impressions"])})
     result["cannibalisation"] = sorted(cannibal, key=lambda c: -c["impressions"])[:100]
     return result
 
@@ -413,7 +413,10 @@ def ranking_pages(db: Session, site_id: int, queries: list[str], days: int = 90)
     cond = [GscRow.site_id == site_id, GscRow.dataset == "query_page", GscRow.query.isnot(None), GscRow.page.isnot(None)]
     latest = db.scalar(select(func.max(GscRow.day)).where(*cond))
     if latest is not None:
-        cond.append(GscRow.day >= latest - timedelta(days=days))
+        # Undated CSV exports cannot be assigned to the rolling window, but
+        # remain valid current evidence and must not disappear merely because
+        # the same project also contains dated API/export rows.
+        cond.append(GscRow.day.is_(None) | (GscRow.day >= latest - timedelta(days=days)))
     rows = db.execute(
         select(func.lower(GscRow.query), GscRow.page, func.sum(GscRow.clicks), func.sum(GscRow.impressions),
                func.sum(GscRow.position * GscRow.impressions) / func.nullif(func.sum(GscRow.impressions), 0))

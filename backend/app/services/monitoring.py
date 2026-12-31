@@ -28,8 +28,10 @@ KINDS = {
     "competitor": "Wettbewerber beobachten (Metadaten der Startseite und Sitemap-Änderungen)",
     "gsc": "Keyword-Tracking über die Search Console (Positionsänderungen gespeicherter Keywords)",
     "report": "Regelmäßiger unveränderlicher SEO-Berichtssnapshot (ohne E-Mail-Versand)",
+    "bing": "Bing-Webmaster-Historie (Traffic-, Query- und Seiten-Snapshots speichern und importieren)",
 }
-DEFAULT_INTERVAL = {"uptime": 0.25, "audit": 168, "sitemap": 24, "metadata": 24, "competitor": 24, "gsc": 24, "report": 720}
+DEFAULT_INTERVAL = {"uptime": 0.25, "audit": 168, "sitemap": 24, "metadata": 24, "competitor": 24, "gsc": 24, "report": 720,
+                    "bing": 24}
 
 
 async def _snapshot(fetcher: Fetcher, url: str) -> dict:
@@ -205,6 +207,28 @@ async def run_monitor(monitor_id: int, ctx: JobContext | None = None) -> dict:
             elif not hi:
                 status = "no data"
                 state = {"note": "Noch keine Search-Console-Daten. Search Console verbinden oder CSV importieren."}
+    elif kind == "bing":
+        from ..integrations import bing
+        from .bing_history import sync as bing_sync
+        from .settings_store import get_setting
+
+        state["last_attempt_at"] = utcnow().isoformat()
+        with session_scope() as db:
+            bing_site = db.get(Site, site_id)
+            try:
+                result = await bing_sync(db, bing_site, get_setting(db, "bing"))
+                state.update(last_success_at=utcnow().isoformat(), last_error=None,
+                             last_result={k: v for k, v in result.items() if k != "snapshot_ids"})
+            except bing.BingQuotaError as exc:
+                status = "problem"
+                state["last_error"] = str(exc)
+                alerts.append({"severity": "low", "title": "Bing-Kontingent erschöpft",
+                               "message": f"{exc} Der nächste geplante Lauf versucht es erneut.", "data": {}})
+            except (bing.BingError, LookupError, OverflowError) as exc:
+                status = "problem"
+                state["last_error"] = str(exc)
+                alerts.append({"severity": "medium", "title": "Bing-Synchronisierung fehlgeschlagen",
+                               "message": str(exc), "data": {}})
 
     with session_scope() as db:
         mon = db.get(Monitor, monitor_id)

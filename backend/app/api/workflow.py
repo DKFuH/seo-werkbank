@@ -1,7 +1,7 @@
 """Manual SEO workflow tracking, with measured GSC snapshots for content items."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -15,11 +15,12 @@ from ..security.auth import current_user, get_site_for
 
 router = APIRouter(tags=["seo-workflow"])
 
-Kind = Literal["content", "review", "publication", "local", "competitor"]
+Kind = Literal["technical", "content", "review", "publication", "local", "competitor"]
 Status = Literal["planned", "draft", "approved", "published", "measured", "requested", "received",
                  "pitched", "accepted", "verified", "lost", "in_progress", "completed",
                  "observed", "investigating", "actioned", "dismissed"]
 STATES = {
+    "technical": ("planned", "in_progress", "completed"),
     "content": ("planned", "draft", "approved", "published", "measured"),
     "review": ("planned", "requested", "received"),
     "publication": ("planned", "pitched", "accepted", "published", "verified", "lost"),
@@ -36,6 +37,9 @@ class ItemIn(BaseModel):
     source_url: str | None = Field(None, max_length=2048)
     evidence_url: str | None = Field(None, max_length=2048)
     notes: str = Field("", max_length=12000)
+    priority: int = Field(3, ge=1, le=4)
+    due_date: date | None = None
+    priority_reason: str = Field("", max_length=2000)
 
     @model_validator(mode="after")
     def valid_state(self):
@@ -53,6 +57,9 @@ class ItemPatch(BaseModel):
     source_url: str | None = Field(None, max_length=2048)
     evidence_url: str | None = Field(None, max_length=2048)
     notes: str | None = Field(None, max_length=12000)
+    priority: int | None = Field(None, ge=1, le=4)
+    due_date: date | None = None
+    priority_reason: str | None = Field(None, max_length=2000)
 
 
 class SnapshotIn(BaseModel):
@@ -70,7 +77,9 @@ def _item_for(db: Session, site_id: int, item_id: int) -> SeoWorkItem:
 def _item_out(item: SeoWorkItem) -> dict:
     return {"id": item.id, "site_id": item.site_id, "kind": item.kind, "title": item.title,
             "status": item.status, "target_url": item.target_url, "source_url": item.source_url,
-            "evidence_url": item.evidence_url, "notes": item.notes,
+            "evidence_url": item.evidence_url, "notes": item.notes, "priority": item.priority,
+            "due_date": item.due_date.isoformat() if item.due_date else None,
+            "priority_reason": item.priority_reason, "origin": item.origin,
             "created_at": item.created_at.isoformat(), "updated_at": item.updated_at.isoformat()}
 
 

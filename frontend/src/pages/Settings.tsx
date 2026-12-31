@@ -246,7 +246,7 @@ function IndexNowSettings({ server }: { server: Values }) {
         {key && (
           <Notice>
             Lege auf jeder Website, die du meldest, die Datei <code className="font-mono">/{key}.txt</code> mit genau diesem Inhalt ab: <code className="font-mono">{key}</code>.
-            Die Prüfung und das Melden findest du unter Sichtbarkeit → Bing & IndexNow.
+            Die Prüfung und das Melden findest du unter Rankings → Bing & IndexNow.
           </Notice>
         )}
         <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -331,10 +331,12 @@ function AiSettings({ server }: { server: Values }) {
                 onChange={(e) => s.set("technical_max_output_tokens", e.target.value)} />
             </Field>
           </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Standard 0,15 und 500 Token: kurze, wörtliche Erklärungen für Audit-Befunde.
+            Mit <code>scripts/ai_profile_eval.py</code> lassen sich andere Werte an echten Befunden vergleichen.</p>
           <Button type="button" size="sm" onClick={() => {
             s.set("technical_temperature", "0.15");
             s.set("technical_max_output_tokens", "500");
-          }}>Richtwert 0,15 und 500 Token übernehmen</Button>
+          }}>Standard 0,15 und 500 Token wiederherstellen</Button>
         </fieldset>}
         {p !== "none" && <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={s.values.stream_responses === "true"}
@@ -372,8 +374,8 @@ function AiSettings({ server }: { server: Values }) {
             {Array.isArray(st.profiles) && <ul className="mt-2 space-y-1">
               {aiModelProfiles.map(([key, label]) => {
                 const profile = st.profiles.find((item: { profile: string }) => item.profile === key);
-                return profile && <li key={key}>{label} · {profile.model} · {profile.available === true
-                  ? "Im Modellkatalog" : profile.available === false ? "Nicht im Modellkatalog" : "Verfügbarkeit unbekannt"}</li>;
+                return profile && <li key={key}>{label} · {st.provider === "ollama" ? "Ollama (lokal)" : "externe API (kostenpflichtig möglich)"} · {profile.model} · {profile.available === true
+                  ? "Im Modellkatalog" : profile.available === false ? "Nicht im Modellkatalog – Aufträge werden abgelehnt" : "Verfügbarkeit unbekannt"}</li>;
               })}
             </ul>}
           </div>

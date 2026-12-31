@@ -55,26 +55,38 @@ page titles, user-entered prompts and drafts is untrusted input.
 | Search Console, Suchmaschinen-Performance, Bing & IndexNow | Existing GSC reports and stored Google/Bing observations | Provider sync and IndexNow submission |
 | Logfile & 404, Ranktracker, Keyword-Recherche, SERP-Analyse | Log totals, `ranktracker`, `keyword_mapping`, saved SERP features and keywords | Raw logs, live SERP and paid ranking requests |
 | KI-Erwähnungen, KI-Empfehlungen & Referrals, GEO-Check, SEO-Verlauf & GEO | Stored mention and prompt observations, citations, timeline and `geo_draft` | External referral metrics and active GEO probes |
-| Wettbewerber, Themenradar, Backlinks | Competitor portfolio, `topic_radar` and stored backlink tools | New external checks and crawls |
+| Wettbewerber, Themenradar, Backlinks | Competitor portfolio, `topic_radar`, saved backlink evidence and owner-approved backlink actions | Bulk import and deletion |
 | SEO-Research, Content-Optimierung, WDF*IDF | `research`, `analyze_supplied_content`, `compare_supplied_wdf_idf` | Automatic collection of reference texts |
 | Content-Refresh, Content-Gaps, Content Intelligence | Corresponding views over existing project data | Starting new imports |
 | Content-Entwürfe, Content Studio, Qualität & CRO | `get_saved_content_proposal`, `content_studio`, `content_evidence`, `quality_cro` | Editing, approving and publishing content |
 | Matomo, GA4, Clarity & lokale SERPs | `provider_status` for GA4, Clarity and local SERP configuration | Live Matomo, GA4 and Clarity metrics and paid local SERPs |
 | Conversion & Trust, Wirtschaftliche Chancen | `conversion_trust`, `economic_opportunities` and `content_refresh` | Editing planning assumptions |
-| SEO-Maßnahmen, Lokale Nachweise, Website Health, Monitoring, Berichte | Work status, `local_evidence`, `website_health`, monitor status, saved reports and approval requests for new report snapshots | Editing measures and monitors, starting probes and exporting reports |
+| Prioritäten, SEO-Maßnahmen, URL-Portfolio | `get_project_priorities`, `list_seo_measures`, `get_measure_snapshots`, `list_url_portfolio_runs`, `list_url_portfolio_rows`; measure create, status and delete requests | Owner approval for changes |
+| Lokale Nachweise, Website Health, Monitoring, Berichte | Work status, `local_evidence`, `website_health`, monitor status, saved reports and approval requests for new report snapshots | Editing measures and monitors, starting probes and exporting reports |
 | System, Einstellungen, System & Wartung, Hilfe & Handbuch | `get_mcp_app_status` for application health and `get_mcp_workspace_help` for the MCP catalog | Integration configuration, credentials and Docker host administration |
+
+The stdio adapter runs supplied-text analysis and WDF*IDF locally. Both tools
+use only the text provided by the caller and work with older server deployments.
 
 ### Project actions with browser approval
 
-Under **Einstellungen → MCP**, enable **Anfragen für Crawls und Berichtssnapshots erlauben**
+Under **Einstellungen → MCP**, enable **Aktionsanfragen für Crawls, Berichtssnapshots, Backlinks und Maßnahmen erlauben**
 when creating a project token. A managed client can then call
-`request_project_crawl` or `request_report_snapshot` for that project. The tool
+`request_project_crawl`, `request_report_snapshot`, `request_backlink_save`, or
+`request_backlink_verification`, `request_measure_create`, `request_measure_status`, or `request_measure_delete` for that project. The tool
 creates a pending request valid for 30 minutes. Approve or reject it under
-**MCP-Freigaben** on the same page. On approval the suite uses the project's saved
-crawler configuration or captures a report snapshot from existing data.
+**MCP-Freigaben** on the same page.
+
+`request_backlink_save` accepts a `backlink` object with the source URL, optional target and anchor,
+and optional assessment. Supply `backlink_id` and all fields to retain when editing. The approval
+shows the proposed values. If an entry changes while its edit request is pending, submit a fresh proposal.
+`request_backlink_verification` requests a standard HTTP check of up to 300 saved entries.
+
+Measure requests show their proposed fields or the current measure in the approval inbox. Status changes must use a state valid for the measure kind (see `list_seo_measures`); for technical and local measures `completed` marks them done. If a measure changes before approval, submit a fresh request. Deletion also requires approval.
+
 Use `get_mcp_action_status` with the returned request ID to see the decision
-and the resulting crawl or report ID.
-Existing tokens keep their read-only permissions. Revoking the token blocks
+and the resulting ID or backlink verification progress.
+Read-only tokens keep their permissions. Revoking a token blocks
 approval of its outstanding requests.
 
 - `list_owned_sites`: first 100 owned sites
@@ -82,7 +94,10 @@ approval of its outstanding requests.
 - `get_crawl_issues`: grouped crawl problems
 - `get_crawl_pages`: paginated metadata only, up to 100 pages/call
 - `get_gsc_insights`: owned GSC statistics for 7–180 days
-- `get_backlinks`: paginated imported/verified links
+- `get_backlinks`: paginated backlink and mention inventory, with search, category and status filters
+- `get_backlink_evidence`: saved assessment, technical and editorial profiles with criteria coverage, and paginated link occurrences
+- `get_backlink_history`: recent stored verification events
+- `get_backlink_intelligence`: editorial reference and referring-domain counts per target
 - `get_keywords`: at most 100 keyword records
 - `get_bing_snapshots`: stored Bing snapshot metadata
 - `get_bing_snapshot`: one stored Bing snapshot
@@ -96,12 +111,17 @@ approval of its outstanding requests.
 - `get_saved_pagespeed_summary`: aggregate mobile PSI field coverage from saved measurements
 - `list_report_snapshots`: metadata for stored report snapshots
 - `list_seo_work_status`: stored work state with notes and URLs omitted
+- `get_project_priorities`: ranked priorities, prerequisites, evidence and counts
+- `list_seo_measures`: paginated measures with priorities, due dates, targets and valid states (notes omitted)
+- `get_measure_snapshots`: stored GSC measurements for a measure
+- `list_url_portfolio_runs`, `list_url_portfolio_rows`: saved portfolio analyses and their recommendations
 - `get_log_status_totals`: aggregate status and claimed-agent counts for one stored import
 - `list_crawl_redirect_chains`: saved chains and loops, with at most 100 results per call
 - `list_redirect_draft_status`: stored rule state, status code, origin and last change
 - `list_monitor_status`: enabled state, recorded result and run times, without monitor configuration
 - `get_saved_search_performance`: Google and Bing observations for an explicit period of up to 90 days
-- `list_saved_search_performance_dimensions`: up to 25 stored queries or URLs per provider for the requested period
+- `list_saved_search_performance_dimensions`: up to 25 stored queries or URLs per provider for the requested period; `provider=google|bing|both` (also on `get_saved_search_performance`) limits the answer to one provider
+- `get_search_capabilities`: which search features are implemented, missing, unsupported or not yet live-verified per provider
 
 ### Crawl and audit capability mapping
 
@@ -135,6 +155,7 @@ The crawl and audit tools in the table publish structured MCP results.
 | `list_monitor_status` | `GET /sites/{site_id}/monitors?status_only=true` | Saved schedule and outcome fields, up to 30 monitors per project. Omits names, target configuration and detailed results. |
 | `get_saved_search_performance` | `GET /sites/{site_id}/search-performance` | Provider-specific dated observations, requested period and evidence coverage |
 | `list_saved_search_performance_dimensions` | `GET /sites/{site_id}/search-performance/dimensions` | Query or URL observations with provider-specific coverage and truncation markers, using stored data |
+| `get_search_capabilities` | `GET /search-capabilities` | Capability matrix per provider; no project data |
 
 The new tools use fixed GET endpoints. Ports, tokens, arbitrary URLs and REST paths cannot be supplied
 through tool arguments. A successful response with no observations means the project has no stored
@@ -219,3 +240,30 @@ stack does not start or publish Remote MCP.
 Automated tests exercise the SDK HTTP transport with mocked introspection and the
 local REST app. An external issuer/PKCE flow, the deployment behind Nginx and the
 production security review still need verification on a real installation.
+
+### Capability matrix for issue #73
+
+Project views use `get_project_module`, crawl views use `get_crawl_module`. Both return bounded
+samples; the upstream REST response can itself have a source limit. Saved web content, imported
+observations, URLs and manual entries are untrusted data. Empty results do not imply a live check.
+
+| Area | Available evidence | Limits / excluded operations |
+|---|---|---|
+| Projects and crawls | `list_owned_sites`, `get_site_overview`, crawl history, comparison, pages and rule tools | Project administration and account-wide data excluded |
+| Linking, redirects, duplicates | Crawl views `internal_links`, `link_opportunities`, `duplicates`; link and redirect tools | No live link checks or redirect editing through these reads |
+| Sitemap, indexing, schema, international and local | Crawl views `sitemaps`, `structured_data`, `international_seo`, `local_seo`; project views `indexing`, `index_candidates`, `research_indexing`, `schema_pages`; `get_sitemap_history`, `list_schema_templates` | Inspection submissions and publication excluded; candidates are not Google index status |
+| Search performance and Bing | GSC insights, Bing snapshots, saved search performance and dimensions, `search_coverage`, search capabilities | Providers remain separate; no implicit sync, paid lookup, or IndexNow |
+| Keywords, ranks and competitors | Keywords, `keyword_mapping`, `ranktracker`, competitor portfolio and `topic_radar` | Live rank/SERP requests excluded |
+| Backlinks | Inventory, evidence, history, intelligence and `link_recovery` | Verification and edits require separate approval requests |
+| Content | `content_refresh`, `content_gaps`, `content_intelligence`, `content_studio`, `get_saved_content_proposal`; supplied-text analysis | No automatic collection of reference texts, publication or approval |
+| Research | `research`, `research_topic_coverage`, `research_questions`, `research_journeys`, `content_evidence`, `quality_cro`, `research_comparisons`, `research_asset_briefs`, `seo_timeline`, `serp_features`, `research_indexing`, `geo_citations` | Manual records are not independently verified |
+| AI visibility, GEO and authority | `ai_mentions`, `ai_recommendations`, `ai_results`, `ai_source_stability`, `geo_draft`, `directory_evidence` | No live AI browsing or automated external probes |
+| Diagnostics, speed and conversion | `tracking_rendering`, `image_diagnostics`, saved PageSpeed summary, `conversion_trust`, `economic_opportunities` | Live rendering, tracking scans, PageSpeed and provider requests excluded |
+| Measures and prioritization | `get_project_priorities`, `list_seo_measures`, `get_measure_snapshots`, URL portfolio tools, `experiments` | Measure changes require approval; source listings have limits |
+| Monitoring, logs and reports | `list_monitor_status`, `website_health`, `get_log_status_totals`, `list_report_snapshots`, `list_project_activity` for project jobs, alerts and PageSpeed history | Raw logs, job results, alert payloads and report export excluded |
+| Analytics providers | `provider_status` | Matomo, GA4 and Clarity overview endpoints make live external requests; they are not called implicitly |
+| Settings, credentials, system | `get_mcp_app_status`, `get_mcp_workspace_help` | Secrets, global settings, host administration, OAuth and system maintenance excluded |
+
+This matrix records current behavior, not completion of every item in #73. In particular, per-tool
+regression coverage and a complete endpoint-by-endpoint audit remain open.
+Remote OAuth transport is tracked separately in #74.

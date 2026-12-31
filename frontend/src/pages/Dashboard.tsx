@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, AlertTriangle, ArrowRight, Bell, CalendarDays, FileText, Globe, Layers, LineChart as TrendIcon, List, Loader2, Plus, RefreshCw } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { AlertCircle, AlertTriangle, ArrowRight, Bell, CalendarDays, FileText, Globe, Layers, LineChart as TrendIcon, List, Loader2, RefreshCw } from "lucide-react";
+import { Link } from "react-router-dom";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis,
 } from "recharts";
 import AreaCards from "../components/AreaCards";
-import { Badge, Button, Card, EmptyState, ErrorBox, PageHeader, ProgressBar, ScoreRing, SeverityBadge, Spinner, Url } from "../components/ui";
+import StartSteps from "../components/StartSteps";
+import { Badge, Card, EmptyState, ErrorBox, PageHeader, ProgressBar, ScoreRing, SeverityBadge, Spinner, Url } from "../components/ui";
 import { api } from "../lib/api";
 import { type Site, useSite } from "../lib/context";
 import { fmtDate, fmtDateTime, fmtInt, fmtPct, SEVERITIES, SEVERITY_COLOR, timeAgo, titleCase } from "../lib/format";
@@ -52,7 +53,7 @@ function SiteCard({ s, selected, onSelect }: { s: Site; selected: boolean; onSel
           <div className="truncate text-xs text-slate-500 dark:text-slate-400">{s.domain}</div>
           <div className="mt-2 flex flex-wrap gap-1">
             {sev ? SEVERITIES.map((k) => (
-              <span key={k} title={`${k} issues`} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <span key={k} title={`Befunde: ${titleCase(k)}`} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: SEVERITY_COLOR[k] }} />{fmtInt(sev[k] ?? 0)}
               </span>
             )) : <span className="text-xs text-slate-500 dark:text-slate-400">Noch kein abgeschlossener Crawl</span>}
@@ -62,9 +63,9 @@ function SiteCard({ s, selected, onSelect }: { s: Site; selected: boolean; onSel
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
         {s.active_crawl ? (
           <Link to="/crawler" onClick={onSelect} className="inline-flex items-center gap-1.5 font-medium text-brand-700 hover:underline dark:text-brand-300">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> crawling…
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> crawlt…
           </Link>
-        ) : <span>Last crawl: {s.last_crawl ? timeAgo(s.last_crawl.finished_at) : "never"}</span>}
+        ) : <span>Letzter Crawl: {s.last_crawl ? timeAgo(s.last_crawl.finished_at) : "nie"}</span>}
         {selected ? <Link to={s.last_crawl ? "/audit" : "/crawler"} className="font-medium text-brand-700 hover:underline dark:text-brand-300">{s.last_crawl ? "Audit öffnen" : "Crawl starten"}</Link>
           : <button onClick={onSelect} className="font-medium text-brand-700 hover:underline dark:text-brand-300">Auswählen</button>}
       </div>
@@ -214,9 +215,25 @@ function Overview({ site }: { site: Site }) {
   );
 }
 
+type RankingCandidate = { id: string; title: string; description: string; target_url: string; ranking: { position: number; impressions: number } };
+function RankingOpportunities({ site }: { site: Site }) {
+  const q = useQuery<{ ranking_opportunities: RankingCandidate[]; prerequisites: { key: string }[] }>({
+    queryKey: ["priorities", site.id], queryFn: () => api.get(`/sites/${site.id}/priorities`, { include_hidden: true }),
+  });
+  return <Card title="Ranking-Chancen & nächste Schritte" description="Messwerte aus der Search Console und konkrete Prüfhinweise. Ein Rankinggewinn ist nicht garantiert."
+    actions={<Link to="/priorities" className={linkClass}>Alle Prioritäten</Link>}>
+    {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : q.data?.ranking_opportunities.length ?
+      <ul className="space-y-4">{q.data.ranking_opportunities.slice(0, 3).map((item) => <li key={item.id} className="border-b border-slate-100 pb-3 last:border-0 dark:border-slate-800">
+        <Link to={`/priorities#ranking-${item.id}`} className={linkClass}>{item.title}</Link>
+        <p className="break-all text-xs text-slate-500">{item.target_url}</p>
+        <p className="text-sm">Position {item.ranking.position} · {fmtInt(item.ranking.impressions)} Impressionen</p>
+        <p className="text-sm text-slate-600 dark:text-slate-300">{item.description}</p>
+      </li>)}</ul> : <p className="text-sm text-slate-600 dark:text-slate-300">{q.data?.prerequisites.some((item) => item.key === "setup:gsc") ? <><Link className={linkClass} to="/search-console">Search Console verbinden oder Query-URL-Daten importieren</Link>, um Ranking-Chancen zu erkennen.</> : "Zurzeit keine offenen Ranking-Chancen in den verfügbaren Daten."}</p>}
+  </Card>;
+}
+
 export default function Dashboard() {
   const { site, setSiteId } = useSite();
-  const navigate = useNavigate();
   const q = useQuery({
     queryKey: ["dashboard"],
     queryFn: () => api.get("/dashboard"),
@@ -227,7 +244,7 @@ export default function Dashboard() {
   });
 
   if (q.isLoading) return <Spinner />;
-  if (q.error) return <><PageHeader title="Übersicht" /><ErrorBox error={q.error} onRetry={() => q.refetch()} /></>;
+  if (q.error) return <><PageHeader title="Start" /><ErrorBox error={q.error} onRetry={() => q.refetch()} /></>;
   const sites: Site[] = q.data.sites;
   const alerts: any[] = q.data.alerts;
   const jobs: any[] = q.data.jobs;
@@ -235,11 +252,8 @@ export default function Dashboard() {
   if (!sites.length) {
     return (
       <>
-        <PageHeader title="Übersicht" description="Überblick über alle Websites, die du beobachtest." />
-        <Card>
-          <EmptyState icon={<Globe className="h-6 w-6" />} title="Erste Website anlegen" description="Lege eine Website an und starte einen Crawl, um hier Score, Befunde und Trends zu sehen."
-            action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => navigate("/sites")}>Website hinzufügen</Button>} />
-        </Card>
+        <PageHeader title="Start" description="Hier beginnt es: fünf Schritte, der erste dauert eine Minute." />
+        <StartSteps />
       </>
     );
   }
@@ -248,13 +262,15 @@ export default function Dashboard() {
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Übersicht</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Start</h1>
           <p className="mt-1 text-sm text-slate-600 sm:text-base dark:text-slate-300">Website-Zustand, wichtigste Befunde und Entwicklung auf einen Blick.</p>
         </div>
         {site?.last_crawl?.finished_at && <span className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><CalendarDays className="h-4 w-4" />Stand: {fmtDate(site.last_crawl.finished_at)}</span>}
       </header>
       <div className="space-y-8">
+        {site && <StartSteps key={site.id} site={site} />}
         {site && <Overview site={site} />}
+        {site && <RankingOpportunities site={site} />}
         {site && <AreaCards site={site} />}
 
         {sites.length > 1 && (
@@ -292,10 +308,10 @@ export default function Dashboard() {
                   <li key={j.id} className="px-4 py-2.5">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{titleCase(j.kind)}</span>
-                      <Badge tone={JOB_TONE[j.status] ?? "gray"}>{j.status}</Badge>
+                      <Badge tone={JOB_TONE[j.status] ?? "gray"}>{titleCase(j.status)}</Badge>
                       <span className="ml-auto whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{timeAgo(j.finished_at ?? j.created_at)}</span>
                     </div>
-                    {j.status === "running" ? <div className="mt-1.5"><ProgressBar value={j.progress ?? 0} label={j.message ?? "Working…"} /></div>
+                    {j.status === "running" ? <div className="mt-1.5"><ProgressBar value={j.progress ?? 0} label={j.message ?? "Läuft…"} /></div>
                       : (j.error || j.message) && <div className={`mt-0.5 break-words text-xs ${j.error ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-slate-400"}`}>{j.error ?? j.message}</div>}
                   </li>
                 ))}

@@ -185,12 +185,15 @@ def _profile_scores(db: Session, crawl: Crawl) -> dict:
 
 
 @router.get("/crawls/{crawl_id}/issues/{rule_id}")
-def issue_detail(crawl_id: int, rule_id: str, page: int = 1, per_page: int = 50, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def issue_detail(crawl_id: int, rule_id: str, q: str | None = Query(None, max_length=200), page: int = 1, per_page: int = 50,
+                 user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     crawl = get_crawl_for(db, user, crawl_id)
     if rule_id not in RULES:
         raise HTTPException(404, "Unknown rule")
     offset, limit = page_params(page, per_page)
     base = select(Issue).where(Issue.crawl_id == crawl.id, Issue.rule_id == rule_id)
+    if q:
+        base = base.where(Issue.url.ilike(f"%{q.strip()}%"))
     total = db.scalar(select(func.count()).select_from(base.subquery()))
     rows = db.scalars(base.order_by(Issue.url).offset(offset).limit(limit)).all()
     return {"rule": rule_dict(rule_id), "total": total, "page": page, "per_page": limit,

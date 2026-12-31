@@ -1,0 +1,164 @@
+"""Priority Center ordering and confirmed workflow tests."""
+from __future__ import annotations
+
+from datetime import date
+
+from app.db import session_scope
+from app.models import Alert, GscRow, Keyword, SeoWorkItem
+from app.services.priority_center import candidate_fingerprint, rank_candidates
+
+
+def _candidate(key: str, **values):
+    return {
+        "key": key,
+        "kind": "audit",
+        "title": key,
+        "description": "Begründung",
+        "urgency": "week",
+        "impact": 1,
+        "business_weight": 1.0,
+        "confidence": "derived",
+        "effort": "medium",
+        "source": {"label": "Quelle", "href": "/audit", "observed_at": None},
+        "evidence": [],
+        "suggested_work": {"kind": "local", "title": key, "notes": "Begründung"},
+        **values,
+    }
+
+
+def test_priority_center_separates_prerequisites_and_uses_explainable_order():
+    prerequisite = _candidate("setup:gsc", prerequisite=True, urgency="setup")
+    quick_weekly = _candidate("content:a", business_weight=1.5, confidence="measured", effort="small")
+    critical = _candidate("audit:server", urgency="now", impact=3, confidence="measured", effort="large")
+    ordinary = _candidate("content:b", business_weight=1.0, confidence="derived", effort="small")
+
+    result = rank_candidates([ordinary, prerequisite, quick_weekly, critical])
+
+    assert [item["key"] for item in result["queue"]] == ["audit:server", "content:a", "content:b"]
+    assert result["recommended"]["key"] == "audit:server"
+    assert [item["key"] for item in result["prerequisites"]] == ["setup:gsc"]
+    assert result["method"]["uses_composite_score"] is False
+
+
+def test_candidate_fingerprint_changes_only_with_material_evidence():
+    base = _candidate("audit:broken", evidence=[{"label": "Betroffene URLs", "value": 3}])
+    same = {**base, "description": "Andere Formulierung"}
+    changed = {**base, "evidence": [{"label": "Betroffene URLs", "value": 4}]}
+
+    assert candidate_fingerprint(base) == candidate_fingerprint(same)
+    assert candidate_fingerprint(base) != candidate_fingerprint(changed)
+
+
+def test_priority_center_api_confirms_once_and_can_snooze_or_restore(client, auth):
+    site = client.post("/api/sites", headers=auth, json={
+        "name": "Prioritäten", "url": "https://priorities.example.org/",
+    }).json()
+    with session_scope() as db:
+        db.add(Alert(site_id=site["id"], severity="critical", title="Website nicht erreichbar",
+                     message="Uptime-Prüfung meldet einen Ausfall", data={"outcome": "unavailable"}))
+
+    path = f"/api/sites/{site['id']}/priorities"
+    result = client.get(path, headers=auth)
+    assert result.status_code == 200, result.text
+    data = result.json()
+    assert data["recommended"]["urgency"] == "now"
+    assert data["prerequisites"][0]["key"] == "setup:crawl"
+
+    candidate = data["recommended"]
+    stale = client.post(path + "/decisions", headers=auth, json={
+        "candidate_id": candidate["id"], "fingerprint": "0" * 24, "action": "accept",
+    })
+    assert stale.status_code == 409
+    body = {"candidate_id": candidate["id"], "fingerprint": candidate["fingerprint"], "action": "accept"}
+    first = client.post(path + "/decisions", headers=auth, json=body)
+    with session_scope() as db:
+        db.query(Alert).filter(Alert.site_id == site["id"]).delete()
+    second = client.post(path + "/decisions", headers=auth, json=body)
+    assert first.status_code == second.status_code == 200
+    assert first.json()["work_item_id"] == second.json()["work_item_id"]
+    with session_scope() as db:
+        assert db.query(SeoWorkItem).filter(SeoWorkItem.site_id == site["id"]).count() == 1
+
+    setup = data["prerequisites"][0]
+    snooze = client.post(path + "/decisions", headers=auth, json={
+        "candidate_id": setup["id"], "fingerprint": setup["fingerprint"],
+        "action": "snooze", "snooze_days": 7,
+    })
+    assert snooze.status_code == 200
+    assert all(item["id"] != setup["id"] for item in client.get(path, headers=auth).json()["prerequisites"])
+    hidden = client.get(path, headers=auth, params={"include_hidden": True}).json()["hidden"]
+    assert hidden[0]["state"] == "snoozed"
+    restored = client.post(path + "/decisions", headers=auth, json={
+        "candidate_id": setup["id"], "fingerprint": setup["fingerprint"], "action": "restore",
+    })
+    assert restored.status_code == 200
+    assert client.get(path, headers=auth).json()["prerequisites"][0]["id"] == setup["id"]
+
+
+def test_ranking_opportunities_use_paired_data_and_existing_workflow(client, auth):
+    site = client.post("/api/sites", headers=auth, json={"name": "Ranking", "url": "https://ranking.example/"}).json()
+    sid = site["id"]
+    url = "https://ranking.example/kueche"
+    with session_scope() as db:
+        db.add(Keyword(site_id=sid, keyword="küche planen", tracked=True))
+        db.add(GscRow(site_id=sid, dataset="query_page", source="api", day=date(2026, 11, 20),
+                      query="küche planen", page=url, clicks=3, impressions=100, position=8))
+        db.add(GscRow(site_id=sid, dataset="query_page", source="csv", day=date(2026, 11, 20),
+                      query="küche planen", page=url, clicks=3, impressions=900, position=8))
+        db.add(GscRow(site_id=sid, dataset="query_page", source="api", day=date(2026, 11, 20),
+                      query="ohne url", page=None, clicks=1, impressions=200, position=8))
+    path = f"/api/sites/{sid}/priorities"
+    response = client.get(path, headers=auth)
+    assert response.status_code == 200, response.text
+    rows = response.json()["ranking_opportunities"]
+    assert len(rows) == 1
+    item = rows[0]
+    assert item["ranking"]["query"] == "küche planen"
+    assert item["ranking"]["impressions"] == 100
+    assert item["target_url"] == url
+    assert item["ranking"]["crawl_found"] is False
+    assert "kein auswertbarer Crawl" in item["description"]
+    payload = {"candidate_id": item["id"], "fingerprint": item["fingerprint"]}
+    no_ai = client.post(path + "/ranking-explanation", headers=auth, json=payload)
+    assert no_ai.status_code == 400
+    assert client.get(path, headers=auth).json()["ranking_opportunities"]
+    bad = client.post(path + "/ranking-explanation", headers=auth, json=payload | {"fingerprint": "0" * 24})
+    assert bad.status_code == 409
+    first = client.post(path + "/decisions", headers=auth, json=payload | {"action": "accept"})
+    second = client.post(path + "/decisions", headers=auth, json=payload | {"action": "accept"})
+    assert first.status_code == second.status_code == 200
+    assert first.json()["work_item_id"] == second.json()["work_item_id"]
+    assert client.get(path, headers=auth).json()["ranking_opportunities"] == []
+
+
+def test_ranking_ai_is_explicit_and_handles_provider_failure(client, auth, monkeypatch):
+    from app.api import integrations
+    from app.integrations import ai
+    from app.services import settings_store
+
+    site = client.post("/api/sites", headers=auth, json={"name": "KI Ranking", "url": "https://ai-ranking.example/"}).json()
+    sid = site["id"]
+    with session_scope() as db:
+        db.add(GscRow(site_id=sid, dataset="query_page", source="api", day=date(2026, 11, 20),
+                      query="küche", page="https://ai-ranking.example/kueche", clicks=1, impressions=100, position=8))
+    calls = []
+    async def available(*args):
+        return None
+    async def complete(cfg, prompt):
+        calls.append(prompt)
+        return ai.Completion(text="Bitte die Suchintention prüfen.")
+    monkeypatch.setattr(settings_store, "get_setting", lambda db, key: {"provider": "ollama", "model": "test"})
+    monkeypatch.setattr(integrations, "_checked_model", available)
+    monkeypatch.setattr(ai, "complete_with_metadata", complete)
+    path = f"/api/sites/{sid}/priorities"
+    item = client.get(path, headers=auth).json()["ranking_opportunities"][0]
+    assert calls == []
+    body = {"candidate_id": item["id"], "fingerprint": item["fingerprint"]}
+    result = client.post(path + "/ranking-explanation", headers=auth, json=body)
+    assert result.status_code == 200 and result.json()["output"] == "Bitte die Suchintention prüfen."
+    assert len(calls) == 1 and "küche" in calls[0]
+    async def failure(cfg, prompt):
+        raise ai.AIError("Anbieter nicht erreichbar")
+    monkeypatch.setattr(ai, "complete_with_metadata", failure)
+    assert client.post(path + "/ranking-explanation", headers=auth, json=body).status_code == 400
+    assert client.get(path, headers=auth).json()["ranking_opportunities"]

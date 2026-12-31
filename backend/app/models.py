@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from .db import Base
@@ -38,6 +38,8 @@ class Site(Base):
     domain: Mapped[str] = mapped_column(String(255), index=True)
     gsc_property: Mapped[str | None] = mapped_column(String(512), nullable=True)
     crawl_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # Editorial weighting terms (places, brand, own business terms); see services/business_value.py.
+    business_profile: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=dict, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     crawls: Mapped[list[Crawl]] = relationship(back_populates="site", cascade="all, delete-orphan", passive_deletes=True)
@@ -85,6 +87,59 @@ class Crawl(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     site: Mapped[Site] = relationship(back_populates="crawls")
+
+
+class UrlPortfolioRun(Base):
+    """Immutable snapshot of one per-URL portfolio evaluation."""
+
+    __tablename__ = "url_portfolio_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    crawl_id: Mapped[int] = mapped_column(ForeignKey("crawls.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    medians: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class UrlPortfolioRow(Base):
+    """One stable URL result belonging to a :class:`UrlPortfolioRun`."""
+
+    __tablename__ = "url_portfolio_rows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("url_portfolio_runs.id", ondelete="CASCADE"), index=True)
+    page_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    work_item_id: Mapped[int | None] = mapped_column(ForeignKey("seo_work_items.id", ondelete="SET NULL"), nullable=True)
+    url: Mapped[str] = mapped_column(String(2048))
+    directory: Mapped[str] = mapped_column(String(500), default="/")
+    page_type: Mapped[str] = mapped_column(String(30), default="page")
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    indexable: Mapped[bool] = mapped_column(Boolean, default=False)
+    age_bucket: Mapped[str] = mapped_column(String(30), default="evergreen_or_unknown")
+    content_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    content_date_source: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    word_count: Mapped[int] = mapped_column(Integer, default=0)
+    inlinks: Mapped[int] = mapped_column(Integer, default=0)
+    gsc_clicks: Mapped[float] = mapped_column(Float, default=0)
+    gsc_impressions: Mapped[float] = mapped_column(Float, default=0)
+    analytics_sessions: Mapped[float | None] = mapped_column(Float, nullable=True)
+    backlinks_live: Mapped[int] = mapped_column(Integer, default=0)
+    backlinks_unverified: Mapped[int] = mapped_column(Integer, default=0)
+    interest: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    scores: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    todo_code: Mapped[str] = mapped_column(String(60))
+    todo: Mapped[str] = mapped_column(String(500))
+    todo_rule: Mapped[int] = mapped_column(Integer)
+    data_complete: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    __table_args__ = (
+        Index("ix_url_portfolio_rows_run_todo", "run_id", "todo_code"),
+        Index("ix_url_portfolio_rows_run_directory", "run_id", "directory"),
+    )
 
 
 class Page(Base):
@@ -235,6 +290,8 @@ class Backlink(Base):
     http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
     first_seen: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_checked: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    assessment: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class Monitor(Base):
@@ -313,9 +370,37 @@ class SeoWorkItem(Base):
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     evidence_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    priority: Mapped[int] = mapped_column(Integer, default=3)  # 1 immediate .. 4 observe
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    priority_reason: Mapped[str] = mapped_column(Text, default="")
+    origin: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    origin_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    origin_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     __table_args__ = (Index("ix_seo_work_items_site_kind", "site_id", "kind"),)
+
+
+class PriorityDecision(Base):
+    """A user's decision about one material version of a priority candidate."""
+
+    __tablename__ = "priority_decisions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    candidate_id: Mapped[str] = mapped_column(String(64))
+    candidate_key: Mapped[str] = mapped_column(String(255))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(20))  # accepted|snoozed|dismissed
+    snoozed_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    work_item_id: Mapped[int | None] = mapped_column(ForeignKey("seo_work_items.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("site_id", "candidate_id", "fingerprint", name="uq_priority_decision_candidate_version"),
+        Index("ix_priority_decisions_site_state", "site_id", "state"),
+    )
 
 
 class SeoPerformanceSnapshot(Base):
@@ -579,3 +664,46 @@ class SearchProviderSnapshot(Base):
     parameters: Mapped[dict[str, Any]] = mapped_column(JSON)
     payload: Mapped[dict[str, Any]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SearchProviderRow(Base):
+    """Normalized provider metrics per period exactly as reported (Bing weeks stay weeks).
+
+    One row per site, provider, dimension, granularity, key and period start; re-imports update it in place.
+    Missing provider values stay NULL and are never read as zero. Google data remains in ``gsc_rows``.
+    """
+    __tablename__ = "search_provider_rows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"))
+    provider: Mapped[str] = mapped_column(String(24))
+    dimension: Mapped[str] = mapped_column(String(10))  # total|query|page
+    granularity: Mapped[str] = mapped_column(String(10))  # day|week
+    key: Mapped[str] = mapped_column(String(2048), default="")
+    key_hash: Mapped[str] = mapped_column(String(64))
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    clicks: Mapped[float | None] = mapped_column(Float, nullable=True)
+    impressions: Mapped[float | None] = mapped_column(Float, nullable=True)
+    position: Mapped[float | None] = mapped_column(Float, nullable=True)
+    snapshot_id: Mapped[int | None] = mapped_column(ForeignKey("search_provider_snapshots.id", ondelete="SET NULL"), nullable=True)
+    imported_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    __table_args__ = (
+        UniqueConstraint("site_id", "provider", "dimension", "granularity", "key_hash", "period_start",
+                         name="uq_search_provider_rows_period"),
+        Index("ix_search_provider_rows_lookup", "site_id", "provider", "dimension", "period_start"),
+    )
+
+
+class QueryIntent(Base):
+    """Site-isolated, provider-specific intent observations (including manual override)."""
+    __tablename__ = "query_intents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    query_key: Mapped[str] = mapped_column(String(700))
+    query_hash: Mapped[str] = mapped_column(String(64))
+    provider: Mapped[str] = mapped_column(String(24))
+    result: Mapped[dict[str, Any]] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    __table_args__ = (
+        UniqueConstraint("site_id", "query_hash", "provider", name="uq_query_intent_site_provider"),
+    )

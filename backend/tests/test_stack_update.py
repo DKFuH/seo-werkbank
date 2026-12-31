@@ -126,3 +126,58 @@ def test_update_rejects_foreign_backup_and_shared_lock_conflict(update_fixture):
         with pytest.raises(mod.DeploymentError, match="holds the lock"):
             mod.run_update(stack, backup_dir, BACKUP_ID, resume=False)
     assert not lock.exists()
+
+
+def test_one_click_update_checks_checkout_before_backup(update_fixture, monkeypatch):
+    mod, stack, backup_dir, commands, _ = update_fixture
+    lock = stack.root / "data" / "maintenance.lock"
+
+    def create_backup():
+        assert lock.is_file()
+        commands.append(("capture",))
+        return BACKUP_ID
+
+    def report(stage):
+        commands.append((stage,))
+
+    result = mod.run_update(stack, backup_dir, None, resume=False, create_backup=create_backup, report=report)
+    assert result.deployed_commit == TARGET
+    assert commands.index(("capture",)) < commands.index(("verify_backup",)) < commands.index(("recovery_image",))
+    assert [cmd[0] for cmd in commands if len(cmd) == 1] == [
+        "preflight", "backup", "capture", "verify_backup", "recovery_image", "download", "build", "deploy", "healthcheck",
+    ]
+
+    commands.clear()
+    mod.run_update(stack, backup_dir, None, resume=False, create_backup=create_backup, report=report)
+    assert ("up_to_date",) in commands and ("capture",) not in commands
+
+    monkeypatch.setattr(mod, "git_output", lambda root, args: "?? docker-compose.vps.yml.bak-20261202-113800")
+    with pytest.raises(mod.DeploymentError, match="dirty Git worktree") as error:
+        mod.run_update(stack, backup_dir, None, resume=False, create_backup=create_backup, report=report)
+    assert error.value.reason == "dirty_worktree"
+    assert ("capture",) not in commands and not lock.exists()
+
+
+def test_old_backup_is_rejected_after_app_image_changes(update_fixture):
+    mod, stack, backup_dir, commands, _ = update_fixture
+    stack.running_image = CANDIDATE
+    with pytest.raises(mod.DeploymentError, match="image does not match") as error:
+        mod.run_update(stack, backup_dir, BACKUP_ID, resume=False)
+    assert error.value.reason == "backup_image_mismatch"
+    assert not any("build" in cmd for cmd in commands)
+
+
+def test_one_click_update_refuses_divergent_checkout_before_stopping_app(update_fixture, monkeypatch):
+    mod, stack, backup_dir, _, _ = update_fixture
+    git_output = mod.git_output
+
+    def git(root, args):
+        if args[:2] == ("merge-base", "--is-ancestor"):
+            raise mod.DeploymentError("Not an ancestor")
+        return git_output(root, args)
+
+    monkeypatch.setattr(mod, "git_output", git)
+    with pytest.raises(mod.DeploymentError) as error:
+        mod.run_update(stack, backup_dir, None, resume=False,
+                       create_backup=lambda: pytest.fail("Backup should not run"))
+    assert error.value.reason == "target_not_fast_forward"

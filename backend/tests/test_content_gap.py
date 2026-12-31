@@ -127,3 +127,19 @@ def test_content_gap_work_item_is_manual_and_host_restricted(client, auth, crawl
     assert created.json()["remote_publication"] is False
     items = client.get(f"/api/sites/{sid}/seo-work", headers=auth).json()["items"]
     assert any(item["id"] == created.json()["id"] and item["kind"] == "content" for item in items)
+
+
+def test_business_profile_api_and_weighted_gap(client, auth, crawled):
+    sid = crawled["site"]["id"]
+    endpoint = f"/api/sites/{sid}/business-profile"
+    assert client.get(endpoint, headers=auth).json() == {"local_terms": [], "brand_terms": [], "priority_terms": []}
+    saved = client.put(endpoint, headers=auth, json={"local_terms": ["Sohren", "sohren"],
+                                                     "priority_terms": ["Küchenstudio"]})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["local_terms"] == ["Sohren"]
+    assert client.get(endpoint, headers=auth).json()["priority_terms"] == ["Küchenstudio"]
+    assert client.put(endpoint, headers=auth, json={"local_terms": ["x"] * 31}).status_code == 422
+    assert client.get(endpoint).status_code == 401
+    gap = client.get(f"/api/sites/{sid}/content-gap", headers=auth,
+                     params={"min_position": 30, "max_position": 4})
+    assert gap.status_code == 422

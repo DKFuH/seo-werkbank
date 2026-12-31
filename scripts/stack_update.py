@@ -10,7 +10,13 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
 
 from backup_integrity import verify_backup
-from deployment_state import DeploymentError, DeploymentState, git_output, read_state, write_state
+from deployment_state import (
+    DeploymentError,
+    DeploymentState,
+    git_output,
+    read_state,
+    write_state,
+)
 
 _COMMIT = re.compile(r"[0-9a-f]{40,64}")
 _IMAGE = re.compile(r"sha256:[0-9a-f]{64}")
@@ -37,7 +43,7 @@ def maintenance_lock(path: Path):
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError as exc:
-        raise DeploymentError("Another maintenance operation holds the lock.") from exc
+        raise DeploymentError("Another maintenance operation holds the lock.", reason="maintenance_locked") from exc
     try:
         with os.fdopen(fd, "w", encoding="ascii") as stream:
             stream.write(f"{os.getpid()}\n")
@@ -121,37 +127,77 @@ class UpdateStack:
 
 
 def run_update(stack: UpdateStack, backup_dir: Path, backup_id: str | None, *, resume: bool,
-               deployment_window: Callable[[], AbstractContextManager[None]] = nullcontext) -> DeploymentState:
+               deployment_window: Callable[[], AbstractContextManager[None]] = nullcontext,
+               create_backup: Callable[[], str] | None = None,
+               report: Callable[[str], None] = lambda _stage: None) -> DeploymentState:
     root = stack.root
+    report("preflight")
     with maintenance_lock(root / "data" / "maintenance.lock"):
         if git_output(root, ("status", "--porcelain")):
-            raise DeploymentError("Refuse update with a dirty Git worktree.")
-        target = inspect_update_target(root)
+            raise DeploymentError("Refuse update with a dirty Git worktree.", reason="dirty_worktree")
+        try:
+            target = inspect_update_target(root)
+        except DeploymentError as exc:
+            raise DeploymentError(str(exc), reason="update_check_failed") from exc
         project, image_tag = stack.config()
         path = state_path(root, project)
         previous = read_state(path)
         if resume:
             if previous is None or previous.phase == "healthy" or previous.target_commit != target or previous.backup_id is None:
-                raise DeploymentError("No matching interrupted update. Verify the running app and choose a recovery plan.")
+                raise DeploymentError("No matching interrupted update. Verify the running app and choose a recovery plan.",
+                                      reason="resume_unavailable")
             backup_id = previous.backup_id
         elif previous is not None and previous.phase != "healthy":
-            raise DeploymentError("An interrupted update exists. Use --resume or inspect rollback --plan.")
+            raise DeploymentError("An interrupted update exists. Use --resume or inspect rollback --plan.",
+                                  reason="recovery_pending")
+        before = git_output(root, ("rev-parse", "HEAD"))
+        running_image, running_health = stack.app()
+        already_deployed = (previous is not None and previous.phase == "healthy" and previous.deployed_commit == target
+                            and running_image == previous.deployed_image_id and running_health == "healthy" and before == target)
+        if create_backup is not None:
+            if resume or backup_id is not None:
+                raise DeploymentError("Automatic backup requires a new update without a supplied backup ID.")
+            if running_health != "healthy":
+                raise DeploymentError("The source app must be healthy before making an update backup.",
+                                      reason="source_unhealthy")
+            try:
+                stack.verify_app(running_image)
+            except DeploymentError as exc:
+                raise DeploymentError("The source app or its database is not ready.", reason="source_unhealthy") from exc
+            if already_deployed:
+                report("up_to_date")
+                return previous
+            try:
+                git_output(root, ("fetch", "--no-tags", "origin", target))
+                git_output(root, ("merge-base", "--is-ancestor", before, target))
+            except DeploymentError as exc:
+                raise DeploymentError("The target commit is unavailable or cannot be fast-forwarded.",
+                                      reason="target_not_fast_forward") from exc
+            report("backup")
+            backup_id = create_backup()
         if backup_id is None:
             raise DeploymentError("A verified backup ID is required.")
+        report("verify_backup")
         verify_backup(backup_dir, backup_id)
         manifest = json.loads((backup_dir / backup_id / "manifest.json").read_text(encoding="utf-8"))
-        running_image, running_health = stack.app()
+        observed_image, running_health = stack.app()
+        if create_backup is not None and (observed_image, running_health) != (running_image, "healthy"):
+            raise DeploymentError("The app did not return healthy on the original image after backup.",
+                                  reason="source_unhealthy")
+        running_image = observed_image
         if manifest.get("project") != project:
-            raise DeploymentError("Backup belongs to a different Compose project.")
+            raise DeploymentError("Backup belongs to a different Compose project.", reason="backup_project_mismatch")
         expected_backup_image = previous.deployed_image_id if resume else running_image
         if manifest.get("app_image_id") != expected_backup_image:
-            raise DeploymentError("Backup image does not match the previous deployment.")
+            raise DeploymentError("Backup image does not match the previous deployment.", reason="backup_image_mismatch")
         if not resume and running_health not in {"healthy", "exited"}:
-            raise DeploymentError("The source app must be healthy or cleanly stopped for maintenance.")
+            raise DeploymentError("The source app must be healthy or cleanly stopped for maintenance.",
+                                  reason="source_unhealthy")
         if resume and running_image not in {previous.deployed_image_id, previous.candidate_image_id}:
-            raise DeploymentError("The running image no longer matches the recorded recovery state.")
-        before = git_output(root, ("rev-parse", "HEAD"))
-        if previous is not None and previous.phase == "healthy" and previous.deployed_commit == target and running_image == previous.deployed_image_id and running_health == "healthy" and before == target:
+            raise DeploymentError("The running image no longer matches the recorded recovery state.",
+                                  reason="recovery_image_mismatch")
+        if already_deployed and running_image == previous.deployed_image_id and running_health == "healthy":
+            report("up_to_date")
             return previous
         state = previous if resume else DeploymentState(
             deployed_commit=previous.deployed_commit if previous and previous.deployed_image_id == running_image else "",
@@ -160,19 +206,26 @@ def run_update(stack: UpdateStack, backup_dir: Path, backup_id: str | None, *, r
         recovery_tag = recovery_image_tag(expected_backup_image)
         if recovery_tag is None:
             raise DeploymentError("The previous app image ID is invalid.")
-        state.recovery_image_id = expected_backup_image
         try:
+            report("recovery_image")
             # Keep the original local image available when Compose replaces its deployment tag.
             stack.run(["docker", "image", "tag", expected_backup_image, recovery_tag], "Pin the previous app image for recovery")
+            state.recovery_image_id = expected_backup_image
             write_state(path, state)
-            # Fetch the observed branch without assuming a second remote lookup returns the same commit.
-            git_output(root, ("fetch", "--no-tags", "origin", target))
-            git_output(root, ("merge-base", "--is-ancestor", before, target))
+            report("download")
+            if create_backup is None:
+                # Fetch the observed branch without assuming a second remote lookup returns the same commit.
+                git_output(root, ("fetch", "--no-tags", "origin", target))
+                git_output(root, ("merge-base", "--is-ancestor", before, target))
+            if git_output(root, ("status", "--porcelain")):
+                raise DeploymentError("Refuse update with a dirty Git worktree.", reason="dirty_worktree")
             git_output(root, ("merge", "--ff-only", target))
             if git_output(root, ("rev-parse", "HEAD")) != target:
                 raise DeploymentError("The checked-out commit does not match the verified target.")
             if stack.config() != (project, image_tag):
-                raise DeploymentError("The app image tag or Compose project changed. Inspect the new configuration before deploying.")
+                raise DeploymentError("The app image tag or Compose project changed. Inspect the new configuration before deploying.",
+                                      reason="compose_changed")
+            report("build")
             if not state.candidate_image_id:
                 stack.run([*stack.compose, "build", "--build-arg", f"SEO_BUILD_REVISION={target}", "app"], "Build candidate image")
                 state.candidate_image_id = stack.image_id(image_tag, target)
@@ -184,10 +237,12 @@ def run_update(stack: UpdateStack, backup_dir: Path, backup_id: str | None, *, r
             write_state(path, state)
             running_image, running_health = stack.app()
             redeploy = running_image != state.candidate_image_id or running_health != "healthy"
+            report("deploy")
             with deployment_window() if redeploy else nullcontext():
                 if redeploy:
                     stack.run([*stack.compose, "up", "-d", "--no-build", "--no-deps", "--force-recreate",
                                "--wait", "--wait-timeout", "120", "app"], "Deploy the candidate app")
+                report("healthcheck")
                 state.phase = "verifying"
                 write_state(path, state)
                 stack.verify_app(state.candidate_image_id)

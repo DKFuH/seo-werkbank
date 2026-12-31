@@ -6,6 +6,10 @@ Die Kurzfassung steht in der [README](../README.md); Bedienung erklärt das [Ben
 
 ## Neue SEO-Operations-Werkzeuge
 
+- **Search Intent Intelligence** (Ranktracker → Suchintention): gemeinsame Keyword-/GSC-/Bing-Inventarliste, DE/EN-Regeln, optionaler DataForSEO-Abruf mit expliziter Kostenfreigabe, getrennte Ergebnisse und manuelle Korrektur ([Details](SEARCH_INTENT.md)).
+
+- **Ranking-Chancen & nächste Schritte** (Dashboard und Prioritäten-Center): Search-Console-Query-URL-Paare und optional Crawl-Befunde liefern regelbasierte Prüfhinweise. Eine KI-Erklärung kann je Vorschlag ausdrücklich angefordert werden; die Maßnahmenübernahme bleibt manuell. Ohne KI sind die Vorschläge weiterhin verfügbar.
+- **Prioritäten-Center** (`/priorities`): verbindet gespeicherte Monitoring-, Audit-, Rank-, GSC- und URL-Portfolio-Signale zu einer erklärbaren Reihenfolge. Voraussetzungen sind getrennt; Maßnahmen entstehen nur nach Bestätigung.
 - **Bing & IndexNow** (`/bing`): Bing-Webmaster-Daten und URL-Meldungen per IndexNow, getrennt von Google ([Details](BING_INDEXNOW.md)).
 - **Audit-Profile** (Site-Audit): jede Regel mit Herkunft (technisch, Google-Empfehlung, Heuristik, GEO-Hypothese) und getrennte Scores für Google, Bing, Brave und GEO ([Details](AUDIT_PROVENANCE.md)).
 - **Weiterleitungen** (`/redirects`): Vorschläge, Simulation, menschliche Freigabe, Apache-/Nginx-/CSV-Konfigurationsexporte ([Details](REDIRECTS.md)).
@@ -55,10 +59,13 @@ Exporten und Fehlerbehebung.
   mit dem letzten Crawl, inklusive indexierbarer Seiten ohne Besuch.
 - **Content-Refresh** (`/content-refresh`): GSC-Query-URL-Chancen, redaktionelle Prüfhinweise und kopierbare Briefings;
   keine automatische Veröffentlichung. Details: [Content-Refresh](CONTENT_REFRESH.md).
+- **URL-Portfolio** (`/url-portfolio`): Crawl-, GSC-, optionale Matomo-/GA4- und Backlinkdaten pro URL zusammenführen,
+  gegen Website-, Verzeichnis- oder Seitentyp-Mediane bewerten und als vorsichtige Prüf-To-dos exportieren oder in eine
+  SEO-Maßnahme überführen. Fehlende Analytics- oder Backlinkdaten werden offengelegt und nicht als gemessene Null erfunden.
 - **Wirtschaftliche SEO-Chancen** (`/opportunity-value`): Nutzerdefinierte Lead-, Abschluss- und DB-Annahmen
   sowie manuelle Seitenrelevanz; Szenarien, keine Umsatzprognosen.
 - **SEO-Maßnahmen** (`/seo-work`): manuelles Tracking für redaktionelle Inhalte, Bewertungen,
-  Veröffentlichungen, lokale SEO-Maßnahmen und Wettbewerbsbeobachtungen, GSC-Vergleichsmessungen.
+  technische und lokale SEO-Maßnahmen sowie Wettbewerbsbeobachtungen, inklusive Priorität, Fälligkeit und GSC-Vergleichsmessungen.
   Details: [SEO-Maßnahmen](SEO_WORKFLOW.md).
 - **Linkkontext** (`/internal-links`): zu bestehenden internen Linkchancen eine echte Textpassage der Quellseite und ein
   Ankervorschlag; keine automatische Linksetzung.

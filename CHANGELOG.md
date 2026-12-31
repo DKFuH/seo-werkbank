@@ -3,9 +3,64 @@
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] - SEO-Werkbank
+## [Unreleased]
+
+## [0.6.0] - 2026-12-30
+
+Datenbankmigration `0023`; vor dem Update sichern.
+
+- Oberfläche: kurze Navigation mit Bereichen und Seitensuche (Strg+K), filterbare Listen, geführter Start in fünf Schritten.
+- Security: jsdom 29 (parse5, nur Testumgebung); dokumentierte Ausnahme für eine nicht erreichbare Pillow-Meldung.
+- Kannibalisierung: Search Console, Content Intelligence und Bing nutzen dieselbe Regel (je URL mindestens 15 % und 20 Impressionen). Klicks und Position je URL sichtbar; Fälle mit einer URL in den Top 3 sind als „Beobachten“ markiert.
+- Search Intent Intelligence: mandantengetrennte Keyword-/GSC-/Bing-Klassifizierung mit kostenlosen DE/EN-Regeln, optionalem DataForSEO Search Intent API, 90-Tage-Cache, manuellem Override und Intent-Filtern im Ranktracker. Migration 0023. Kein automatischer kostenpflichtiger Abruf.
+
+## [0.5.0] - 2026-12-22 - SEO-Werkbank
+
+Erste eigenständige Version der SEO-Werkbank seit dem Fork von OpenSEOSuite 0.1.0. Sie fasst rund 190 Commits zusammen: Prioritäten-Center, URL-Portfolio, Business-Gewichtung und Content-Aufgaben mit automatischer Wirkungsmessung, Google/Bing-Parität, MCP-Server mit bestätigungspflichtigen Aktionen, Docker-Wartung mit geprüftem Backup sowie überarbeitete KI-Funktionen. Datenbankmigrationen laufen bis `0022`; Updates sichern vorher per Wartungsfunktion.
+
 
 - Optional Linux Docker overlay for JavaScript rendering with Playwright and sandboxed Chromium.
+
+### Added (Business-Gewichtung und Content-Aufgaben)
+- Content-Refresh und Content-Gap berücksichtigen eine Geschäftsgewichtung der Seiten und Themen.
+- Aus einem Refresh-Befund entsteht eine Content-Aufgabe mit automatischer Messung nach 14, 28 und 56 Tagen.
+- Optionaler KI-Entwurf für Content-Aufgaben; er durchläuft unverändert die menschliche Freigabe.
+
+### Added (Prioritäten-Center)
+- Eigenständiger, regelbasierter Arbeitsbereich bündelt Monitoring, Audit, Rank-, GSC- und URL-Portfolio-Signale zu einer nachvollziehbaren nächsten Handlung.
+- Voraussetzungen bleiben getrennt von SEO-Problemen; Vorschläge können 7/30 Tage erinnert, begründet ausgeblendet oder wiederhergestellt werden.
+- Erst eine ausdrückliche Bestätigung erzeugt idempotent eine priorisierte SEO-Maßnahme mit Fälligkeit und Herkunft (Migration `0022`).
+
+### Added (URL-Portfolio)
+- Persistierte URL-Portfolio-Läufe (Migration `0021`) verbinden Crawl-, GSC-, optionale Matomo-/GA4- und Backlinkdaten je URL.
+- Transparente Website-, Verzeichnis- und Seitentyp-Mediane, Content-/Performance-Score beziehungsweise GSC-Fallback ohne erfundene Analytics-Werte.
+- Priorisierte Prüf-To-dos, CSV-/Excel-Export und idempotente Übergabe an SEO-Maßnahmen; keine automatische Löschung, Weiterleitung, Noindex-Änderung oder Veröffentlichung.
+- Der Crawler speichert sichtbare und strukturierte Datums-Kandidaten samt Quelle für künftige Aktualitätsbewertungen.
+
+### Added (Google/Bing-Parität, #77)
+- Normalisierte Bing-Historie (`search_provider_rows`, Migration `0019`): Import aus Snapshots ist idempotent, der neuere Snapshot gewinnt, Konflikte werden gezählt, fehlende Werte bleiben leer. Wochenwerte bleiben Wochen.
+- Monitor-Art `bing` für den geplanten Abruf; Drosselung und erschöpftes Kontingent werden als eigener Fehler erkannt und gemeldet.
+- Ansicht „Gesamt“ (Summe über gemeinsam abgedeckte Tage, keine Position), Abdeckung je Anbieter und eine Funktionsmatrix in Code, API, MCP und Doku.
+- MCP: `provider=google|bing|both` für gespeicherte Search-Performance, neues Werkzeug `get_search_capabilities`. Ranktracking akzeptiert `engine=bing`.
+
+### Changed (SEO-Assistent, #68)
+- Quellen-IDs `[S#]` im Projektkontext; Antworten werden auf Zahlen ohne Beleg und unbekannte Quellen geprüft und im UI gewarnt.
+- Nicht vertrauenswürdige Daten stehen in einer Nonce-geschützten Umrahmung; die Nutzernotiz gehört dazu.
+- Strukturierte Kürzung auf das Kontextfenster statt Schnitt mitten im JSON; Ollama erhält `num_ctx` (`SEO_AI_CONTEXT_TOKENS`).
+
+### Changed (KI-Streaming, #70)
+- Bei Abbruch, Zeitlimit, Anbieterfehler, Strom ohne Abschluss oder Serverneustart bleibt die bisherige Teilantwort als unvollständig markiert erhalten (`stop_reason`).
+- Lehnt ein Anbieter Streaming vor dem ersten Token ab, folgt einmalig dieselbe Anfrage ohne Streaming (`streaming_fallback`).
+- KI-Aufträge und der Gesprächsverlauf des Assistenten überstehen ein Neuladen des Tabs; `GET /jobs/{id}` wird nicht zwischengespeichert.
+
+### Changed (KI-Modellprofile, #72)
+- KI-Aufträge mit einem Modell, das der Anbieterkatalog nicht führt, werden vor dem Start abgelehnt; kein Ersatzmodell, kein Ersatzanbieter.
+- Eigenes Parallelitätslimit für alle KI-Aufrufe (`SEO_MAX_CONCURRENT_AI_JOBS`, Standard 1); `/ai/run` antwortet bei Überlast mit 429.
+- Ergebnisse externer APIs tragen einen Abrechnungshinweis; die Einstellungen zeigen je Profil Anbieter und Modell.
+
+### Changed (KI-Antwortbudget, #71)
+- Technische KI-Aufgaben nutzen standardmäßig Temperatur 0,15 und 500 Ausgabetoken; leere Werte übernehmen weiter die allgemeinen Einstellungen.
+- `scripts/ai_profile_eval.py` vergleicht Budgets und Modellprofile reproduzierbar an echten Befunden (Dauer, Abschneiden, Länge, Zahlen ohne Beleg).
 
 ### Added (Bing Webmaster intelligence)
 - Site-scoped, allowlisted Bing read operations for traffic, pages, query/URL mappings, URL information, sitemaps,

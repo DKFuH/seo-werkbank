@@ -23,24 +23,41 @@ Sources: https://learn.microsoft.com/en-us/bingwebmaster/ and https://learn.micr
   [GetPageStats](https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi.getpagestats?view=bing-webmaster-dotnet)).
   Missing rows in a provider’s selection do not establish absence from that search engine.
 
+- Normalized Bing history in `search_provider_rows` (migration `0019`), keyed by site, provider, dimension, granularity,
+  key hash and period start. Imports from snapshots are idempotent; a row from a newer snapshot is never overwritten by an
+  older one; conflicting values inside one snapshot are skipped and counted; missing values stay NULL. Traffic is stored per
+  day, query and page statistics as weeks, never split into days. `POST /bing/history/rebuild` rebuilds without API calls.
+- Scheduled import through the `bing` monitor kind. HTTP 429 and throttling/quota error codes raise `BingQuotaError`; the
+  monitor keeps `last_attempt_at`, `last_success_at` and `last_error`.
+- Combined view: clicks and impressions summed only over days both providers cover with complete values, CTR from the
+  sums, no position. Incompatible or empty periods return a reason instead of numbers.
+
 ## Capability matrix for #77
 
-This is the implementation baseline on `main` at `69efee6`. “Implemented” means a repository path exists.
-“Missing” means no corresponding integration was identified in this baseline. “Not exposed” refers to the
-current adapter contract. Live access, response shape and account-level coverage remain unverified
-in this audit for both providers.
+Generated from `backend/app/services/search_capabilities.py` (also served as `GET /api/search-capabilities` and the MCP tool
+`get_search_capabilities`). A test keeps this table and the code in sync. `unverified_live` means implemented and tested
+against mocked or recorded responses, but not confirmed with authorized live provider data.
 
-| Capability | Google Search Console | Bing Webmaster | Gap for a shared workspace |
-|---|---|---|---|
-| Performance and historical coverage | Implemented daily Search Analytics datasets, saved rows, insights and CSV import in [GSC integration](../backend/app/integrations/gsc.py). | Implemented site traffic, query and page reads with provider-scoped snapshots in [Bing API](../backend/app/api/bing.py). Missing normalized scheduled history. | Expose timestamps, complete windows and coverage separately. Preserve Bing week buckets. |
-| Device and country | Implemented device, country and query/device datasets. GSC portfolio exposes device filters. | Not exposed by the current [Bing reader](../backend/app/integrations/bing.py). | Disable unavailable filters per provider and leave support pending live verification. |
-| Query and URL drill-down | Implemented query/page facts and paginated keyword queries in [GSC portfolio](../backend/app/api/rank_gsc.py). | Implemented bounded query-to-page and page-to-query reads. | Compare shared and exclusive rows without interpreting a missing row as zero or confirmed absence. |
-| Opportunities, top 3 and ranks | Implemented GSC keyword portfolio and separate [tracked observations](../backend/app/api/rank_tracking.py). | Implemented impression-weighted positions in the adapter. Missing Bing-backed portfolio and tracked observations. | Keep average search position and discrete SERP rank separate, and never average positions across providers. |
-| Content gaps, decay and cannibalization indicators | Implemented from stored data in [Content Gap](../backend/app/api/content_gap.py) and [Content Intelligence](../backend/app/api/content_intelligence.py). | Implemented bounded page-query gap and temporal analysis in [Bing content analysis](../backend/app/services/bing_content.py). | Reuse existing calculations. Surface the different sample and time coverage in shared views. |
-| Topic radar | The existing competitor topic radar uses crawl evidence. | Missing Bing performance integration. | Identify crawl-derived topics separately from provider-derived opportunities. |
-| Index status, sitemaps and crawl stats | Implemented URL Inspection batches and sitemap history in [Index Intelligence](../backend/app/api/index_intelligence.py). Crawl-stats feed not exposed by the local GSC adapter. | Implemented URL info, feed inventory and crawl-stats reads. Missing equivalent stored inspection and sitemap history workflows. | Show provider-specific fields and retain source and observation date. |
-| Backlinks | No GSC Links report adapter in this baseline. Existing backlink inventory is a separate capability. | Implemented link-count and URL-links reads. Completeness unverified. | Describe bounded evidence and keep imported backlinks distinct from provider rows. |
-| Reporting, monitoring and MCP | Implemented GSC insights in [MCP](../backend/app/mcp_server.py). Existing reporting and alerts are feature-specific. | Implemented saved-snapshot reads in MCP. Missing unified provider-aware reports, alerts and scheduled performance import. | Carry provider and coverage into both reports and tool responses. |
+<!-- capabilities:start -->
+| Funktion | Google Search Console | Bing Webmaster |
+|---|---|---|
+| Performance (Klicks, Impressionen) | `implemented`: Tägliche Search-Analytics-Daten, API-Sync und CSV-Import. | `unverified_live`: Tageswerte aus GetRankAndTrafficStats, als normalisierte Historie gespeichert. |
+| Geplanter historischer Import | `implemented`: Monitor „gsc“ synchronisiert regelmäßig. | `unverified_live`: Monitor „bing“ speichert Snapshots und importiert sie idempotent. |
+| Geräte und Länder | `implemented`: Datasets device und country. | `unsupported`: Nicht Teil der dokumentierten Bing-Webmaster-JSON-Operationen. |
+| Query-/URL-Zuordnung | `implemented`: Dataset query_page. | `unverified_live`: Begrenzte Query-zu-Seite- und Seite-zu-Query-Abfragen. |
+| Chancen und Top 3 | `implemented`: Keyword-Portfolio aus gespeicherten GSC-Daten. | `missing`: Bing-Historie ist noch nicht an das Keyword-Portfolio angebunden. |
+| Ranktracking (Beobachtungen) | `implemented`: Manuelle und importierte Beobachtungen. | `implemented`: Manuelle und importierte Beobachtungen mit engine=bing. |
+| Content-Gap | `implemented`: Aus gespeicherten GSC-Daten. | `missing`: Hängt noch fest an gsc_rows. |
+| Content-Decay | `implemented`: Content Intelligence über GSC-Zeiträume. | `unverified_live`: Nur begrenzte Stichprobe in der Bing-Inhaltsanalyse. |
+| Kannibalisierung | `implemented`: Content Intelligence über Query-/URL-Paare. | `unverified_live`: Nur begrenzte Stichprobe in der Bing-Inhaltsanalyse. |
+| Themenradar | `missing`: Themenradar nutzt Crawl-Daten, keine Anbieterdaten. | `missing`: Themenradar nutzt Crawl-Daten, keine Anbieterdaten. |
+| Indexstatus | `implemented`: URL-Inspection-Batches mit Verlauf. | `unverified_live`: GetUrlInfo als Einzelabfrage, ohne gespeicherten Verlauf. |
+| Sitemaps | `implemented`: Sitemap-Verlauf in Index Intelligence. | `unverified_live`: Feed-Liste als Einzelabfrage. |
+| Crawl-Statistik | `unsupported`: Die Search Console API bietet keine Crawl-Statistik. | `unverified_live`: GetCrawlStats im Überblick. |
+| Backlinks | `unsupported`: Die Search Console API bietet den Links-Bericht nicht an. | `unverified_live`: Linkanzahl und verlinkende URLs, Vollständigkeit unbestätigt. |
+| Monitoring und Alerts | `implemented`: Positionsänderungen gespeicherter Keywords. | `implemented`: Sync-Fehler und Kontingentgrenzen als Alert; keine Positionsalerts. |
+| Gemeinsame Ansicht (Summe) | `implemented`: Klicks und Impressionen über gemeinsam abgedeckte Tage, keine Position. | `implemented`: Klicks und Impressionen über gemeinsam abgedeckte Tage, keine Position. |
+<!-- capabilities:end -->
 
 ### Implementation order
 
@@ -56,7 +73,7 @@ in this audit for both providers.
 
 ## Remaining acceptance gates
 1. Verify each JSON/HTTP operation, quota and response schema against authorized live responses; record unavailable capabilities separately.
-2. Introduce provider-specific normalized query/page/day facts and idempotent scheduled import; never combine positions across engines.
+2. Done for Bing (`search_provider_rows`, monitor `bing`); still open: provider filters in content intelligence, content gap, reporting and alerts.
 3. Extend historical analysis beyond bounded on-demand samples while preserving per-series coverage evidence.
 4. Verify keyword research and backlink coverage live; distinguish absence in a limited export from confirmed lost link.
 5. Index inspection, crawl issues and sitemap inventory with Bing-specific semantics.
