@@ -13,13 +13,11 @@ from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db, session_scope
-from ..integrations import matomo as mt
 from ..jobs import JobContext, jobs
 from ..models import Backlink, Crawl, GscRow, Page, SeoWorkItem, Site, UrlPortfolioRow, UrlPortfolioRun, User, utcnow
 from ..reports.exports import to_csv, to_xlsx
 from ..security.auth import current_user, get_site_for
-from ..services import external_intelligence as ext
-from ..services.settings_store import get_setting
+from ..services.page_traffic import load_analytics
 from ..services.url_portfolio import build_url_portfolio
 from .deps import download, latest_crawl, page_params
 
@@ -93,35 +91,6 @@ def _load_backlinks(db: Session, site_id: int) -> tuple[dict[str, dict], bool]:
              for url, values in grouped.items()}, total > 0)
 
 
-async def _load_analytics(owner_id: int, site_id: int, site_url: str, source: str, days: int) -> tuple[dict[str, float] | None, dict]:
-    with session_scope() as db:
-        matomo_settings = get_setting(db, "matomo")
-        ga4_settings = ext.config(db, "ga4", owner_id, site_id)
-    matomo_ready = bool(matomo_settings.get("url") and matomo_settings.get("token_auth"))
-    ga4_ready = all(ga4_settings.get(key) for key in ("property_id", "client_email", "private_key"))
-    selected = source
-    if source == "auto":
-        selected = "matomo" if matomo_ready else "ga4" if ga4_ready else "none"
-    if selected == "none":
-        return None, {"source": "none", "available": False, "days": days}
-    try:
-        if selected == "matomo":
-            if not matomo_ready:
-                raise ValueError("Matomo ist nicht konfiguriert")
-            matomo_site = mt.match_site(await mt.sites(matomo_settings), site_url)
-            if matomo_site is None:
-                raise ValueError("Keine Matomo-Website mit gleicher Domain gefunden")
-            data = await mt.overview(matomo_settings, matomo_site, days)
-            values = {row["url"]: float(row.get("entries") or 0) for row in data.get("pages", [])}
-        else:
-            if not ga4_ready:
-                raise ValueError("GA4 ist nicht konfiguriert")
-            values = await ext.ga4_landing_pages(ga4_settings, site_url=site_url, days=days)
-        return values, {"source": selected, "available": True, "days": days, "rows": len(values)}
-    except (ValueError, mt.MatomoError, ext.ProviderError) as exc:
-        return None, {"source": selected, "available": False, "days": days, "warning": str(exc)}
-
-
 async def _execute_run(run_id: int, owner_id: int, ctx: JobContext) -> dict:
     try:
         with session_scope() as db:
@@ -138,8 +107,8 @@ async def _execute_run(run_id: int, owner_id: int, ctx: JobContext) -> dict:
             site_url = site.url
             config = dict(run.config)
         ctx.update(0.25, "Crawl-, GSC- und Backlinkdaten geladen", force=True)
-        analytics, analytics_meta = await _load_analytics(owner_id, run.site_id, site_url,
-                                                          config["analytics_source"], int(config["analytics_days"]))
+        analytics, analytics_meta = await load_analytics(owner_id, run.site_id, site_url,
+                                                         config["analytics_source"], int(config["analytics_days"]))
         ctx.update(0.55, "URL-Kennzahlen werden bewertet", force=True)
         result = build_url_portfolio(pages, gsc, analytics, backlinks,
                                      backlink_coverage=backlink_coverage)
