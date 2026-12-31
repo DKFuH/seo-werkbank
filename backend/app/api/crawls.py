@@ -394,11 +394,31 @@ def compare_crawls(crawl_id: int, other_id: int, url_limit: int = Query(500, ge=
         raise HTTPException(400, "Die Crawls gehören zu verschiedenen Websites")
     ua = set(db.scalars(select(Page.url).where(Page.crawl_id == a.id)))
     ub = set(db.scalars(select(Page.url).where(Page.crawl_id == b.id)))
+    # Compare only pages observed in both crawls; absent or blocked pages are not inferred.
+    fields = (Page.url, Page.status_code, Page.blocked_by_robots, Page.is_html, Page.canonical, Page.redirect_to,
+              Page.indexable, Page.indexability_reason)
+    observed = {}
+    for crawl in (a, b):
+        observed[crawl.id] = {row.url: row for row in db.execute(select(*fields).where(Page.crawl_id == crawl.id))}
+    changes = {key: [] for key in ("canonical", "redirect", "indexability")}
+    for url in sorted(ua & ub):
+        current, previous = observed[a.id][url], observed[b.id][url]
+        if current.status_code is None or previous.status_code is None or current.blocked_by_robots or previous.blocked_by_robots:
+            continue
+        for key, field in (("canonical", "canonical"), ("redirect", "redirect_to")):
+            if key == "canonical" and not (current.is_html and previous.is_html):
+                continue
+            if getattr(current, field) != getattr(previous, field):
+                changes[key].append({"url": url, "previous": getattr(previous, field), "current": getattr(current, field)})
+        if current.indexable != previous.indexable:
+            changes["indexability"].append({"url": url, "previous": previous.indexability_reason or ("indexierbar" if previous.indexable else "nicht indexierbar"),
+                                           "current": current.indexability_reason or ("indexierbar" if current.indexable else "nicht indexierbar")})
+    page_changes = {key: {"count": len(rows), "items": rows[:url_limit]} for key, rows in changes.items()}
     ra, rb = (a.stats or {}).get("issues_by_rule", {}), (b.stats or {}).get("issues_by_rule", {})
     rules = sorted(set(ra) | set(rb), key=lambda r: SEVERITIES.index(RULES[r].severity) if r in RULES else 9)
     return {"current": crawl_out(a), "previous": crawl_out(b), "score_change": None if a.score is None or b.score is None else round(a.score - b.score, 1),
             "urls_added": sorted(ua - ub)[:url_limit], "urls_removed": sorted(ub - ua)[:url_limit],
-            "added_count": len(ua - ub), "removed_count": len(ub - ua),
+            "added_count": len(ua - ub), "removed_count": len(ub - ua), "page_changes": page_changes,
             "issues": [{**rule_dict(r), "current": ra.get(r, 0), "previous": rb.get(r, 0), "change": ra.get(r, 0) - rb.get(r, 0)} for r in rules if r in RULES]}
 
 
@@ -531,6 +551,7 @@ def _dataset(db: Session, crawl: Crawl, dataset: str, limit: int = 200_000) -> l
                           .order_by(_SEV_ORDER, Issue.rule_id, Issue.url).limit(limit)).all()
         prov = {r: rule_dict(r) for r in RULES}
         return [{"severity": s, "category": c, "issue": RULES[r].title if r in RULES else r,
+                 "rule_origin": prov[r]["rule_origin_label"] if r in prov else "",
                  "classification": prov[r]["classification_label"] if r in prov else "",
                  "profiles": ", ".join(prov[r]["profiles"]) if r in prov else "", "url": u, "details": d,
                  "recommended_fix": RULES[r].fix if r in RULES else ""} for s, c, r, u, d in rows]

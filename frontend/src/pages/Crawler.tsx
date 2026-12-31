@@ -54,6 +54,7 @@ export function CrawlConfigForm({ value, onChange, advanced = false }: { value: 
         {advanced && num("retries", "Wiederholungen", "Wiederholungen bei Fehlern (0–5).", 0, 5)}
         {advanced && num("max_external_links", "Max. externe Links", "Externe Links für die Statusprüfung (0–20000).", 0, 20000)}
         {advanced && num("max_images", "Max. Bilder", "Bilder für die Statusprüfung (0–5000).", 0, 5000)}
+        {advanced && num("max_resources", "Max. CSS-/JS-Dateien", "Höchstens so viele verschiedene Ressourcen prüfen (0–5000, Standard 300).", 0, 5000)}
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {flag("respect_robots", "robots.txt beachten", "Für Crawler gesperrte URLs auslassen.")}
@@ -62,6 +63,7 @@ export function CrawlConfigForm({ value, onChange, advanced = false }: { value: 
         {flag("follow_nofollow", "nofollow-Links folgen", "Auch Links mit rel=nofollow crawlen.")}
         {flag("check_external_links", "Externe Links prüfen", "Ausgehende Links abrufen, um defekte zu finden.")}
         {flag("check_images", "Bilder prüfen", "Bilder abrufen, um defekte oder zu große Dateien zu finden.")}
+        <Checkbox label="CSS und JavaScript prüfen" hint="Bis zu 300 verschiedene Dateien auf HTTP-Fehler und Weiterleitungen prüfen; externe Dateien werden ebenfalls angefragt." checked={value.check_resources ?? true} onChange={(v) => set("check_resources", v)} />
         {flag("render_js", "JavaScript rendern", "Braucht Playwright auf dem Server. Deutlich langsamer.")}
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -549,6 +551,7 @@ export default function Crawler() {
               {inspected && <CrawlStatusBadge status={inspected.status} />}
               <span className="text-xs text-slate-500 dark:text-slate-400">{fmtInt(inspected?.pages_crawled)} URLs · {fmtDateTime(inspected?.finished_at ?? inspected?.created_at)}</span>
             </div>
+            {stats.site_checks?.resources?.enabled && <Notice>CSS-/JS-Ressourcen ausgewählt: {fmtInt(stats.site_checks.resources.selected)} · Nicht überprüfbar: {fmtInt(stats.site_checks.resources.unverified)}{stats.site_checks.resources.limit_reached ? " · Ein Ressourcenlimit wurde erreicht; weitere Dateien wurden nicht geprüft." : ""}</Notice>}
             {stats.limit_reached && (
               <div className="mb-3"><Notice tone="warn">Dieser Crawl hat am URL-Limit gestoppt, Teile der Website fehlen. Für vollständige Abdeckung „Max. URLs“ in den Optionen erhöhen.</Notice></div>
             )}

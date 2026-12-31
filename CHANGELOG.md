@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Website-Audit: CSS- und JavaScript-Ressourcen, HTTP-Verlinkungen, mehrfache Sitemap-URLs und weitere Indexierungs- und Linkhinweise; Crawlvergleich zeigt Änderungen an Canonical, Weiterleitung und Indexierbarkeit. Neue Regeln sind SEO-Erfahrungswerte.
+
+- Website-Audit: zusätzliche Prüfungen für Canonicals, Zertifikatsablauf, Textkompression, Platzhalter, Ankertexte, Absatzduplikate und hreflang; neue Befunde beeinflussen den Gesamtscore.
+- Neues Regelhandbuch mit Prüfmethode, Einordnung und Grenzen; ältere Crawls benötigen für die neuen Prüfungen einen erneuten Crawl.
+
 ## [0.6.2] - 2026-12-31
 
 - MCP: Prioritäten, Maßnahmen, URL-Portfolio und weitere gespeicherte Projektauswertungen lesend abrufen; Maßnahmen können nach Freigabe angelegt, im Status geändert oder gelöscht werden.

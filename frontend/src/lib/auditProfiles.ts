@@ -20,7 +20,7 @@ export type RuleClassification = "technical_requirement" | "google_recommendatio
 export const CLASSIFICATION_META: Record<RuleClassification, { short: string; tone: string }> = {
   technical_requirement: { short: "Technisch", tone: "red" },
   google_recommendation: { short: "Google-Empfehlung", tone: "blue" },
-  seo_heuristic: { short: "Heuristik", tone: "gray" },
+  seo_heuristic: { short: "SEO-Erfahrungswert", tone: "gray" },
   geo_experiment: { short: "GEO-Hypothese", tone: "purple" },
 };
 

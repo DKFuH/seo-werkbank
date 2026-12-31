@@ -27,7 +27,7 @@ eigener Konfiguration angebunden.
 
 | Dein Ziel | Was die Werkbank dafür bietet |
 | --- | --- |
-| **Technische Probleme finden** | Website-Crawler mit optionalem JavaScript-Rendering, technisches Audit mit 122 Prüfregeln, interne Verlinkung, Sitemap-, Schema-, PageSpeed-, International- und Local-SEO-Analysen. Regelherkunft und getrennte Google-, Bing-, Brave- und GEO-Profile helfen, Befunde einzuordnen. |
+| **Technische Probleme finden** | Website-Crawler mit optionalem JavaScript-Rendering, technisches Audit mit 140 Prüfregeln, interne Verlinkung, Sitemap-, Schema-, PageSpeed-, International- und Local-SEO-Analysen. Regelherkunft und getrennte Google-, Bing-, Brave- und GEO-Profile helfen, Befunde einzuordnen. |
 | **Suchsichtbarkeit verstehen** | Google Search Console und Bing Webmaster Tools, IndexNow, Keyword- und SERP-Analysen, GSC-Keyword-Portfolio, Content-Gaps, Content-Decay- und Trendhinweise. CSV-Importe erleichtern den Einstieg ohne API-Verbindung. |
 | **Content verbessern** | Content-Optimierung, WDF*IDF, Content-Refresh und Content-Gaps mit Business-Gewichtung, ein datenquellenoffenes URL-Portfolio mit Score und Prüf-To-do, Recherche, Content Studio und redaktionelle Entwürfe mit Diff, QA-Hinweisen und Freigabe. Aus einem Refresh-Befund wird eine Content-Aufgabe mit automatischer Wirkungsmessung nach 14, 28 und 56 Tagen; ein optionaler KI-Entwurf durchläuft dieselbe menschliche Freigabe. |
 | **Änderungen sicher planen** | Redirects simulieren und nach Freigabe exportieren, Logfiles und 404s auswerten, JSON-LD vorbereiten, Backlinks und Quellenbelege prüfen. Die Werkbank ändert weder Serverkonfiguration noch CMS-Inhalte automatisch. |
@@ -91,7 +91,7 @@ Schritt für Schritt; in der App gibt es zusätzliche Hilfe unter `/help`.
 | Thema | Dokumente |
 | --- | --- |
 | Bedienung | [Anwender-Schnellstart](docs/SCHNELLSTART.md) · [Benutzerhandbuch](docs/BENUTZERHANDBUCH.md) · [Funktionen](docs/FEATURES.md) |
-| Audits und Sichtbarkeit | [Herkunft der Auditregeln](docs/AUDIT_PROVENANCE.md) · [Suchmaschinen-Regeln](docs/SEARCH_ENGINE_RULES.md) · [Bing und IndexNow](docs/BING_INDEXNOW.md) · [GSC URL Inspection](docs/GSC_URL_INSPECTION.md) |
+| Audits und Sichtbarkeit | [Regelhandbuch](docs/AUDIT_REGELHANDBUCH.md) · [Herkunft der Auditregeln](docs/AUDIT_PROVENANCE.md) · [Suchmaschinen-Regeln](docs/SEARCH_ENGINE_RULES.md) · [Bing und IndexNow](docs/BING_INDEXNOW.md) · [GSC URL Inspection](docs/GSC_URL_INSPECTION.md) |
 | Content und Datenquellen | [Content Intelligence](docs/INTELLIGENCE_MODULES.md) · [SEO-Datenanbieter](docs/SEO_DATA_PROVIDERS.md) · [KI-Sichtbarkeit](docs/AI_VISIBILITY.md) |
 | Betrieb und Entwicklung | [Docker](docs/DOCKER_FULL.md) · [API](docs/API.md) · [Architektur](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) |
 | Grenzen und Sicherheit | [Bekannte Grenzen](KNOWN_LIMITATIONS.md) · [Sicherheitsprüfung](docs/SECURITY_REVIEW.md) · [Sicherheitsmeldungen](SECURITY.md) |

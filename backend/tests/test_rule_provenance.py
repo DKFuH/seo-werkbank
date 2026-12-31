@@ -9,6 +9,7 @@ from app.audit.rules import (
     RULES,
     SEO_HEURISTIC_IDS,
     TECHNICAL_REQUIREMENT_IDS,
+    UPSTREAM_RULE_IDS,
     classify_rule,
     rule_dict,
     rule_profiles,
@@ -90,3 +91,12 @@ def test_unknown_rules_fail_closed():
     import pytest
     with pytest.raises(KeyError):
         classify_rule("not_a_registered_rule")
+
+
+def test_fork_origin_is_independent_of_engine_profiles():
+    assert len(UPSTREAM_RULE_IDS) == 95
+    assert UPSTREAM_RULE_IDS <= RULES.keys()
+    assert rule_dict("title_missing")["rule_origin"] == "openseosuite"
+    assert rule_dict("thin_content")["rule_origin"] == "openseosuite"
+    assert "google" not in rule_dict("thin_content")["profiles"]
+    assert rule_dict("geo_llms_missing")["rule_origin"] == "seo_werkbank"

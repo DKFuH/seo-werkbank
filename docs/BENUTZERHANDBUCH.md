@@ -270,7 +270,9 @@ Im geöffneten Crawl stehen unter anderem folgende Reiter zur Verfügung:
 
 1. Website auswählen und abgeschlossenen Crawl sicherstellen.
 2. **Website-Audit** öffnen.
-3. Nach Schweregrad, Kategorie und – wenn für die Aufgabe passend – **Suchmaschinenprofil** (Google, Bing, Brave oder GEO) filtern. Im Katalog sind derzeit **122 Audit-Regeln** definiert; nicht jede Regel gehört zu jedem Profil.
+Das [Regelhandbuch](AUDIT_REGELHANDBUCH.md) erklärt jede Auditregel samt Methode, Grenzen und Lösung. Die neuen Prüfungen können den Gesamtscore nach Schweregrad senken; für ältere Crawls ist ein erneuter Crawl nötig.
+
+3. Nach Schweregrad, Kategorie und – wenn für die Aufgabe passend – **Suchmaschinenprofil** (Google, Bing, Brave oder GEO) filtern. Im Katalog sind derzeit **140 Audit-Regeln** definiert; nicht jede Regel gehört zu jedem Profil.
 4. Einen Befund anklicken: Betroffene URLs, Prüfhilfe und die **Quellenzuordnung** ansehen. Für Bing und Brave enthält sie einen Abschnitt und Prüfstand der Quelle sowie die Nachweisstufe **`quoted`** (wörtlich belegte konkrete Prüfung) oder **`topic`** (lediglich Themenbezug).
 5. Die Nachweisstufe beurteilen: **`topic` zählt derzeit im Suchmaschinen-Profilscore mit**, belegt aber gerade **keine konkrete Suchmaschinen-Vorgabe**. Regeln ohne geeignete Zuordnung bleiben in **Alle Befunde** sichtbar.
 6. Das Problem an der Website selbst nachvollziehen. Ein Profilscore ist **kein offizieller Google-/Bing-/Brave-Score**, keine Rankingprognose und wegen unterschiedlicher Regelmengen nicht direkt zwischen Suchmaschinen vergleichbar.
@@ -898,7 +900,7 @@ Diese Tabelle ist zugleich ein **„Wo finde ich was?“**-Nachschlagewerk.
 | Start | **Start** (`/`) | Lagebild zu Technik, Google, KI und Maßnahmen |
 | Maßnahmen | **Prioritäten-Center** (`/priorities`) | Dringendste nächste Handlung, Warteschlange und getrennte Voraussetzungen |
 | Start | **Websites** (`/sites`) | Website anlegen, wählen, Crawl-Standards ändern |
-| Technik | **Website-Audit** (`/audit`) | 122 Regeln mit Google-/Bing-/Brave-/GEO-Profilen, Quellen-Nachweisstufen und Befunddetails |
+| Technik | **Website-Audit** (`/audit`) | 140 Regeln mit Google-/Bing-/Brave-/GEO-Profilen, Quellen-Nachweisstufen und Befunddetails |
 | Technik | **Crawler** (`/crawler`) | Crawls starten, Fortschritt, Seiten, Links, Duplikate und **Relaunch**-Reiter |
 | Technik | **Weiterleitungen** (`/redirects`) | Regeln vorschlagen, simulieren, freigeben und als Apache-/Nginx-/CSV-Entwurf exportieren |
 | Technik | **Tracking & Rendering** (`/diagnostics`) | Consent-Zeitfolge, Roh-/JS-Rendering und Bildhinweise |
@@ -1207,11 +1209,11 @@ Der integrierte Validator deckt nur ausgewählte Feldanforderungen ab. Eine erfo
 
 Der **PDF-Bericht** aus **Technik → Website-Audit** und **Berichte → Crawl-Berichte** verwendet deutsche Bezeichnungen. Er enthält den SEO-Gesamtscore, die Google-/Bing-/Brave-/GEO-Profilwerte, die zugeordneten Regelzahlen, alle im Crawl ausgelösten Befundarten und die Einordnung der jeweiligen Regel. Für Bing und Brave werden – soweit vorhanden – die Nachweisstufen **Zitat (`quoted`)** bzw. **Themenbezug (`topic`)** mit Abschnitt, Originalzitat, Quellenstand und Primärquellenadresse im PDF dokumentiert.
 
-**Grenzen:** Das PDF bildet den zuletzt abgeschlossenen Crawl ab; es ersetzt weder eine Prüfung der Live-Seite noch die offiziellen Suchmaschinenwerkzeuge. Ein Profil-Score ist keine Rankingprognose und keine verbindliche Google-/Bing-/Brave-Bewertung. Es erscheinen die im Crawl tatsächlich ausgelösten Regeln, **nicht alle 122 Regeln**, wenn diese nicht ausgelöst wurden. Ausführliche URL-Treffer werden bei zahlreichen Befunden weiterhin im CSV-/Excel-Export vollständig angeboten.
+**Grenzen:** Das PDF bildet den zuletzt abgeschlossenen Crawl ab; es ersetzt weder eine Prüfung der Live-Seite noch die offiziellen Suchmaschinenwerkzeuge. Ein Profil-Score ist keine Rankingprognose und keine verbindliche Google-/Bing-/Brave-Bewertung. Es erscheinen die im Crawl tatsächlich ausgelösten Regeln, **nicht alle 140 Regeln**, wenn diese nicht ausgelöst wurden. Ausführliche URL-Treffer werden bei zahlreichen Befunden weiterhin im CSV-/Excel-Export vollständig angeboten.
 
 ## 24. Bing, IndexNow und Suchmaschinenprofile
 
-Im Regelkatalog sind seit PR #49 **122 Audit-Regeln** definiert. Das bedeutet **nicht**, dass 122 offizielle Suchmaschinenanforderungen vorliegen. **43 Regeln** sind dem Bing-Profil und **4 Regeln** Brave zugeordnet.
+Im Regelkatalog sind derzeit **140 Audit-Regeln** definiert. Das bedeutet **nicht**, dass 122 offizielle Suchmaschinenanforderungen vorliegen. **43 Regeln** sind dem Bing-Profil und **4 Regeln** Brave zugeordnet.
 
 Die Werkbank betrachtet Google, Bing und Brave Search **getrennt**. Eine Regel, die für Google gilt, gilt nicht automatisch für
 die anderen. Zuordnung und Quellen: [Suchmaschinenbezogene Audit-Evidenz](SEARCH_ENGINE_RULES.md).

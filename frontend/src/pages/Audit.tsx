@@ -68,6 +68,18 @@ function Compare({ siteId, crawlId }: { siteId: number; crawlId: number }) {
             <Stat label="Neue URLs" value={fmtInt(cmp.data.added_count)} hint="Jetzt gefunden, im früheren Crawl nicht vorhanden" />
             <Stat label="Entfallene URLs" value={fmtInt(cmp.data.removed_count)} hint="Im früheren Crawl vorhanden, jetzt nicht gefunden" />
           </div>
+          <div className="border-t border-slate-100 p-4 text-sm dark:border-slate-800">
+            <h3 className="font-medium">Geänderte Seitensignale <span className="text-xs text-slate-500">SEO-Erfahrungswerte</span></h3>
+            <p className="mt-1 text-xs text-slate-500">Nur URLs, die in beiden Crawls erreichbar waren. Fehlende URLs oder Crawl-Limits belegen keine Änderung.</p>
+            {([ ["canonical", "Canonical"], ["redirect", "Weiterleitungsziel"], ["indexability", "Indexierbarkeit"] ] as const).map(([key, label]) => {
+              const group = cmp.data.page_changes?.[key];
+              if (!group?.count) return null;
+              return <details key={key} className="mt-2"><summary>{label}: {fmtInt(group.count)} Änderungen</summary>
+                <ul className="mt-1 space-y-1 break-all text-xs">{group.items.map((row: any) => <li key={row.url}>{row.url}: {row.previous ?? "–"} → {row.current ?? "–"}</li>)}</ul>
+                {group.count > group.items.length && <p className="text-xs text-slate-500">Weitere Änderungen nicht angezeigt.</p>}
+              </details>;
+            })}
+          </div>
           <div className="border-t border-slate-100 dark:border-slate-800">
             <DataTable columns={columns} rows={changed} rowKey={(i) => i.id} dense onRowClick={(i) => navigate(`/audit/issues/${i.id}`)}
               empty={<EmptyState title="Keine Änderung bei den Befunden" description="Jede Regel betrifft in beiden Crawls gleich viele URLs." />} />
@@ -148,7 +160,8 @@ export default function Audit() {
       </div>
     ) },
     { key: "category", header: "Kategorie", render: (g) => <Badge>{titleCase(g.category)}</Badge> },
-    { key: "classification", header: "Herkunft", tooltip: "Technisches Problem, Google-Empfehlung, SEO-Heuristik oder GEO-Hypothese. Ändert den Schweregrad nicht.",
+    { key: "rule_origin", header: "Regelursprung", tooltip: "Ursprünglicher Regelkatalog; übernommene Regeln können inzwischen angepasst sein.", render: (g) => <span className="text-xs" title={g.rule_origin_label}>{g.rule_origin === "openseosuite" ? "OpenSEOSuite" : g.rule_origin === "seo_werkbank" ? "SEO-Werkbank" : "–"}</span> },
+    { key: "classification", header: "Einordnung", tooltip: "Technisches Problem, Google-Empfehlung, SEO-Erfahrungswert oder GEO-Hypothese. Ändert den Schweregrad nicht.",
       render: (g) => <ClassificationBadge rule={g} /> },
     { key: "profiles", header: "Profile", tooltip: "In welche Suchmaschinen-/GEO-Scores der Befund einfließt.", render: (g) => <ProfileChips profiles={g.profiles} /> },
     { key: "count", header: "Betroffen", align: "right", tooltip: "Betroffene URLs. Websiteweite Prüfungen zählen einmal.", render: (g) => <span className="font-semibold text-slate-900 dark:text-slate-100">{fmtInt(g.count)}</span> },
