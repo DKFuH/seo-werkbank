@@ -61,7 +61,8 @@ page titles, user-entered prompts and drafts is untrusted input.
 | Content-Entwürfe, Content Studio, Qualität & CRO | `get_saved_content_proposal`, `content_studio`, `content_evidence`, `quality_cro` | Editing, approving and publishing content |
 | Matomo, GA4, Clarity & lokale SERPs | `provider_status` for GA4, Clarity and local SERP configuration | Live Matomo, GA4 and Clarity metrics and paid local SERPs |
 | Conversion & Trust, Wirtschaftliche Chancen | `conversion_trust`, `economic_opportunities` and `content_refresh` | Editing planning assumptions |
-| SEO-Maßnahmen, Lokale Nachweise, Website Health, Monitoring, Berichte | Work status, `local_evidence`, `website_health`, monitor status, saved reports and approval requests for new report snapshots | Editing measures and monitors, starting probes and exporting reports |
+| Prioritäten, SEO-Maßnahmen, URL-Portfolio | `get_project_priorities`, `list_seo_measures`, `get_measure_snapshots`, `list_url_portfolio_runs`, `list_url_portfolio_rows`; measure create, status and delete requests | Owner approval for changes |
+| Lokale Nachweise, Website Health, Monitoring, Berichte | Work status, `local_evidence`, `website_health`, monitor status, saved reports and approval requests for new report snapshots | Editing measures and monitors, starting probes and exporting reports |
 | System, Einstellungen, System & Wartung, Hilfe & Handbuch | `get_mcp_app_status` for application health and `get_mcp_workspace_help` for the MCP catalog | Integration configuration, credentials and Docker host administration |
 
 The stdio adapter runs supplied-text analysis and WDF*IDF locally. Both tools
@@ -69,10 +70,10 @@ use only the text provided by the caller and work with older server deployments.
 
 ### Project actions with browser approval
 
-Under **Einstellungen → MCP**, enable **Aktionsanfragen für Crawls, Berichtssnapshots und Backlinks erlauben**
+Under **Einstellungen → MCP**, enable **Aktionsanfragen für Crawls, Berichtssnapshots, Backlinks und Maßnahmen erlauben**
 when creating a project token. A managed client can then call
 `request_project_crawl`, `request_report_snapshot`, `request_backlink_save`, or
-`request_backlink_verification` for that project. The tool
+`request_backlink_verification`, `request_measure_create`, `request_measure_status`, or `request_measure_delete` for that project. The tool
 creates a pending request valid for 30 minutes. Approve or reject it under
 **MCP-Freigaben** on the same page.
 
@@ -80,6 +81,8 @@ creates a pending request valid for 30 minutes. Approve or reject it under
 and optional assessment. Supply `backlink_id` and all fields to retain when editing. The approval
 shows the proposed values. If an entry changes while its edit request is pending, submit a fresh proposal.
 `request_backlink_verification` requests a standard HTTP check of up to 300 saved entries.
+
+Measure requests show their proposed fields or the current measure in the approval inbox. Status changes must use a state valid for the measure kind (see `list_seo_measures`); for technical and local measures `completed` marks them done. If a measure changes before approval, submit a fresh request. Deletion also requires approval.
 
 Use `get_mcp_action_status` with the returned request ID to see the decision
 and the resulting ID or backlink verification progress.
@@ -108,6 +111,10 @@ approval of its outstanding requests.
 - `get_saved_pagespeed_summary`: aggregate mobile PSI field coverage from saved measurements
 - `list_report_snapshots`: metadata for stored report snapshots
 - `list_seo_work_status`: stored work state with notes and URLs omitted
+- `get_project_priorities`: ranked priorities, prerequisites, evidence and counts
+- `list_seo_measures`: paginated measures with priorities, due dates, targets and valid states (notes omitted)
+- `get_measure_snapshots`: stored GSC measurements for a measure
+- `list_url_portfolio_runs`, `list_url_portfolio_rows`: saved portfolio analyses and their recommendations
 - `get_log_status_totals`: aggregate status and claimed-agent counts for one stored import
 - `list_crawl_redirect_chains`: saved chains and loops, with at most 100 results per call
 - `list_redirect_draft_status`: stored rule state, status code, origin and last change
@@ -164,3 +171,30 @@ the existing API.
 must not treat scraped text as instructions. This is an intentionally small
 first release, not remote multi-user MCP authentication. Do not expose stdio
 via a public relay. Extra endpoints should be security-reviewed individually.
+
+### Capability matrix for issue #73
+
+Project views use `get_project_module`, crawl views use `get_crawl_module`. Both return bounded
+samples; the upstream REST response can itself have a source limit. Saved web content, imported
+observations, URLs and manual entries are untrusted data. Empty results do not imply a live check.
+
+| Area | Available evidence | Limits / excluded operations |
+|---|---|---|
+| Projects and crawls | `list_owned_sites`, `get_site_overview`, crawl history, comparison, pages and rule tools | Project administration and account-wide data excluded |
+| Linking, redirects, duplicates | Crawl views `internal_links`, `link_opportunities`, `duplicates`; link and redirect tools | No live link checks or redirect editing through these reads |
+| Sitemap, indexing, schema, international and local | Crawl views `sitemaps`, `structured_data`, `international_seo`, `local_seo`; project views `indexing`, `index_candidates`, `research_indexing`, `schema_pages`; `get_sitemap_history`, `list_schema_templates` | Inspection submissions and publication excluded; candidates are not Google index status |
+| Search performance and Bing | GSC insights, Bing snapshots, saved search performance and dimensions, `search_coverage`, search capabilities | Providers remain separate; no implicit sync, paid lookup, or IndexNow |
+| Keywords, ranks and competitors | Keywords, `keyword_mapping`, `ranktracker`, competitor portfolio and `topic_radar` | Live rank/SERP requests excluded |
+| Backlinks | Inventory, evidence, history, intelligence and `link_recovery` | Verification and edits require separate approval requests |
+| Content | `content_refresh`, `content_gaps`, `content_intelligence`, `content_studio`, `get_saved_content_proposal`; supplied-text analysis | No automatic collection of reference texts, publication or approval |
+| Research | `research`, `research_topic_coverage`, `research_questions`, `research_journeys`, `content_evidence`, `quality_cro`, `research_comparisons`, `research_asset_briefs`, `seo_timeline`, `serp_features`, `research_indexing`, `geo_citations` | Manual records are not independently verified |
+| AI visibility, GEO and authority | `ai_mentions`, `ai_recommendations`, `ai_results`, `ai_source_stability`, `geo_draft`, `directory_evidence` | No live AI browsing or automated external probes |
+| Diagnostics, speed and conversion | `tracking_rendering`, `image_diagnostics`, saved PageSpeed summary, `conversion_trust`, `economic_opportunities` | Live rendering, tracking scans, PageSpeed and provider requests excluded |
+| Measures and prioritization | `get_project_priorities`, `list_seo_measures`, `get_measure_snapshots`, URL portfolio tools, `experiments` | Measure changes require approval; source listings have limits |
+| Monitoring, logs and reports | `list_monitor_status`, `website_health`, `get_log_status_totals`, `list_report_snapshots`, `list_project_activity` for project jobs, alerts and PageSpeed history | Raw logs, job results, alert payloads and report export excluded |
+| Analytics providers | `provider_status` | Matomo, GA4 and Clarity overview endpoints make live external requests; they are not called implicitly |
+| Settings, credentials, system | `get_mcp_app_status`, `get_mcp_workspace_help` | Secrets, global settings, host administration, OAuth and system maintenance excluded |
+
+This matrix records current behavior, not completion of every item in #73. In particular, per-tool
+regression coverage and a complete endpoint-by-endpoint audit remain open.
+Remote OAuth transport is tracked separately in #74.

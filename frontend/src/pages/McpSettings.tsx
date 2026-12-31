@@ -12,6 +12,7 @@ type NewToken = Token & { token: string };
 const ACTION_LABEL = {
   crawl: "Crawl starten", report_snapshot: "Berichtssnapshot erstellen",
   backlink_save: "Backlink speichern", backlink_verify: "Backlinks prüfen",
+  measure_create: "Maßnahme anlegen", measure_status: "Maßnahmenstatus ändern", measure_delete: "Maßnahme löschen",
 };
 type BacklinkProposal = {
   source_url: string; target_url: string | null; anchor: string | null;
@@ -23,6 +24,7 @@ type BacklinkProposal = {
 type ActionRequest = {
   id: number; action: keyof typeof ACTION_LABEL; site_name: string; site_url: string; token_name: string; expires_at: string;
   backlink?: BacklinkProposal; backlink_id?: number | null;
+  measure?: Record<string, unknown>; measure_current?: Record<string, unknown>; work_item_id?: number; status?: string;
 };
 
 function BacklinkProposalDetails({ proposal, backlinkId }: { proposal: BacklinkProposal; backlinkId?: number | null }) {
@@ -114,7 +116,7 @@ export default function McpSettings() {
         </Select></Field>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={allowActions}
-        onChange={(event) => setAllowActions(event.target.checked)} /> Aktionsanfragen für Crawls, Berichtssnapshots und Backlinks erlauben</label>
+        onChange={(event) => setAllowActions(event.target.checked)} /> Aktionsanfragen für Crawls, Berichtssnapshots, Backlinks und Maßnahmen erlauben</label>
       <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim() || !siteId}>Token erstellen</Button>
       {create.error && <ErrorBox error={create.error} />}
     </form>
@@ -143,6 +145,10 @@ export default function McpSettings() {
         <div className="min-w-0"><p className="font-medium">{ACTION_LABEL[row.action]} · {row.site_name}</p>
           <p className="text-sm text-slate-500">{row.site_url} · {row.token_name} · bis {fmtDateTime(row.expires_at)}</p>
           {row.backlink && <BacklinkProposalDetails proposal={row.backlink} backlinkId={row.backlink_id} />}
+          {(row.measure || row.measure_current) && <div className="mt-2 text-sm">
+            {row.work_item_id && <p>Maßnahme #{row.work_item_id}{row.status && ` · Neuer Status: ${row.status}`}</p>}
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(row.measure ?? row.measure_current, null, 2)}</pre>
+          </div>}
           {row.action === "backlink_verify" && <p className="mt-1 text-sm">Prüft bis zu 300 erfasste Quellen per HTTP.</p>}
         </div>
         <div className="flex gap-2">
@@ -155,7 +161,8 @@ export default function McpSettings() {
       {decide.isSuccess && decide.data?.status === "approved" && <Notice tone="info">
         {decide.data.crawl_id ? "Der Crawl wurde gestartet."
           : decide.data.verification_job_id ? "Die Backlink-Prüfung wurde gestartet."
-          : decide.data.backlink_id ? "Der Backlink wurde gespeichert." : "Der Berichtssnapshot wurde erstellt."}
+          : decide.data.backlink_id ? "Der Backlink wurde gespeichert."
+          : decide.data.work_item_id ? "Die Maßnahme wurde bearbeitet." : "Der Berichtssnapshot wurde erstellt."}
       </Notice>}
     </section>
     {issued && <Modal open onClose={close} title="MCP-Token erstellt" wide footer={<Button onClick={close}>Fertig</Button>}>

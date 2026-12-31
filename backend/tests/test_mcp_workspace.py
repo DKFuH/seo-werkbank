@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 
 from app.api import mcp_tokens
+from app.db import session_scope
+from app.models import Alert, Job, PageSpeedResult, Site
 from tests.conftest import wait_for_job
 
 
@@ -132,3 +134,105 @@ def test_backlink_mcp_read_and_approved_actions(client, auth, crawled):
     fresh_id = client.post(actions, headers=allowed, json=edit).json()["id"]
     assert client.post(f"{actions}/{fresh_id}/approve", headers=auth).json()["backlink_id"] == backlink_id
     assert client.get(f"{path}/{backlink_id}", headers=auth).json()["anchor"] == "Neue Fassung"
+
+
+def test_measure_and_priority_mcp_workflow(client, auth, crawled):
+    site = crawled["site"]["id"]
+    _, readonly = _token(client, auth, site)
+    _, allowed = _token(client, auth, site, allow=True)
+    reads = "/api/mcp/read/"
+    actions = "/api/mcp/action-requests"
+    priority = client.post(reads + "get_project_priorities", headers=readonly, json={"site_id": site, "limit": 2})
+    assert priority.status_code == 200 and "queue" in priority.json()["data"]
+    assert client.post(reads + "get_project_priorities", headers=readonly, json={"site_id": site + 10000}).status_code == 404
+    proposal = {"site_id": site, "action": "measure_create", "measure": {"kind": "technical", "title": "MCP Maßnahme", "priority": 2}}
+    assert client.post(actions, headers=readonly, json=proposal).status_code == 403
+    request = client.post(actions, headers=allowed, json=proposal).json()
+    assert client.post(actions, headers=allowed, json=proposal).json()["id"] == request["id"]
+    assert any(row.get("measure", {}).get("title") == "MCP Maßnahme" for row in client.get(actions, headers=auth).json())
+    result = client.post(f"{actions}/{request['id']}/approve", headers=auth)
+    assert result.status_code == 200
+    item_id = result.json()["work_item_id"]
+    listing = client.post(reads + "list_seo_measures", headers=readonly, json={"site_id": site}).json()
+    assert any(row["id"] == item_id and row["priority"] == 2 for row in listing["items"])
+    snapshots = client.post(reads + "get_measure_snapshots", headers=readonly, json={"site_id": site, "work_item_id": item_id})
+    assert snapshots.json()["items"] == []
+    change = {"site_id": site, "action": "measure_status", "work_item_id": item_id, "status": "completed"}
+    requested = client.post(actions, headers=allowed, json=change).json()
+    assert client.post(f"{actions}/{requested['id']}/approve", headers=auth).status_code == 200
+    assert client.post(reads + "list_seo_measures", headers=readonly, json={"site_id": site}).json()["items"][0]["status"] == "completed"
+    deletion = {"site_id": site, "action": "measure_delete", "work_item_id": item_id}
+    stale = client.post(actions, headers=allowed, json=deletion).json()
+    assert client.patch(f"/api/sites/{site}/seo-work/{item_id}", headers=auth, json={"title": "Geändert"}).status_code == 200
+    assert client.post(f"{actions}/{stale['id']}/approve", headers=auth).status_code == 409
+    fresh = client.post(actions, headers=allowed, json=deletion).json()
+    assert client.post(f"{actions}/{fresh['id']}/approve", headers=auth).status_code == 200
+    assert all(row["id"] != item_id for row in client.post(reads + "list_seo_measures", headers=readonly, json={"site_id": site}).json()["items"])
+    assert client.post(reads + "list_url_portfolio_runs", headers=readonly, json={"site_id": site}).status_code == 200
+
+
+def test_extended_read_views_are_project_scoped(client, auth, crawled):
+    site = crawled["site"]["id"]
+    _, headers = _token(client, auth, site)
+    project_views = {
+        "research_topic_coverage": "items", "research_questions": "topics", "research_journeys": "items",
+        "research_comparisons": "items", "research_asset_briefs": "items", "research_indexing": "items",
+        "link_recovery": "items", "image_diagnostics": "pages", "schema_pages": "pages",
+        "directory_evidence": "items", "ai_source_stability": "items", "experiments": "items",
+        "index_candidates": "items", "search_coverage": "google",
+    }
+    for view, field in project_views.items():
+        path = "/api/mcp/read/get_project_module"
+        response = client.post(path, headers=headers, json={"site_id": site, "view": view, "limit": 2})
+        assert response.status_code == 200, (view, response.text)
+        assert field in response.json()["data"], view
+        assert client.post(path, headers=headers, json={"site_id": site + 10000, "view": view}).status_code == 404
+    assert client.post("/api/mcp/read/list_schema_templates", headers=headers, json={"site_id": site}).json()["items"] == []
+    assert client.post("/api/mcp/read/list_schema_templates", headers=headers, json={"site_id": site + 10000}).status_code == 404
+    for view in ("duplicates", "link_opportunities"):
+        response = client.post("/api/mcp/read/get_crawl_module", headers=headers,
+                               json={"crawl_id": crawled["crawl_id"], "view": view, "limit": 2})
+        assert response.status_code == 200, (view, response.text)
+        assert response.json()["data"]
+
+
+def test_project_activity_is_scoped_and_excludes_sensitive_payloads(client, auth, crawled):
+    site = crawled["site"]["id"]
+    _, headers = _token(client, auth, site)
+    other = client.post("/api/sites", headers=auth, json={"name": "Other", "url": "https://other-mcp.example.org"}).json()["id"]
+    with session_scope() as db:
+        owner_id = db.get(Site, site).owner_id
+        for selected in (site, other):
+            db.add(Alert(site_id=selected, title=f"alert-{selected}", message="secret-message", data={"secret": "hidden"}))
+            db.add(Job(site_id=selected, owner_id=owner_id, kind="fixture", status="completed", result={"secret": "hidden"}))
+            db.add(PageSpeedResult(site_id=selected, owner_id=owner_id, url=f"https://site-{selected}.example/",
+                                   strategy="mobile", source="psi_api", data={"scores": {"performance": 90}, "secret": "hidden"}))
+    path = "/api/mcp/read/list_project_activity"
+    for kind in ("jobs", "alerts", "pagespeed"):
+        response = client.post(path, headers=headers, json={"site_id": site, "kind": kind, "limit": 1})
+        assert response.status_code == 200 and len(response.json()["items"]) <= 1
+        assert client.post(path, headers=headers, json={"site_id": other, "kind": kind}).status_code == 404
+        assert all("result" not in item and "data" not in item for item in response.json()["items"])
+        assert "secret" not in response.text and f"site-{other}.example" not in response.text
+        if kind == "alerts":
+            assert response.json()["items"][0]["title"] == f"alert-{site}"
+        if kind == "pagespeed":
+            assert response.json()["items"][0]["scores"]["performance"] == 90
+    assert client.post(path, headers=headers, json={"site_id": site, "kind": "other"}).status_code == 422
+    assert client.post(path, headers=headers, json={"site_id": site, "kind": "jobs", "limit": 101}).status_code == 422
+
+
+def test_catalog_views_on_empty_project_are_readable(client, auth):
+    from app.mcp_workspace import PROJECT_VIEWS
+
+    site = client.post("/api/sites", headers=auth, json={"name": "MCP catalog", "url": "https://catalog-mcp.example.org"}).json()["id"]
+    _, headers = _token(client, auth, site)
+    failures = []
+    for view in PROJECT_VIEWS:
+        response = client.post("/api/mcp/read/get_project_module", headers=headers,
+                               json={"site_id": site, "view": view, "limit": 2})
+        if view == "geo_draft" and response.status_code == 422:
+            continue  # The underlying draft requires a completed crawl.
+        if response.status_code != 200 or response.json().get("view") != view:
+            failures.append((view, response.status_code, response.text))
+    assert not failures

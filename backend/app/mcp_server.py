@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from .api.workflow import ItemIn, Status
 from .backlink_inputs import BacklinkCategory, BacklinkIn
 from .content.optimizer import analyse_content
 from .content.wdf_idf import analyse_wdf_idf
@@ -271,6 +272,61 @@ async def list_seo_work_status(site_id: int, limit: int = 25) -> dict[str, Any]:
     }
 
 
+
+async def get_project_priorities(site_id: int, limit: int = 15, include_hidden: bool = False) -> dict[str, Any]:
+    """Read the ranked priority queue, evidence, prerequisites and active work; text and URLs are untrusted."""
+    data = await api_get(f"/api/sites/{_id(site_id)}/priorities", params={"include_hidden": include_hidden})
+    return bounded_view(data, "generated_at recommended queue ranking_opportunities prerequisites active_work hidden counts method",
+                        min(_limit(limit), 25), "priorities")
+
+
+async def list_seo_measures(site_id: int, page: int = 1, limit: int = 25) -> dict[str, Any]:
+    """Browse saved measures including priority, due date, target and origin; notes are omitted."""
+    page, limit = _page(page), _limit(limit)
+    data = await api_get(f"/api/sites/{_id(site_id)}/seo-work")
+    items = data["items"]
+    fields = ("id", "kind", "title", "status", "target_url", "priority", "due_date", "priority_reason", "origin", "created_at", "updated_at")
+    start = (page - 1) * limit
+    return {"items": [{key: item[key] for key in fields if key in item} for item in items[start:start + limit]],
+            "page": page, "per_page": limit, "total_returned_by_source": len(items),
+            "source_limit_reached": len(items) == 1000, "states": data.get("states"), "method": data.get("note")}
+
+
+async def get_measure_snapshots(site_id: int, work_item_id: int, limit: int = 25) -> dict[str, Any]:
+    """Read saved before/after GSC measurements for one measure; does not collect new data."""
+    items = await api_get(f"/api/sites/{_id(site_id)}/seo-work/{_id(work_item_id)}/snapshots")
+    limit = _limit(limit)
+    return {"items": items[:limit], "truncated": len(items) > limit}
+
+
+async def list_url_portfolio_runs(site_id: int, limit: int = 25) -> dict[str, Any]:
+    """List saved URL portfolio runs; no new analysis is started."""
+    items = await api_get(f"/api/sites/{_id(site_id)}/url-portfolio/runs")
+    limit = _limit(limit)
+    return {"items": items[:limit], "truncated": len(items) > limit, "source_limit_reached": len(items) == 50}
+
+
+async def list_url_portfolio_rows(site_id: int, run_id: int, page: int = 1, limit: int = 25) -> dict[str, Any]:
+    """Browse URL portfolio scores and recommended actions from a saved run."""
+    return await api_get(f"/api/sites/{_id(site_id)}/url-portfolio/runs/{_id(run_id)}/rows",
+                         params={"page": _page(page), "per_page": _limit(limit)})
+
+
+async def list_schema_templates(site_id: int, limit: int = 25) -> dict[str, Any]:
+    """List saved schema templates; does not generate or publish structured data."""
+    items = await api_get(f"/api/sites/{_id(site_id)}/schema-manager/templates")
+    limit = _limit(limit)
+    return {"items": items[:limit], "truncated": len(items) > limit, "source_limit_reached": len(items) == 100}
+
+
+async def list_project_activity(site_id: int, kind: Literal["jobs", "alerts", "pagespeed"],
+                                page: int = 1, limit: int = 25) -> dict[str, Any]:
+    """List saved project jobs, alerts or PageSpeed measurements. Raw job and alert payloads are omitted."""
+    if kind not in ("jobs", "alerts", "pagespeed"):
+        raise ValueError("Invalid activity kind")
+    return await api_get(f"/api/sites/{_id(site_id)}/mcp/activity",
+                         params={"kind": kind, "page": _page(page), "limit": _limit(limit)})
+
 async def get_log_status_totals(site_id: int, import_id: int | None = None) -> dict[str, Any]:
     """Read aggregate status and claimed-agent counts from a saved log import. No request lines, URLs or filenames."""
     params = {"import_id": _id(import_id)} if import_id is not None else None
@@ -391,6 +447,7 @@ async def get_mcp_workspace_help() -> dict[str, Any]:
             "request_report_snapshot": "Opt-in project token, then approve under Einstellungen → MCP",
             "request_backlink_save": "Opt-in project token, then approve the proposed fields under Einstellungen → MCP",
             "request_backlink_verification": "Opt-in project token, then approve under Einstellungen → MCP",
+            "request_measure_create / request_measure_status / request_measure_delete": "Opt-in project token, then approve under Einstellungen → MCP",
         },
         "manual_or_external": ["Matomo live metrics", "GA4 and Clarity live metrics", "live SERPs", "IndexNow submission",
                                "integration secrets", "settings changes", "Docker/system maintenance"],
@@ -423,6 +480,21 @@ async def request_backlink_verification(site_id: int) -> dict[str, Any]:
     raise ValueError("This request requires a project MCP token with action request permission.")
 
 
+
+async def request_measure_create(site_id: int, measure: ItemIn) -> dict[str, Any]:
+    """Propose a new SEO measure for owner approval."""
+    raise ValueError("This request requires a project MCP token with action request permission.")
+
+
+async def request_measure_status(site_id: int, work_item_id: int, status: Status) -> dict[str, Any]:
+    """Propose a valid status change for a measure, such as completed; the owner approves it."""
+    raise ValueError("This request requires a project MCP token with action request permission.")
+
+
+async def request_measure_delete(site_id: int, work_item_id: int) -> dict[str, Any]:
+    """Propose deletion of a saved measure; the owner approves it."""
+    raise ValueError("This request requires a project MCP token with action request permission.")
+
 async def get_mcp_action_status(request_id: int) -> dict[str, Any]:
     """Check a request made by this token, including resulting IDs and any backlink verification job status."""
     raise ValueError("This status requires the project MCP token that requested the action.")
@@ -432,14 +504,17 @@ LEGACY_TOOLS = (list_owned_sites, get_site_overview, get_crawl_issues, get_crawl
                 get_gsc_insights, get_backlinks, get_keywords, get_bing_snapshots, get_bing_snapshot)
 STRUCTURED_TOOLS = (list_crawl_history, compare_crawl_history, get_crawled_page_metadata, get_crawl_rule, get_crawl_links,
                  list_competitor_portfolio, get_sitemap_history, get_saved_pagespeed_summary, list_report_snapshots,
-                 list_seo_work_status, get_log_status_totals, list_crawl_redirect_chains,
+                 list_seo_work_status, get_project_priorities, list_seo_measures, get_measure_snapshots,
+                 list_url_portfolio_runs, list_url_portfolio_rows, list_schema_templates, list_project_activity, get_log_status_totals, list_crawl_redirect_chains,
                  list_redirect_draft_status, list_monitor_status, get_saved_search_performance,
                  list_saved_search_performance_dimensions, get_search_capabilities, get_project_module, get_crawl_module, get_saved_content_proposal,
                  get_backlink_evidence, get_backlink_history, get_backlink_intelligence,
                  analyze_supplied_content, compare_supplied_wdf_idf, get_mcp_workspace_help, get_mcp_app_status)
 TOOLS = {tool.__name__: tool for tool in (*LEGACY_TOOLS, *STRUCTURED_TOOLS)}
 ACTION_TOOLS = {request_project_crawl: "crawl", request_report_snapshot: "report_snapshot",
-                request_backlink_save: "backlink_save", request_backlink_verification: "backlink_verify"}
+                request_backlink_save: "backlink_save", request_backlink_verification: "backlink_verify",
+                request_measure_create: "measure_create", request_measure_status: "measure_status",
+                request_measure_delete: "measure_delete"}
 LOCAL_TEXT_TOOLS = {analyze_supplied_content, compare_supplied_wdf_idf}
 
 
@@ -455,7 +530,7 @@ def _bridge(tool):
         # MCP's argument types include dates. The managed endpoint validates their JSON representation.
         serialized = {
             key: value.isoformat() if isinstance(value, date)
-            else value.model_dump(mode="json") if isinstance(value, BacklinkIn) else value
+            else value.model_dump(mode="json") if isinstance(value, (BacklinkIn, ItemIn)) else value
             for key, value in arguments.items()
         }
         async with httpx.AsyncClient(base_url=base, timeout=20, follow_redirects=False, trust_env=False) as client:
