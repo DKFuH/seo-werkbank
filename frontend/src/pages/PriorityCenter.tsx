@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CalendarClock, CheckCircle2, ExternalLink, RotateCcw, Target } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, Select, Spinner, Textarea } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -16,11 +16,12 @@ type Candidate = {
   source: { label: string; href: string; observed_at: string | null }; evidence: Evidence[];
   action?: { label: string; href: string }; state?: string; snoozed_until?: string | null; reason?: string;
   suggested_work?: { kind: string; title: string; notes: string } | null;
+  ranking?: { query: string; position: number; impressions: number; clicks: number; start_date: string | null; end_date: string | null; source: string; crawl_found: boolean; audit_rule?: string | null; notes: string[] };
 };
 type Work = { id: number; title: string; kind: string; status: string; priority: number; due_date: string | null; priority_reason: string };
 type Result = {
   generated_at: string; recommended: Candidate | null; queue: Candidate[]; prerequisites: Candidate[];
-  active_work: Work[]; hidden: Candidate[]; counts: Record<string, number>; method: { note: string };
+  ranking_opportunities: Candidate[]; active_work: Work[]; hidden: Candidate[]; counts: Record<string, number>; method: { note: string };
 };
 
 const urgencyLabel: Record<Urgency, string> = { now: "Sofort", high: "Hoch", week: "Diese Woche", watch: "Beobachten", setup: "Voraussetzung" };
@@ -32,7 +33,11 @@ function CandidateCard({ item, primary, busy, onAccept, onDecision }: {
   item: Candidate; primary?: boolean; busy: boolean; onAccept: (item: Candidate) => void;
   onDecision: (item: Candidate, action: "snooze" | "dismiss", days?: 7 | 30) => void;
 }) {
-  return <Card className={primary ? "border-brand-300 ring-1 ring-brand-200 dark:border-brand-700 dark:ring-brand-900" : undefined}>
+  const { site } = useSite();
+  const explanation = useMutation({
+    mutationFn: () => api.post<{ output: string }>(`/sites/${site?.id}/priorities/ranking-explanation`, { candidate_id: item.id, fingerprint: item.fingerprint }),
+  });
+  return <div id={`ranking-${item.id}`}><Card className={primary ? "border-brand-300 ring-1 ring-brand-200 dark:border-brand-700 dark:ring-brand-900" : undefined}>
     <div className="flex flex-wrap items-start gap-3">
       <div className="min-w-0 flex-1">
         <div className="mb-2 flex flex-wrap gap-1.5">
@@ -43,6 +48,18 @@ function CandidateCard({ item, primary, busy, onAccept, onDecision }: {
         </div>
         <h3 className="font-semibold text-slate-900 dark:text-slate-100">{item.title}</h3>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{item.description}</p>
+        {item.ranking && <div className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          <p className="break-all">URL: {item.target_url}</p>
+          <p>{item.ranking.start_date && item.ranking.end_date ? `${fmtDate(item.ranking.start_date)} – ${fmtDate(item.ranking.end_date)}` : "Zeitraum unbekannt"} · {item.ranking.source === "api" ? "Search Console API" : "CSV-Import"}</p>
+          {item.ranking.notes.map((note) => <p key={note}>{note}</p>)}
+          {item.ranking.audit_rule && <Link to={`/audit/issues/${encodeURIComponent(item.ranking.audit_rule)}`} className="text-brand-700 underline dark:text-brand-300">Audit-Befund öffnen</Link>}
+          {!item.ranking.crawl_found && <Link to="/crawler" className="text-brand-700 underline dark:text-brand-300">Crawl durchführen oder aktualisieren</Link>}
+          <p>Die Werte zeigen eine Chance, keinen zugesicherten Rankinggewinn.</p>
+          <p className="mt-2 text-xs">KI auf Anfrage: Projektdaten werden an den eingerichteten Anbieter übertragen; dabei können Kosten entstehen.</p>
+          <Button size="sm" disabled={explanation.isPending} onClick={() => explanation.mutate()}>{explanation.isPending ? "KI erläutert …" : "Mit KI erläutern"}</Button>
+          {explanation.error && <ErrorBox error={explanation.error} />}
+          {explanation.data && <div className="mt-2 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><strong>KI-Erklärung – bitte prüfen</strong><p>{explanation.data.output}</p></div>}
+        </div>}
         {!!item.evidence.length && <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs">
           {item.evidence.map((entry) => <div key={entry.label}><dt className="inline text-slate-500">{entry.label}: </dt>
             <dd className="inline font-medium">{String(entry.value ?? "–")}</dd></div>)}
@@ -58,19 +75,29 @@ function CandidateCard({ item, primary, busy, onAccept, onDecision }: {
         <Button size="sm" variant="primary" disabled={busy} onClick={() => onAccept(item)}>Als Maßnahme</Button>
       </div>
     </div>
-  </Card>;
+  </Card></div>;
 }
 
 export default function PriorityCenter() {
   const { site } = useSite();
   const qc = useQueryClient();
   const [selected, setSelected] = useState<Candidate | null>(null);
+  const [rankingOpen, setRankingOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState("3");
   const [dueDate, setDueDate] = useState("");
   const [notes, setNotes] = useState("");
   const path = `/sites/${site?.id}/priorities`;
   const query = useQuery<Result>({ queryKey: ["priorities", site?.id], queryFn: () => api.get(path, { include_hidden: true }), enabled: !!site });
+  const location = useLocation();
+  useEffect(() => {
+    if (query.data && location.hash.startsWith("#ranking-")) setRankingOpen(true);
+  }, [query.data, location.hash]);
+  useEffect(() => {
+    if (query.data && rankingOpen && location.hash.startsWith("#ranking-")) {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    }
+  }, [query.data, location.hash, rankingOpen]);
   const decision = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.post(path + "/decisions", body),
     onSuccess: () => { setSelected(null); void qc.invalidateQueries({ queryKey: ["priorities", site?.id] }); void qc.invalidateQueries({ queryKey: ["seo-work", site?.id] }); },
@@ -88,6 +115,12 @@ export default function PriorityCenter() {
     setDueDate(date.toISOString().slice(0, 10)); setNotes(item.suggested_work?.notes ?? "");
   };
   const restore = (item: Candidate) => decision.mutate({ candidate_id: item.id, fingerprint: item.fingerprint, action: "restore" });
+  const isRanking = (item: Candidate) => !!item.ranking || item.key.startsWith("rank:");
+  const recommendedId = query.data?.recommended?.id;
+  const rankingItems = [
+    ...(query.data?.ranking_opportunities ?? []),
+    ...(query.data?.queue ?? []).filter((item) => item.key.startsWith("rank:")),
+  ].filter((item, index, all) => item.id !== recommendedId && all.findIndex((other) => other.id === item.id) === index);
 
   return <div className="space-y-4">
     <PageHeader title="Prioritäten-Center" description="Führt dich anhand gespeicherter Projektdaten zur dringendsten nächsten Handlung. Die Reihenfolge ist regelbasiert; KI bestimmt keine Prioritäten." />
@@ -111,8 +144,14 @@ export default function PriorityCenter() {
           <CandidateCard item={query.data.recommended} primary busy={decision.isPending} onAccept={openConfirmation} onDecision={act} /></section>
           : <Card><EmptyState icon={<CheckCircle2 className="h-6 w-6" />} title="Keine offene Empfehlung" description="Es gibt derzeit keine unbehandelte Priorität aus den verfügbaren Daten." /></Card>}
 
-        {query.data.queue.length > 1 && <section className="space-y-2"><h2 className="text-lg font-semibold">Danach</h2>
-          {query.data.queue.slice(1).map((item) => <CandidateCard key={item.id} item={item} busy={decision.isPending} onAccept={openConfirmation} onDecision={act} />)}
+        {!!rankingItems.length && <details open={rankingOpen} onToggle={(event) => setRankingOpen(event.currentTarget.open)} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+          <summary className="cursor-pointer font-semibold">Ranking-Chancen und -Bewegungen <span className="text-sm font-normal text-slate-500">({rankingItems.length})</span></summary>
+          <p className="mt-1 text-sm text-slate-500">Weitere Ranking-Hinweise bei Bedarf aufklappen.</p>
+          <div className="mt-3 space-y-3">{rankingItems.map((item) => <CandidateCard key={item.id} item={item} busy={decision.isPending} onAccept={openConfirmation} onDecision={act} />)}</div>
+        </details>}
+
+        {query.data.queue.slice(1).some((item) => !isRanking(item)) && <section className="space-y-2"><h2 className="text-lg font-semibold">Danach</h2>
+          {query.data.queue.slice(1).filter((item) => !isRanking(item)).map((item) => <CandidateCard key={item.id} item={item} busy={decision.isPending} onAccept={openConfirmation} onDecision={act} />)}
         </section>}
 
         <Card title="Voraussetzungen" description="Fehlende Daten oder Einrichtung – ausdrücklich kein SEO-Schaden.">

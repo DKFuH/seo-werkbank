@@ -26,6 +26,12 @@ def content_refresh(site_id: int, days: int = Query(28, ge=7, le=180),
                     sort: Literal["business", "potential"] = "business",
                     user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
+    return content_refresh_for_site(db, site, days=days, min_impressions=min_impressions, limit=limit, sort=sort)
+
+
+def content_refresh_for_site(db: Session, site, *, days: int = 28, min_impressions: int = 20,
+                             limit: int = 50, sort: str = "business") -> dict:
+    """Shared, read-only refresh calculation for one authorized site."""
     base = [GscRow.site_id == site.id, GscRow.dataset == "query_page"]
     paired = [*base, GscRow.page.is_not(None), GscRow.query.is_not(None), GscRow.impressions > 0]
     # Prefer API pairs if available. NEVER add API and CSV copies together.
