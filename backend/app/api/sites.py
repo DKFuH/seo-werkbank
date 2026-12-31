@@ -14,7 +14,7 @@ from ..crawler.engine import CrawlConfig, run_crawl
 from ..crawler.urls import normalize_url, registrable_domain
 from ..db import get_db
 from ..jobs import jobs
-from ..models import Alert, Backlink, Competitor, Crawl, GscRow, Job, Keyword, Monitor, Site, User
+from ..models import Alert, Backlink, Competitor, Crawl, GscRow, Job, Keyword, Monitor, PageSpeedResult, Site, User
 from ..reports.exports import competitor_pdf
 from ..security.auth import current_user, get_site_for
 from ..services import competitors as comp_service
@@ -292,6 +292,35 @@ def job_out(j: Job) -> dict:
             "error": j.error, "result": j.result, "created_at": j.created_at.isoformat(),
             "finished_at": j.finished_at.isoformat() if j.finished_at else None}
 
+
+
+@router.get("/sites/{site_id}/mcp/activity")
+def project_mcp_activity(site_id: int, kind: Literal["jobs", "alerts", "pagespeed"],
+                         page: int = Query(1, ge=1, le=1000), limit: int = Query(25, ge=1, le=100),
+                         user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Project-scoped saved activity, without raw job results, alert payloads or credentials."""
+    site = get_site_for(db, user, site_id)
+    offset = (page - 1) * limit
+    if kind == "jobs":
+        query = select(Job).where(Job.site_id == site.id, Job.owner_id == user.id,
+                                  Job.kind != "mcp_action_request")
+        rows = db.scalars(query.order_by(Job.id.desc()).offset(offset).limit(limit + 1)).all()
+        items = [{"id": row.id, "kind": row.kind, "status": row.status, "progress": row.progress,
+                  "created_at": row.created_at.isoformat(),
+                  "finished_at": row.finished_at.isoformat() if row.finished_at else None} for row in rows[:limit]]
+    elif kind == "alerts":
+        query = select(Alert).where(Alert.site_id == site.id)
+        rows = db.scalars(query.order_by(Alert.id.desc()).offset(offset).limit(limit + 1)).all()
+        items = [{"id": row.id, "severity": row.severity, "title": row.title, "read": row.read,
+                  "created_at": row.created_at.isoformat()} for row in rows[:limit]]
+    else:
+        query = select(PageSpeedResult).where(PageSpeedResult.site_id == site.id, PageSpeedResult.owner_id == user.id)
+        rows = db.scalars(query.order_by(PageSpeedResult.id.desc()).offset(offset).limit(limit + 1)).all()
+        items = [{"id": row.id, "url": row.url, "strategy": row.strategy, "source": row.source,
+                  "created_at": row.created_at.isoformat(), "scores": (row.data or {}).get("scores"),
+                  "lab": (row.data or {}).get("lab"), "field": (row.data or {}).get("field")} for row in rows[:limit]]
+    return {"items": items, "page": page, "per_page": limit, "has_more": len(rows) > limit,
+            "source": "saved_project_" + kind}
 
 @router.get("/jobs")
 def list_jobs(limit: int = 30, user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[dict]:
