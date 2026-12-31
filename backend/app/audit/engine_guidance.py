@@ -14,12 +14,13 @@ Quotes are kept in the language of the source; bullet lists are joined with comm
 from __future__ import annotations
 
 ENGINE_DOCUMENTATION = {
-    "google": "https://developers.google.com/search/docs/essentials",
+    "google": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=de",
     "bing": "https://www.bing.com/webmasters/help/webmaster-guidelines-30fba23a",
     "brave": "https://search.brave.com/help/brave-search-crawler",
 }
 # State of the source text the quotes were taken from.
 SOURCE_STATUS = {
+    "google": "Google SEO-Startleitfaden, aktualisiert am 2026-12-15, geprüft am 2026-12-31",
     "bing": "Bing Webmaster Guidelines, lokale Kopie, geprüft am 2026-11-23 (AI-Preferences-Hinweis vom 2026-10-30)",
     "brave": "Brave Search crawler help page, abgerufen am 2026-11-23",
 }
@@ -44,6 +45,24 @@ _BING_BLOCK = _q("8. Allow Efficient Crawling and Rendering", "Blocking Bingbot 
 _BING_NOARCHIVE = _q(
     "10. Use robots.txt and Meta Directives Correctly",
     "NOARCHIVE prevents content from being used in Copilot responses and grounding results.")
+
+# The starter guide supports these topics, not the exact detection algorithm or
+# thresholds used by our crawler. Google also explicitly qualifies some checks.
+GOOGLE_GUIDANCE: dict[str, dict] = {
+    "title_missing": _t("Titellinks beeinflussen"),
+    "title_duplicate": _t("Titellinks beeinflussen"),
+    "description_missing": _t("Snippets verwalten"),
+    "description_duplicate": _t("Snippets verwalten"),
+    "img_alt_missing": _t("Dem Bild beschreibenden Alt-Text hinzufügen"),
+    "empty_anchor": _t("Aussagekräftigen Linktext schreiben"),
+    "duplicate_content": _t("Duplicate Content reduzieren"),
+    "canonical_missing": _t("Duplicate Content reduzieren"),
+    "sitemap_missing": {**_t("Google dabei unterstützen, deine Inhalte zu finden"), "note": "Google bezeichnet die Einreichung einer Sitemap als optional, nicht als allgemeine Voraussetzung."},
+    "noindex": {**_t("Du möchtest nicht, dass eine Seite in den Suchergebnissen von Google erscheint?"), "note": "Ein Indexierungsausschluss kann beabsichtigt sein und ist nicht automatisch ein Fehler."},
+    "thin_content": {**_t("Minimale oder maximale Inhaltslänge"), "note": "Google nennt keine minimale oder maximale Wortanzahl für das Ranking. Die Wortzahl-Prüfung ist eine eigene Heuristik."},
+    "h1_multiple": {**_t("Anzahl und Reihenfolge der Überschriften"), "note": "Google nennt keine ideale Anzahl von Überschriften für eine Seite. Die Prüfung ist eine eigene Heuristik."},
+    "heading_skipped": {**_t("Anzahl und Reihenfolge der Überschriften"), "note": "Eine semantische Reihenfolge ist für Screenreader hilfreich; laut Google spielt die Reihenfolge für die Google Suche keine Rolle."},
+}
 
 # Specific documented behaviour, only where Bing publicly describes it.
 BING_GUIDANCE: dict[str, dict] = {
@@ -145,7 +164,7 @@ def engine_guidance(rule_id: str) -> dict:
     """Return per-engine evidence, without transferring Google claims to Bing/Brave."""
     # This module is only invoked for IDs from the registered audit catalogue.
     out: dict[str, dict] = {}
-    for engine, table in (("bing", BING_GUIDANCE), ("brave", BRAVE_GUIDANCE)):
+    for engine, table in (("google", GOOGLE_GUIDANCE), ("bing", BING_GUIDANCE), ("brave", BRAVE_GUIDANCE)):
         entry = table.get(rule_id)
         if entry is None:
             out[engine] = {"status": "not_evaluated", "documentation": None, "evidence": None,

@@ -94,7 +94,7 @@ def check_url(url: str) -> list[Finding]:
 
 
 def check_page(url: str, page: ParsedPage, *, status: int, headers: dict[str, str], size: int, elapsed_ms: int,
-               indexable: bool, directives: set[str]) -> list[Finding]:
+               indexable: bool, directives: set[str], network_size: int | None = None, truncated: bool = False) -> list[Finding]:
     """Return (rule_id, details) findings for one successfully fetched HTML page."""
     out: list[Finding] = []
     https = url.startswith("https://")
@@ -113,9 +113,22 @@ def check_page(url: str, page: ParsedPage, *, status: int, headers: dict[str, st
         out.append(("meta_refresh", {"content": page.meta_refresh}))
     if "noindex" in directives:
         out.append(("noindex", {"meta_robots": page.meta_robots, "x_robots_tag": headers.get("x-robots-tag")}))
+    if "nofollow" in directives:
+        out.append(("page_nofollow", {"meta_robots": page.meta_robots, "x_robots_tag": headers.get("x-robots-tag")}))
     legacy = bing_legacy_directives(page.bing_robots, headers.get("x-robots-tag"))
     if legacy:
         out.append(("bing_legacy_ai_directives", {"directives": legacy, "x_robots_tag": headers.get("x-robots-tag")}))
+
+    if https and page.canonical and urlsplit(page.canonical).scheme == "http":
+        out.append(("canonical_https_to_http", {"canonical": page.canonical}))
+    transferred_size = size if network_size is None else network_size
+    encoding = headers.get("content-encoding", "").strip().lower()
+    if status == 200 and not truncated and transferred_size >= 1024 and encoding in ("", "identity"):
+        out.append(("text_uncompressed", {"bytes": transferred_size, "content_encoding": encoding or None}))
+    if indexable:
+        match = re.search(r"\blorem\s+ipsum\b", page.text, re.I)
+        if match:
+            out.append(("placeholder_text", {"match": match.group(0), "context": page.text[max(0, match.start()-80):match.end()+80]}))
 
     # Canonical
     if page.canonical_count > 1:

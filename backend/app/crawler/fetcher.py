@@ -33,6 +33,7 @@ class FetchResult:
     redirect_to: str | None = None  # normalised Location target for 3xx responses
     final_url: str | None = None  # when follow=True
     chain: list[dict] = field(default_factory=list)  # [{url, status}] when follow=True
+    tls_not_after: str | None = None  # verified peer certificate, if transport exposes it
     redirect_loop: bool = False
 
     @property
@@ -132,6 +133,14 @@ class Fetcher:
         try:
             async with asyncio.timeout(deadline), self.client.stream(method, url) as resp:
                 res.elapsed_ms = int((time.monotonic() - started) * 1000)  # time to first byte
+                try:
+                    stream = resp.extensions.get("network_stream")
+                    ssl_object = stream.get_extra_info("ssl_object") if stream else None
+                    if ssl_object:
+                        cert = ssl_object.getpeercert()
+                        res.tls_not_after = cert.get("notAfter") if cert else None
+                except (AttributeError, ValueError, OSError):
+                    pass  # Certificate details may be unavailable even for a successful request.
                 res.status = resp.status_code
                 res.headers = {k.lower(): v for k, v in resp.headers.items()}
                 if resp.status_code in REDIRECT_CODES and resp.headers.get("location"):

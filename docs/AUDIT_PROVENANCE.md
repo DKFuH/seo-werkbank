@@ -9,7 +9,7 @@ konservativer Metadaten-Schritt, **keine offizielle Google-Zertifizierung**.
 | --- | --- |
 | `technical_requirement` | Technisches Problem mit direktem Bezug auf Abrufbarkeit, Indexierbarkeit oder valide Verarbeitung; nicht jede betroffene Seite muss indexierbar sein. |
 | `google_recommendation` | Bekannte Best Practice. Die genaue Relevanz ist URL- und Feature-abhängig. |
-| `seo_heuristic` | Redaktionelle oder technische Faustregel, keine verbindliche Google-Vorgabe. |
+| `seo_heuristic` | SEO-Erfahrungswert: redaktionelle oder technische Faustregel, keine verbindliche Google-Vorgabe. |
 | `geo_experiment` | Experimentelle Heuristik für KI-Antwortsysteme; kein nachgewiesener Google-Rankingfaktor. |
 
 ## Wichtige Grenzen
@@ -34,12 +34,18 @@ konservativer Metadaten-Schritt, **keine offizielle Google-Zertifizierung**.
   GEO-Befunde des gemeinsamen Crawls und ist nicht identisch mit dem separaten
   GEO-Check für eine einzelne URL.
 
+## Regelursprung
+
+Die 95 Regel-IDs aus OpenSEOSuite 0.1.0 (Fork-Basis `1c112a5`) sind als „OpenSEOSuite“ gekennzeichnet. Die Regeln können seitdem in Text oder Verhalten geändert worden sein. Später hinzugefügte Regel-IDs tragen „SEO-Werkbank“. Dieser Ursprung belegt keine Vorgabe einer Suchmaschine. Die Suchmaschinenprofile und Scores bleiben unabhängig davon.
+
+Das [Regelhandbuch](AUDIT_REGELHANDBUCH.md) beschreibt jede Audit- und GEO-Regel einzeln. Nach Änderungen am Katalog wird es mit `python scripts/generate_audit_rulebook.py` aktualisiert; ein Test prüft die Übereinstimmung.
+
 ## Darstellung in der Oberfläche
 
 - **Site-Audit:** vier Profil-Kacheln (Google, Bing, Brave, GEO). Ein Klick
   filtert die Befundtabelle auf das Profil, ein zweiter hebt den Filter auf.
-  Die Tabelle zeigt je Befund die Spalten „Herkunft“ (Technisch,
-  Google-Empfehlung, Heuristik, GEO-Hypothese) und „Profile“.
+  Die Tabelle zeigt je Befund die Spalten „Regelursprung“, „Einordnung“ (Technisch,
+  Google-Empfehlung, SEO-Erfahrungswert, GEO-Hypothese) und „Profile“.
 - **Befund-Detailseite:** Karte „Einordnung“ mit der Klassifizierung und dem
   Status je Suchmaschine („dokumentiert · im Score“ bzw. „nicht bewertet“)
   samt Link zur Dokumentation.
@@ -47,7 +53,7 @@ konservativer Metadaten-Schritt, **keine offizielle Google-Zertifizierung**.
   („Zitat“) oder nur das Themenfeld („Themenbezug“), mit Abschnitt und Datum der Quelle
   (siehe [SEARCH_ENGINE_RULES.md](SEARCH_ENGINE_RULES.md)).
 - **Exporte:** Der Issue-Export (CSV/XLSX/JSON) enthält die Spalten
-  `classification` und `profiles`; der PDF-Bericht zeigt die Profil-Scores
+  `rule_origin`, `classification` und `profiles`; der PDF-Bericht zeigt die Profil-Scores
   und je Befund die Spalte „Basis“.
 - Jede Nicht-GEO-Regel steht explizit in genau einer der drei Mengen in
   `rules.py`; ein Test schlägt fehl, wenn eine neue Regel nicht eingeordnet ist.

@@ -73,7 +73,7 @@ _R = [
      'Einige Links haben weder Text noch Bild-Alt-Text und liefern keinen Kontext.',
      'Beschreibenden Ankertext oder Alt-Text ergänzen.'),
     ('orphan_page', 'Verwaiste Seite', 'medium', 'architecture',
-     'Keine gecrawlte Seite verlinkt diese URL. Sie wurde nur über die Sitemap gefunden und ist schwer erreichbar.',
+     'Keine gecrawlte Seite verlinkt diese URL; die Fundquelle kann beispielsweise eine Sitemap sein.',
      'Von passenden Seiten aus verlinken oder aus der Sitemap nehmen, falls veraltet.'),
     ('deep_page', 'Seite tief in der Struktur (mehr als 4 Klicks)', 'low', 'architecture',
      'Die Seite braucht von der Startseite aus mehr als vier Klicks.',
@@ -390,9 +390,72 @@ _R = [
     ('bing_legacy_ai_directives', 'noarchive/nocache: Bing ersetzt sie durch AI-Preferences', 'low', 'indexability',
      'Die Seite nutzt noarchive oder nocache. Microsoft ersetzt sie für KI-Training und Grounding durch ai-training und ai-grounding (wirksam ab 1.2.2027, Frist zur Umstellung 1.3.2027). Wer Inhalte vom Grounding ausnehmen will, muss die neuen Angaben veröffentlichen und ab 15.12.2026 eine befristete Einstellung in den Bing Webmaster Tools setzen.',
      'Prüfen, ob die Angabe bewusst gesetzt ist, und in der Seite <meta name="Bingbot" content="ai-grounding:disallow"> (oder allow) ergänzen; Training lässt sich auch in robots.txt steuern.'),
+    ("canonical_https_to_http", "HTTPS-Seite verweist per Canonical auf HTTP", "medium", "indexability",
+     "Eine HTTPS-Seite nennt eine unverschlüsselte HTTP-Adresse als Canonical.",
+     "Prüfe, ob die sichere Zieladresse verfügbar und als bevorzugte Version vorgesehen ist."),
+    ("tls_expiring", "TLS-Zertifikat läuft bald ab", "high", "security",
+     "Das überprüfte Zertifikat der Startseite läuft innerhalb von 30 Tagen ab.",
+     "Zertifikat rechtzeitig erneuern und die vollständige Zertifikatskette prüfen.", "site"),
+    ("text_uncompressed", "HTML-Antwort ohne Textkompression", "low", "performance",
+     "Eine größere HTML-Antwort wurde ohne Content-Encoding übertragen.",
+     "Kompression für geeignete Textantworten prüfen; gzip und Brotli sind mögliche Verfahren."),
+    ("placeholder_text", "Möglicher Platzhaltertext", "low", "content",
+     "Im sichtbaren Seiteninhalt wurde ein typischer Platzhaltertext gefunden.",
+     "Fundstelle prüfen und unbeabsichtigt veröffentlichte Platzhalter ersetzen."),
+    ("ambiguous_internal_anchor", "Gleicher Ankertext für verschiedene Ziele", "low", "links",
+     "Derselbe interne Linktext verweist auf unterschiedliche Zielseiten.",
+     "Ankertexte im Kontext prüfen; identische Navigationsbegriffe können beabsichtigt sein."),
+    ("duplicate_paragraph", "Wiederholter Absatz auf mehreren Seiten", "low", "content",
+     "Ein längerer Absatz kommt im Hauptinhalt mehrerer Seiten vor.",
+     "Fundstellen prüfen; gemeinsame rechtliche Hinweise oder Vorlagen können beabsichtigt sein."),
+    ("hreflang_inconsistent_set", "Abweichende hreflang-Alternativen", "low", "international",
+     "Gecrawlte Sprachvarianten nennen unterschiedliche Alternativen.",
+     "Die Sprachvarianten vergleichen und fehlende oder abweichende Zuordnungen prüfen."),
+
+    ("broken_js_resource", "Nicht erreichbare JavaScript-Datei", "medium", "resources", "Eine eingebundene JavaScript-Datei lieferte einen HTTP-Fehler.", "Datei und Einbindung prüfen; automatische Abrufe können blockiert werden."),
+    ("broken_css_resource", "Nicht erreichbare CSS-Datei", "medium", "resources", "Eine eingebundene CSS-Datei lieferte einen HTTP-Fehler.", "Datei und Einbindung prüfen; automatische Abrufe können blockiert werden."),
+    ("redirected_js_resource", "JavaScript-Datei leitet weiter", "low", "resources", "Eine eingebundene JavaScript-Datei leitet auf eine andere URL weiter.", "Die endgültige Ressource und ihren Zweck prüfen."),
+    ("redirected_css_resource", "CSS-Datei leitet weiter", "low", "resources", "Eine eingebundene CSS-Datei leitet auf eine andere URL weiter.", "Die endgültige Ressource und ihren Zweck prüfen."),
+    ("internal_https_to_http", "Interner Link von HTTPS auf HTTP", "low", "links", "Eine HTTPS-Seite verlinkt intern auf eine HTTP-URL.", "Prüfen, ob ein direkter Link auf die gewünschte HTTPS-Adresse möglich ist."),
+    ("redirect_https_to_http", "Weiterleitung von HTTPS auf HTTP", "medium", "redirects", "Eine HTTPS-URL leitet auf eine HTTP-URL weiter.", "Weiterleitungsziel und beabsichtigtes Protokoll prüfen."),
+    ("canonical_to_redirect", "Canonical verweist auf Weiterleitung", "low", "indexability", "Das gecrawlte Canonical-Ziel liefert eine Weiterleitung.", "Das beabsichtigte Canonical-Ziel prüfen und gegebenenfalls direkt angeben."),
+    ("sitemap_multiple", "URL in mehreren Sitemaps", "low", "sitemap", "Die URL wurde in mehreren gelesenen Sitemaps gefunden.", "Mehrfachnennung prüfen; sie ist nicht automatisch ein Indexierungsfehler."),
+    ("only_nofollow_inlinks", "Nur interne nofollow-Eingangslinks", "low", "links", "Alle erfassten internen Links zu dieser Seite sind nofollow.", "Prüfen, ob die Auszeichnung beabsichtigt ist; Crawl-Abdeckung beachten."),
+    ("one_dofollow_inlink", "Ein interner dofollow-Eingangslink", "low", "links", "Genau ein erfasster interner Link zu dieser Seite ist nicht als nofollow gekennzeichnet.", "Verlinkung im Kontext prüfen; ein einzelner Link ist nicht automatisch ein Fehler."),
+    ("page_nofollow", "Seite mit nofollow-Direktive", "low", "indexability", "Eine Robots-Direktive im HTML oder HTTP-Header enthält nofollow.", "Prüfen, ob die Direktive absichtlich für diese Seite gesetzt ist."),
+
 ]
 
 RULES: dict[str, Rule] = {r[0]: Rule(*r) for r in _R}
+
+# Rule IDs present in OpenSEOSuite 0.1.0 at the fork (commit 1c112a5).
+# Rules may have been changed since then; this records their original catalogue.
+UPSTREAM_RULE_IDS = frozenset({
+    "http_5xx", "http_4xx", "fetch_error", "slow_response",
+    "html_too_large", "redirect_loop", "redirect_chain", "redirect_temporary",
+    "redirect_broken", "link_to_redirect", "meta_refresh", "broken_internal_link",
+    "broken_external_link", "broken_image", "nofollow_internal", "empty_anchor",
+    "orphan_page", "deep_page", "single_inlink", "noindex",
+    "blocked_by_robots", "robots_blocks_site", "robots_missing", "robots_unreachable",
+    "robots_syntax", "canonical_missing", "canonical_multiple", "canonical_broken",
+    "canonical_invalid", "canonicalised", "canonical_chain", "pagination_canonical",
+    "title_missing", "title_multiple", "title_too_long", "title_too_short",
+    "title_duplicate", "description_missing", "description_multiple", "description_too_long",
+    "description_too_short", "description_duplicate", "h1_missing", "h1_multiple",
+    "h1_duplicate", "heading_skipped", "thin_content", "duplicate_content",
+    "near_duplicate_content", "lang_missing", "url_too_long", "url_uppercase",
+    "url_underscores", "url_many_params", "url_non_ascii", "url_double_slash",
+    "not_https", "mixed_content", "insecure_form", "https_not_enforced",
+    "host_variants", "hsts_missing", "img_alt_missing", "img_no_dimensions",
+    "img_large", "img_legacy_format", "viewport_missing", "viewport_not_responsive",
+    "doctype_missing", "html_structure", "duplicate_ids", "charset_missing",
+    "render_blocking", "favicon_missing", "og_missing", "og_incomplete",
+    "twitter_card_missing", "schema_invalid_json", "schema_missing_required", "schema_missing_recommended",
+    "schema_structure", "schema_none", "hreflang_invalid", "hreflang_no_return",
+    "hreflang_no_self", "hreflang_no_x_default", "hreflang_broken", "hreflang_conflict",
+    "hreflang_lang_mismatch", "intl_duplicate", "sitemap_missing", "sitemap_invalid",
+    "sitemap_not_in_robots", "sitemap_non_indexable", "not_in_sitemap",
+})
 
 # Provenance is deliberately separate from severity. A warning may be useful
 # without representing a Google requirement or a proven ranking signal.
@@ -443,7 +506,11 @@ SEO_HEURISTIC_IDS = frozenset({
     "canonicalised", "title_multiple", "description_multiple",
     "host_variants", "doctype_missing", "html_structure",
     "duplicate_ids", "charset_missing", "hreflang_lang_mismatch",
-    "intl_duplicate",
+    "intl_duplicate", "canonical_https_to_http", "tls_expiring", "text_uncompressed",
+    "placeholder_text", "ambiguous_internal_anchor", "duplicate_paragraph", "hreflang_inconsistent_set",
+    "broken_js_resource", "broken_css_resource", "redirected_js_resource", "redirected_css_resource",
+    "internal_https_to_http", "redirect_https_to_http", "canonical_to_redirect", "sitemap_multiple",
+    "only_nofollow_inlinks", "one_dofollow_inlink", "page_nofollow",
 })
 GOOGLE_DOCUMENTATION = {
     "technical_requirement": "https://developers.google.com/search/docs/essentials/technical",
@@ -454,7 +521,7 @@ GOOGLE_DOCUMENTATION = {
 CLASSIFICATION_LABELS = {
     "technical_requirement": "Technisches Problem (kontextabhängig)",
     "google_recommendation": "Google-Empfehlung / Best Practice",
-    "seo_heuristic": "SEO-Heuristik (keine Google-Vorgabe)",
+    "seo_heuristic": "SEO-Erfahrungswert (keine Google-Vorgabe)",
     "geo_experiment": "GEO-Hypothese (nicht als Rankingfaktor belegt)",
 }
 PROFILE_IDS = ("google", "bing", "brave", "geo")
@@ -478,6 +545,8 @@ def classify_rule(rule_id: str) -> str:
 def rule_provenance(rule_id: str) -> dict:
     classification = classify_rule(rule_id)
     return {
+        "rule_origin": "openseosuite" if rule_id in UPSTREAM_RULE_IDS else "seo_werkbank",
+        "rule_origin_label": "OpenSEOSuite (übernommen und ggf. angepasst)" if rule_id in UPSTREAM_RULE_IDS else "SEO-Werkbank (nach dem Fork ergänzt)",
         "classification": classification,
         "classification_label": CLASSIFICATION_LABELS[classification],
         "google_documentation": GOOGLE_DOCUMENTATION.get(classification),

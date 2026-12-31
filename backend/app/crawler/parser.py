@@ -60,12 +60,15 @@ class ParsedPage:
     meta_refresh: str | None = None
     base_href: str | None = None
     favicon: bool = False
+    resources: list[dict] = field(default_factory=list)  # external script and stylesheet URLs
+    resources_truncated: bool = False
     scripts: int = 0
     blocking_scripts: int = 0
     stylesheets: int = 0
     inline_script_bytes: int = 0
     inline_style_bytes: int = 0
     iframes: int = 0
+    paragraphs: list[dict] = field(default_factory=list)
     text: str = ""
     word_count: int = 0
     content_hash: str | None = None
@@ -248,6 +251,12 @@ def parse_html(body: bytes, url: str, content_type_header: str = "", *, link_con
             page.favicon = True
         if "stylesheet" in rels:
             page.stylesheets += 1
+            resource = normalize_url(href or "", base)
+            if resource:
+                if len(page.resources) < 300:
+                    page.resources.append({"url": resource, "type": "css"})
+                else:
+                    page.resources_truncated = True
             if https_page and href and href.strip().lower().startswith("http://"):
                 page.mixed_content.append(href.strip())
 
@@ -314,6 +323,12 @@ def parse_html(body: bytes, url: str, content_type_header: str = "", *, link_con
             if tag == "script":
                 if src:
                     page.scripts += 1
+                    resource = normalize_url(src, base)
+                    if resource:
+                        if len(page.resources) < 300:
+                            page.resources.append({"url": resource, "type": "javascript"})
+                        else:
+                            page.resources_truncated = True
                     typ = (el.get("type") or "").lower()
                     in_head = any(anc.tag == "head" for anc in el.iterancestors())
                     if in_head and el.get("async") is None and el.get("defer") is None and typ != "module":
@@ -371,6 +386,16 @@ def parse_html(body: bytes, url: str, content_type_header: str = "", *, link_con
         ids[el.get("id")] = ids.get(el.get("id"), 0) + 1
     page.duplicate_ids = [i for i, n in ids.items() if n > 1 and i][:20]
 
+    # Bounded visible paragraphs only; shared navigation/footer is excluded.
+    for el in doc.xpath("//p"):
+        if any(a.tag in _DROP_ALWAYS + _BOILERPLATE for a in el.iterancestors()):
+            continue
+        paragraph = clean(el.text_content())
+        if len(paragraph) <= 2000 and len(tokenize(paragraph)) >= 20:
+            normalized = " ".join(paragraph.casefold().split())
+            page.paragraphs.append({"hash": hashlib.sha256(normalized.encode()).hexdigest(), "excerpt": paragraph[:200]})
+            if len(page.paragraphs) == 100:
+                break
     main_text = _visible_text(doc, _DROP_ALWAYS + _BOILERPLATE)
     if brand:
         unlinked_text = _visible_text(doc, (*_DROP_ALWAYS, *_BOILERPLATE, "a"))

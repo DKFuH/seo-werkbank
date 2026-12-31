@@ -11,6 +11,10 @@ Datenbankmigration `0024`; vor dem Update sichern.
 - Prioritäten-Center: Vorschläge aus dem letzten CRO-Seitencheck.
 - Matomo: Einstiege von URL-Varianten (Parameter, Schrägstrich am Ende) werden addiert statt überschrieben. Einstiegszahlen auf der Matomo-Seite und im URL-Portfolio können dadurch steigen.
 - KI: optionale Textbewertung einer geprüften Seite, nur auf Klick und ohne Screenshots.
+- Website-Audit: CSS- und JavaScript-Ressourcen, HTTP-Verlinkungen, mehrfache Sitemap-URLs und weitere Indexierungs- und Linkhinweise; Crawlvergleich zeigt Änderungen an Canonical, Weiterleitung und Indexierbarkeit. Neue Regeln sind SEO-Erfahrungswerte.
+
+- Website-Audit: zusätzliche Prüfungen für Canonicals, Zertifikatsablauf, Textkompression, Platzhalter, Ankertexte, Absatzduplikate und hreflang; neue Befunde beeinflussen den Gesamtscore.
+- Neues Regelhandbuch mit Prüfmethode, Einordnung und Grenzen; ältere Crawls benötigen für die neuen Prüfungen einen erneuten Crawl.
 
 ## [0.6.2] - 2026-12-31
 

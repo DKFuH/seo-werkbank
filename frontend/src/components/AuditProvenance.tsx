@@ -9,9 +9,12 @@ type EngineEvidence = {
   section?: string | null;
   quote?: string | null;
   source_status?: string | null;
+  note?: string | null;
 };
 
 export type RuleProvenance = {
+  rule_origin?: string;
+  rule_origin_label?: string;
   classification?: string;
   classification_label?: string;
   google_documentation?: string | null;
@@ -48,15 +51,14 @@ function DocLink({ href }: { href: string }) {
 export function ProvenanceCard({ rule }: { rule: RuleProvenance }) {
   if (!rule.classification) return null;
   const profiles = new Set(rule.profiles ?? []);
-  const google = profiles.has("google");
-  const engines: ({ id: "google" | "bing" | "brave" } & EngineEvidence)[] = [
-    { id: "google", status: google ? "related_guidance" : "not_evaluated", documentation: google ? rule.google_documentation ?? null : null },
-    ...(["bing", "brave"] as const).map((id) => ({
-      id, status: rule.search_engines?.[id]?.status ?? "not_evaluated", documentation: rule.search_engines?.[id]?.documentation ?? null,
+  const engines: ({ id: "google" | "bing" | "brave" } & EngineEvidence)[] =
+    (["google", "bing", "brave"] as const).map((id) => ({
+      id, status: rule.search_engines?.[id]?.status ?? "not_evaluated",
+      documentation: rule.search_engines?.[id]?.documentation ?? (id === "google" && profiles.has("google") ? rule.google_documentation ?? null : null),
       evidence: rule.search_engines?.[id]?.evidence, section: rule.search_engines?.[id]?.section,
       quote: rule.search_engines?.[id]?.quote, source_status: rule.search_engines?.[id]?.source_status,
-    })),
-  ];
+      note: rule.search_engines?.[id]?.note,
+    }));
   return (
     <Card title="Einordnung" description="Woher die Regel stammt und für welche Suchmaschine sie dokumentiert ist. Ändert den Schweregrad nicht.">
       <div className="space-y-3 text-sm">
@@ -64,6 +66,7 @@ export function ProvenanceCard({ rule }: { rule: RuleProvenance }) {
           <ClassificationBadge rule={rule} />
           <span className="text-slate-700 dark:text-slate-300">{rule.classification_label}</span>
         </div>
+        {rule.rule_origin_label && <p className="text-slate-700 dark:text-slate-300"><span className="font-medium">Regelursprung:</span> {rule.rule_origin_label}</p>}
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {engines.map((e) => (
             <li key={e.id} className="py-1.5">
@@ -72,13 +75,15 @@ export function ProvenanceCard({ rule }: { rule: RuleProvenance }) {
                 <span className="inline-flex items-center gap-2">
                   {e.status === "related_guidance"
                     ? <Badge tone={e.evidence === "topic" ? "amber" : "green"}
-                        title={e.evidence === "topic" ? "Die Leitlinie behandelt das Themenfeld, enthält aber keinen Satz zu genau dieser Prüfung." : "Ein Satz der Leitlinie beschreibt genau diese Prüfung."}>
-                        {e.evidence === "topic" ? "Themenbezug" : "Zitat"} · im {PROFILE_SHORT_LABELS[e.id]}-Score
+                        title={e.evidence === "topic" ? "Die Leitlinie behandelt das Themenfeld, nicht zwingend diese konkrete Prüfung." : "Ein Satz der Leitlinie beschreibt diese Prüfung."}>
+                        {e.evidence === "topic" ? "Themenbezug" : "Zitat"}
                       </Badge>
-                    : <Badge>nicht bewertet</Badge>}
+                    : <Badge>keine geprüfte Fundstelle</Badge>}
+                  {profiles.has(e.id) && <Badge>im {PROFILE_SHORT_LABELS[e.id]}-Score</Badge>}
                   {e.documentation && <DocLink href={e.documentation} />}
                 </span>
               </div>
+              {e.note && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{e.note}</p>}
               {e.section && (
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   Fundstelle: {e.section}
@@ -96,7 +101,7 @@ export function ProvenanceCard({ rule }: { rule: RuleProvenance }) {
           )}
         </ul>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          „Nicht bewertet“ heißt: keine suchmaschinenspezifische Quelle hinterlegt, nicht dass die Regel dort irrelevant ist.
+          „Keine geprüfte Fundstelle“ bedeutet nicht, dass die Regel für diese Suchmaschine irrelevant ist.
           Dokumentationslinks sind Einstiegspunkte, kein Beleg für konkrete Grenzwerte.
         </p>
       </div>

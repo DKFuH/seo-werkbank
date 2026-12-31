@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import ssl
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
@@ -42,6 +44,8 @@ class CrawlConfig(BaseModel):
     max_external_links: int = Field(500, ge=0, le=20_000)
     check_images: bool = True
     max_images: int = Field(300, ge=0, le=5_000)
+    check_resources: bool = True
+    max_resources: int = Field(300, ge=0, le=5000)
     render_js: bool = False
     user_agent: str | None = Field(None, max_length=300)
     include_patterns: list[str] = Field(default_factory=list, max_length=20)
@@ -91,6 +95,8 @@ class Crawler:
         self.limit_hit = False
         self.external_redirect_targets: set[str] = set()
         self.image_urls: dict[str, None] = {}
+        self.resource_urls: dict[str, None] = {}
+        self.resource_limit_hit = False
         self.site_checks: dict = {}
         self.renderer = None
         self._include = list(self.cfg.include_patterns)
@@ -214,6 +220,16 @@ class Crawler:
             directives = robots_directives(parsed.meta_robots, x_robots)
             ok, reason = indexability(res.status, True, directives, parsed.canonical, url)
             h1 = next((h["text"] for h in parsed.headings if h["level"] == 1 and h["text"]), None)
+            if self.cfg.check_resources:
+                if parsed.resources_truncated:
+                    self.resource_limit_hit = True
+                for resource in parsed.resources:
+                    if resource["url"] in self.resource_urls:
+                        continue
+                    if len(self.resource_urls) < self.cfg.max_resources:
+                        self.resource_urls[resource["url"]] = None
+                    else:
+                        self.resource_limit_hit = True
             data = parsed.to_data()
             data["x_robots_tag"] = x_robots
             data["rendered"] = rendered
@@ -224,7 +240,8 @@ class Crawler:
                        meta_robots=parsed.meta_robots, lang=parsed.lang, word_count=parsed.word_count,
                        content_hash=parsed.content_hash, simhash=parsed.simhash, text=parsed.text, data=data)
             findings.extend(check_page(url, parsed, status=res.status, headers=res.headers, size=len(res.body),
-                                       elapsed_ms=res.elapsed_ms, indexable=ok, directives=directives))
+                                       elapsed_ms=res.elapsed_ms, indexable=ok, directives=directives,
+                                       network_size=len(res.body), truncated=res.truncated))
             if ok:
                 findings.extend(geo.page_findings(url, body, parsed, is_start=url == self.start_url, headers=res.headers))
             page_nofollow = "nofollow" in directives
@@ -311,6 +328,14 @@ class Crawler:
                                 "googlebot_blocks_start": not rules.allowed(self.start_url, "Googlebot"),
                                 "bingbot_blocks_start": not rules.allowed(self.start_url, "bingbot"),
                                 "bingbot_missing_generic": rules.missing_generic_disallows("bingbot")}
+        if p.scheme == "https":
+            tls_res = await self.fetcher.fetch(self.start_url, "GET", max_body=4096)
+            if tls_res.tls_not_after:
+                try:
+                    expiry = datetime.fromtimestamp(ssl.cert_time_to_seconds(tls_res.tls_not_after), UTC)
+                    checks["tls"] = {"expires_at": expiry.isoformat(), "days_remaining": (expiry - datetime.now(UTC)).total_seconds() / 86400}
+                except (ValueError, OverflowError):
+                    pass  # Unknown certificate metadata is not a finding.
         if p.scheme == "https" and p.port is None:
             res = await self.fetcher.fetch(f"http://{host}{p.path or '/'}", "GET", max_body=4096)
             checks["http_version"] = {"status": res.status, "redirect_to": res.redirect_to, "error": res.error}
@@ -324,7 +349,7 @@ class Crawler:
         checks["geo"] = geo.site_findings(rules, self.start_url, llms.status, llms_text)
         self.site_checks = checks
 
-    async def _check_targets(self, urls: list[str], image: bool = False) -> dict[str, dict]:
+    async def _check_targets(self, urls: list[str], image: bool = False, respect_robots: bool = False) -> dict[str, dict]:
         results: dict[str, dict] = {}
         sem = asyncio.Semaphore(self.cfg.concurrency * 2)
         done = 0
@@ -332,8 +357,32 @@ class Crawler:
         async def one(u: str) -> None:
             nonlocal done
             async with sem:
-                res: FetchResult = await self.fetcher.check(u)
-                entry = {"status": res.status, "error": res.error, "hops": max(0, len(res.chain) - 1), "final_url": res.final_url}
+                if respect_robots:
+                    current = u
+                    seen: set[str] = set()
+                    chain: list[dict] = []
+                    res = FetchResult(url=u)
+                    for _ in range(11):
+                        if current in seen:
+                            res = FetchResult(url=current, error="redirect loop")
+                            break
+                        seen.add(current)
+                        if self.cfg.respect_robots and not (await self.robots_for(current)).allowed(current, self.user_agent):
+                            res = FetchResult(url=current, error="blocked by robots.txt")
+                            break
+                        res = await self.fetcher.fetch(current, "HEAD", max_body=4096)
+                        if res.status in (403, 405, 501):
+                            res = await self.fetcher.fetch(current, "GET", max_body=4096)
+                        chain.append({"url": current, "status": res.status})
+                        if not res.redirect_to or res.status not in REDIRECT_CODES:
+                            break
+                        current = res.redirect_to
+                    else:
+                        res = FetchResult(url=current, error="too many redirects")
+                    entry = {"status": res.status, "error": res.error, "hops": max(0, len(chain) - 1), "final_url": current}
+                else:
+                    res = await self.fetcher.check(u)
+                    entry = {"status": res.status, "error": res.error, "hops": max(0, len(res.chain) - 1), "final_url": res.final_url}
                 if image:
                     cl = res.headers.get("content-length", "")
                     entry["bytes"] = int(cl) if cl.isdigit() else None
@@ -341,7 +390,7 @@ class Crawler:
                 results[u] = entry
                 done += 1
                 if self.ctx:
-                    self.ctx.update(None, f"Prüfe {'Bilder' if image else 'externe Links'}: {done}/{len(urls)}")
+                    self.ctx.update(None, f"Prüfe {'Bilder' if image else 'CSS/JavaScript' if respect_robots else 'externe Links'}: {done}/{len(urls)}")
 
         await asyncio.gather(*(one(u) for u in urls))
         return results
@@ -388,12 +437,17 @@ class Crawler:
                 targets = list(dict.fromkeys(ext + sorted(self.external_redirect_targets)))[: self.cfg.max_external_links]
                 link_status = await self._check_targets(targets)
             image_status = await self._check_targets(list(self.image_urls)[: self.cfg.max_images], image=True) if self.image_urls else {}
+            resource_status = await self._check_targets(list(self.resource_urls), respect_robots=True) if self.resource_urls else {}
+            self.site_checks["resources"] = {"enabled": self.cfg.check_resources, "selected": len(self.resource_urls),
+                                             "limit_reached": self.resource_limit_hit,
+                                             "unverified": sum(1 for result in resource_status.values()
+                                                               if result.get("status") is None or result.get("status") in (401, 403, 405, 406, 429, 999))}
 
             if self.ctx:
                 self.ctx.update(0.9, "Struktur und Befunde werden ausgewertet", force=True)
             stats = await asyncio.to_thread(
                 analyse_crawl, self.crawl_id, sitemap=self.sitemap, site_checks=self.site_checks,
-                external_status=link_status, image_status=image_status, limit_hit=self.limit_hit)
+                external_status=link_status, image_status=image_status, resource_status=resource_status, limit_hit=self.limit_hit)
             self._set(status="completed", finished_at=utcnow())
             return {"crawl_id": self.crawl_id, "pages": self.crawled, "score": stats.get("score")}
         except asyncio.CancelledError:

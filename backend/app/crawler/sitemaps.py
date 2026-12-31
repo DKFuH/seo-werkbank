@@ -155,16 +155,18 @@ async def discover_sitemaps(fetcher: Fetcher, start_url: str, robots_sitemaps: l
             continue
         cross_host = 0
         for e in entries:
-            if len(report.urls) >= max_urls:
-                sf.warnings.append("URL-Limit erreicht; restliche Sitemap-Einträge ignoriert")
-                break
             loc = normalize_url(e["loc"])
             if not loc:
                 sf.errors.append(f"Ungültiges <loc>: {e['loc'][:120]}")
                 continue
+            if loc not in report.urls and len(report.urls) >= max_urls:
+                sf.warnings.append("URL-Limit erreicht; restliche Sitemap-Einträge ignoriert")
+                continue
             if urlsplit(loc).hostname != urlsplit(url).hostname:
                 cross_host += 1
-            report.urls.setdefault(loc, {"lastmod": e["lastmod"], "sitemap": url, "alternates": e["alternates"]})
+            info = report.urls.setdefault(loc, {"lastmod": e["lastmod"], "sitemap": url, "alternates": e["alternates"], "sitemaps": []})
+            if url not in info["sitemaps"]:
+                info["sitemaps"].append(url)
         if cross_host:
             sf.warnings.append(f"{cross_host} URL(s) liegen auf einem anderen Host als die Sitemap")
     return report

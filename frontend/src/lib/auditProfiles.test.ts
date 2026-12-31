@@ -5,8 +5,8 @@ describe("classification meta", () => {
   it("maps known classes and falls back to heuristic for unknown values", () => {
     expect(classificationMeta("technical_requirement").short).toBe("Technisch");
     expect(classificationMeta("geo_experiment").tone).toBe("purple");
-    expect(classificationMeta(undefined).short).toBe("Heuristik");
-    expect(classificationMeta("something_new").short).toBe("Heuristik");
+    expect(classificationMeta(undefined).short).toBe("SEO-Erfahrungswert");
+    expect(classificationMeta("something_new").short).toBe("SEO-Erfahrungswert");
   });
 });
 

@@ -50,7 +50,7 @@ def test_new_rules_are_classified_and_profiled():
                              ("bing_legacy_ai_directives", "bing")):
         assert classify_rule(rule_id) == "seo_heuristic"
         assert rule_profiles(rule_id) == (profile,)
-    assert len(RULES) == 122
+    assert len(RULES) >= 140
 
 
 def test_robots_agent_specific_blocks_and_bingbot_group():

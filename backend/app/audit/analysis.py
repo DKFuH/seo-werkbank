@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict, deque
+from itertools import islice
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
@@ -27,7 +28,10 @@ POST_RULES = {  # rules produced by this module; cleared before re-analysis
     "broken_external_link", "broken_image", "img_large", "orphan_page", "deep_page", "single_inlink",
     "title_duplicate", "description_duplicate", "h1_duplicate", "duplicate_content", "near_duplicate_content", "template_content",
     "canonical_broken", "canonical_chain", "hreflang_no_return", "hreflang_broken", "intl_duplicate",
-    "sitemap_non_indexable", "not_in_sitemap",
+    "sitemap_non_indexable", "not_in_sitemap", "duplicate_paragraph", "ambiguous_internal_anchor", "hreflang_inconsistent_set",
+    "broken_js_resource", "broken_css_resource", "redirected_js_resource", "redirected_css_resource",
+    "internal_https_to_http", "redirect_https_to_http", "canonical_to_redirect", "sitemap_multiple",
+    "only_nofollow_inlinks", "one_dofollow_inlink",
 } | SITE_RULE_IDS
 
 
@@ -152,11 +156,12 @@ def near_duplicate_pairs(items: list[tuple[int, str]]) -> dict[int, set[int]]:
 
 def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_checks: dict | None = None,
                   external_status: dict[str, dict] | None = None, image_status: dict[str, dict] | None = None,
-                  limit_hit: bool = False) -> dict:
+                  resource_status: dict[str, dict] | None = None, limit_hit: bool = False) -> dict:
     sitemap = sitemap or SitemapReport()
     site_checks = site_checks or {}
     external_status = external_status or {}
     image_status = image_status or {}
+    resource_status = resource_status or {}
     issues: list[dict] = []
 
     with session_scope() as db:
@@ -225,13 +230,28 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
         broken_ext: dict[int, list] = defaultdict(list)
         to_redirect: dict[int, list] = defaultdict(list)
         target_updates: dict[str, tuple[int | None, str | None]] = {}
+        incoming_follow: Counter = Counter()
+        incoming_nofollow: Counter = Counter()
+        insecure_links: dict[int, list] = defaultdict(list)
         link_counts = Counter()
+        anchor_targets: dict[str, set[str]] = defaultdict(set)
+        anchor_sources: dict[str, set[int]] = defaultdict(set)
         for src_id, target, anchor, nofollow, internal in db.execute(
             select(Link.source_page_id, Link.target_url, Link.anchor, Link.nofollow, Link.is_internal)
             .where(Link.crawl_id == crawl_id).execution_options(yield_per=5000)
         ):
             link_counts["internal" if internal else "external"] += 1
             if internal:
+                if src_id in by_id and urlsplit(by_id[src_id].url).scheme == "https" and urlsplit(target).scheme == "http":
+                    insecure_links[src_id].append(target)
+                t_for_count = by_url.get(target)
+                if t_for_count is not None and src_id in by_id and src_id != t_for_count.id:
+                    (incoming_nofollow if nofollow else incoming_follow)[t_for_count.id] += 1
+                if anchor and src_id in index:
+                    key = " ".join(anchor.casefold().split())
+                    if len(key) >= 3:
+                        anchor_targets[key].add(target)
+                        anchor_sources[key].add(src_id)
                 t = by_url.get(target)
                 if t is None:
                     continue  # not crawled (limit reached or excluded)
@@ -253,6 +273,22 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
                 target_updates[target] = (ext.get("status"), ext.get("error"))
                 if is_broken_external(ext.get("status"), ext.get("error")):
                     broken_ext[src_id].append({"url": target, "status": ext.get("status"), "error": ext.get("error"), "anchor": anchor})
+        for src_id, targets in insecure_links.items():
+            add("internal_https_to_http", by_id[src_id], {"targets": list(dict.fromkeys(targets))[:20]})
+        for p in pages:
+            followed = incoming_follow[p.id]
+            unfollowed = incoming_nofollow[p.id]
+            if p.indexable and followed == 0 and unfollowed:
+                add("only_nofollow_inlinks", p, {"nofollow": unfollowed, "crawl_limited": limit_hit})
+            elif p.indexable and followed == 1:
+                add("one_dofollow_inlink", p, {"dofollow": followed, "nofollow": unfollowed, "crawl_limited": limit_hit})
+        ambiguous_by_source: dict[int, list] = defaultdict(list)
+        for anchor, targets in anchor_targets.items():
+            if len(targets) > 1:
+                for src_id in anchor_sources[anchor]:
+                    ambiguous_by_source[src_id].append({"anchor": anchor[:200], "targets": sorted(targets)[:10]})
+        for src_id, entries in ambiguous_by_source.items():
+            add("ambiguous_internal_anchor", by_id[src_id], {"anchors": entries[:20]})
         for src_id, items in broken_int.items():
             link_counts["broken_internal"] += len(items)
             add("broken_internal_link", by_id[src_id], {"count": len(items), "links": items[:25]})
@@ -267,6 +303,8 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
 
         # redirects pass link equity and reachability to their target
         for p in pages:
+            if p.redirect_to and urlsplit(p.url).scheme == "https" and urlsplit(p.redirect_to).scheme == "http":
+                add("redirect_https_to_http", p, {"target": p.redirect_to})
             if p.redirect_to and p.redirect_to in by_url:
                 out_edges[index[p.id]] = {index[by_url[p.redirect_to].id]}
 
@@ -295,7 +333,7 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
             if not p.indexable:
                 continue
             if p.inlinks == 0 and p.url != start_url and depth[i] is None:
-                add("orphan_page", p, {"found_via": p.found_via})
+                add("orphan_page", p, {"found_via": p.found_via, "in_sitemap": p.in_sitemap})
             elif depth[i] is not None and depth[i] > DEEP:
                 add("deep_page", p, {"depth": depth[i]})
             if p.inlinks == 1 and depth[i] not in (None, 0, 1):
@@ -303,6 +341,9 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
             if sitemap_has_urls and not p.in_sitemap:
                 add("not_in_sitemap", p, {})
         for p in pages:
+            sitemap_files = sitemap.urls.get(p.url, {}).get("sitemaps", [])
+            if len(sitemap_files) > 1:
+                add("sitemap_multiple", p, {"sitemaps": sitemap_files[:20]})
             if p.in_sitemap and not p.indexable:
                 add("sitemap_non_indexable", p, {"reason": p.indexability_reason or (f"HTTP {p.status_code}" if p.status_code else p.error),
                                                  "sitemap": sitemap.urls.get(p.url, {}).get("sitemap")})
@@ -310,6 +351,11 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
         # ---------------------------------------------------------------- duplicates
         indexable = [p for p in pages if p.indexable]
         dup_groups = {}
+        duplicate_hreflang = {
+            pid: (data or {}).get("hreflang", [])[:20]
+            for pid, data in db.execute(select(Page.id, Page.data).where(Page.crawl_id == crawl_id, Page.is_html.is_(True)))
+            if (data or {}).get("hreflang")
+        }
         for attr, rule in (("title", "title_duplicate"), ("meta_description", "description_duplicate"),
                            ("h1", "h1_duplicate"), ("content_hash", "duplicate_content")):
             groups: dict[str, list] = defaultdict(list)
@@ -322,7 +368,9 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
             for value, members in groups.items():
                 for p in members:
                     others = [m.url for m in members if m.id != p.id]
-                    add(rule, p, {"value": None if attr == "content_hash" else value[:200], "count": len(members), "other_urls": others[:10]})
+                    add(rule, p, {"value": None if attr == "content_hash" else value[:200], "count": len(members), "other_urls": others[:10],
+                                  "canonical": p.canonical, "lang": p.lang,
+                                  "hreflang": duplicate_hreflang.get(p.id, [])})
         candidates = [(p.id, p.simhash) for p in indexable if p.simhash and p.word_count >= 50]
         near = near_duplicate_pairs(candidates)
         near_count = 0
@@ -331,7 +379,8 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
             others = [by_id[o].url for o in others if by_id[o].content_hash != p.content_hash]
             if others:
                 near_count += 1
-                add("near_duplicate_content", p, {"other_urls": others[:10]})
+                add("near_duplicate_content", p, {"other_urls": others[:10], "canonical": p.canonical,
+                                                  "lang": p.lang, "hreflang": duplicate_hreflang.get(p.id, [])})
         dup_groups["near_duplicate_pages"] = near_count
         long_pages = {p.id for p in indexable if (p.word_count or 0) >= 150}
         if len(long_pages) > 1:
@@ -345,8 +394,33 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
                 if others:
                     template_count += 1
                     add("template_content", p, {"other_urls": [{"url": by_id[o].url, "shared": v}
-                                                               for o, v in sorted(others.items(), key=lambda x: -x[1])][:10]})
+                                                               for o, v in sorted(others.items(), key=lambda x: -x[1])][:10],
+                                                "canonical": p.canonical, "lang": p.lang,
+                                                "hreflang": duplicate_hreflang.get(p.id, [])})
             dup_groups["template_pages"] = template_count
+
+        # Compare bounded paragraph hashes; only content retained during this crawl is eligible.
+        paragraph_groups: dict[str, list[tuple[int, str]]] = defaultdict(list)
+        for pid, data in db.execute(select(Page.id, Page.data).where(Page.crawl_id == crawl_id, Page.is_html.is_(True))):
+            if pid not in by_id or not by_id[pid].indexable:
+                continue
+            seen = set()
+            for paragraph in (data or {}).get("paragraphs", [])[:100]:
+                if not isinstance(paragraph, dict):
+                    continue
+                digest = paragraph.get("hash")
+                excerpt = paragraph.get("excerpt", "")
+                if isinstance(digest, str) and digest not in seen:
+                    paragraph_groups[digest].append((pid, excerpt))
+                    seen.add(digest)
+        repeated: dict[int, list] = defaultdict(list)
+        for members in paragraph_groups.values():
+            if len(members) < 2:
+                continue
+            for pid, paragraph in members:
+                repeated[pid].append({"excerpt": paragraph[:200], "other_urls": list(islice((by_id[other].url for other, _ in members if other != pid), 10))})
+        for pid, entries in repeated.items():
+            add("duplicate_paragraph", by_id[pid], {"paragraphs": entries[:10]})
 
         # ---------------------------------------------------------------- canonicals
         for p in pages:
@@ -355,7 +429,9 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
             t = by_url.get(p.canonical)
             if t is None:
                 continue
-            if t.status_code != 200 or t.indexability_reason in ("noindex", "blocked by robots.txt"):
+            if t.redirect_to and t.status_code in (301, 302, 303, 307, 308):
+                add("canonical_to_redirect", p, {"canonical": p.canonical, "status": t.status_code, "redirect_to": t.redirect_to})
+            elif t.status_code != 200 or t.indexability_reason in ("noindex", "blocked by robots.txt"):
                 add("canonical_broken", p, {"canonical": p.canonical, "status": t.status_code, "reason": t.indexability_reason})
             elif t.canonical and t.canonical != t.url:
                 add("canonical_chain", p, {"canonical": p.canonical, "points_to": t.canonical})
@@ -377,6 +453,21 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
             if types or data.get("microdata_types"):
                 pages_with_schema += 1
             schema_types.update(types)
+            if resource_status:
+                findings: dict[str, list] = defaultdict(list)
+                for resource in data.get("resources", []):
+                    kind, url = resource.get("type"), resource.get("url")
+                    st = resource_status.get(url)
+                    if kind not in ("javascript", "css") or not st:
+                        continue
+                    suffix = "js_resource" if kind == "javascript" else "css_resource"
+                    code = st.get("status")
+                    if code is not None and code >= 400 and code not in _UNVERIFIABLE:
+                        findings["broken_" + suffix].append({"url": url, "status": code})
+                    elif st.get("hops", 0) > 0 and code is not None and code < 400:
+                        findings["redirected_" + suffix].append({"url": url, "status": code, "final_url": st.get("final_url")})
+                for rule_id, resources in findings.items():
+                    add(rule_id, p, {"count": len(resources), "resources": resources[:20]})
             if image_status and data.get("images"):
                 broken, large = [], []
                 for img in data["images"]:
@@ -413,6 +504,18 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
                 add("hreflang_no_return", p, {"alternates": missing[:20]})
             if broken:
                 add("hreflang_broken", p, {"alternates": broken[:20]})
+        for pid, alts in hreflang_of.items():
+            expected = {(a["lang"].lower(), a["href"]) for a in alts if a.get("lang") and a.get("href")}
+            differs = []
+            for _, href in expected:
+                target = by_url.get(href)
+                if target is None or target.id == pid or target.id not in hreflang_of:
+                    continue
+                actual = {(a["lang"].lower(), a["href"]) for a in hreflang_of[target.id] if a.get("lang") and a.get("href")}
+                if actual != expected:
+                    differs.append(target.url)
+            if differs:
+                add("hreflang_inconsistent_set", by_id[pid], {"different_urls": differs[:20]})
         by_hash: dict[str, list] = defaultdict(list)
         for p in indexable:
             if p.content_hash and p.word_count >= 30:
@@ -442,6 +545,9 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
                     add("robots_bingbot_blocked", None, {"robots_status": robots.get("status")})
             if robots.get("bingbot_missing_generic"):
                 add("robots_bingbot_group_incomplete", None, {"missing_disallows": robots["bingbot_missing_generic"]})
+        tls = site_checks.get("tls") or {}
+        if 0 <= tls.get("days_remaining", -1) <= 30:
+            add("tls_expiring", None, tls)
         good_files = [f for f in sitemap.files if f.status == 200 and f.kind != "unknown"]
         if not good_files:
             add("sitemap_missing", None, {})
