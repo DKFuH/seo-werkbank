@@ -16,12 +16,11 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Page, SeoResearchRecord, User
 from ..security.auth import current_user, get_site_for
+from ..services.cro_rules import CTA_TERMS
 from .deps import latest_crawl
 
 router = APIRouter(tags=["conversion-trust"])
 
-CTA_WORDS = ("contact", "anfrage", "anfragen", "termin", "book", "buy", "kaufen", "beratung",
-             "angebot", "subscribe", "get started", "jetzt", "anmelden")
 STAGES = ("awareness", "consideration", "decision", "conversion")
 
 
@@ -78,7 +77,7 @@ def conversion_trust(site_id: int, user: User = Depends(current_user),
         reviews.append({
             "url": url, "crawl_found": page is not None, "title": page.title if page else None,
             "h1": page.h1 if page else None, "meta_description_present": bool(page.meta_description) if page else None,
-            "cta_lexical_hint": any(word in text for word in CTA_WORDS) if page else None,
+            "cta_lexical_hint": any(word in text for word in CTA_TERMS) if page else None,
             "recorded_stages": sorted(recorded_stages),
             "missing_stages": [s for s in STAGES if s not in recorded_stages],
             "actions_have_target_url": has_link if actions else None,

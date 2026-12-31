@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Page, SeoResearchRecord, User
 from ..security.auth import current_user, get_site_for
+from ..services.cro_rules import CTA_TERMS
 from .deps import latest_crawl
 
 router = APIRouter(tags=["research-quality"])
@@ -60,13 +61,12 @@ def cro_audit(site_id: int, user: User = Depends(current_user), db: Session = De
         Page.crawl_id == crawl.id, Page.is_html.is_(True), Page.indexable.is_(True))
         .order_by(Page.pagerank.desc()).limit(200)).all()
     results = []
-    cta_words = ("contact", "anfragen", "angebot", "termin", "subscribe", "get started", "jetzt", "book", "kaufen", "bestellen")
     for page in pages:
         excerpt = (page.text or "")[:20000].casefold()
         results.append({
             "url": page.url, "title": page.title, "h1_present": bool(page.h1),
             "meta_description_present": bool(page.meta_description),
-            "text_contains_possible_cta": any(word in excerpt for word in cta_words),
+            "text_contains_possible_cta": any(word in excerpt for word in CTA_TERMS),
             "manual_reviews": by_url.get(page.url, []),
             "not_examined": ["visual hierarchy above the fold", "mobile layout", "actual form completion",
                              "visitor intent", "trustworthiness of testimonials", "conversion rate"],
