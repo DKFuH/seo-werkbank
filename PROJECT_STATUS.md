@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-30 · Version 0.6.0 (pre-release), forked from upstream 0.1.0 (see `CHANGELOG.md`).
+Last updated: 2026-12-31 · Version 0.6.2 (pre-release), forked from upstream 0.1.0 (see `CHANGELOG.md`).
 
 This file separates what has been **verified** from what is **implemented but unverified** and what is **not done**. Keep it honest.
 
