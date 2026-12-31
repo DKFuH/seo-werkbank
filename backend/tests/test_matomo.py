@@ -115,3 +115,17 @@ def test_gsc_csv_import_german_dates_and_devices():
     from app.integrations.gsc import _DEVICES, _day
     assert str(_day("21.11.2026")) == "2026-11-21" and str(_day("2026-11-21")) == "2026-11-21"
     assert _DEVICES["mobilgerät"] == "mobile"
+
+
+def test_entries_of_url_variants_are_summed(monkeypatch):
+    async def call(settings, method, client=None, **params):
+        if method == "Actions.getPageUrls":
+            return [{"url": "https://example.de/a", "nb_visits": 600}]
+        if method == "Actions.getEntryPageUrls":
+            return [{"url": "https://example.de/a", "entry_nb_visits": 500, "bounce_rate": "40%"},
+                    {"url": "https://example.de/a/?ref=nl", "entry_nb_visits": 3, "bounce_rate": "90%"}]
+        return {}
+
+    monkeypatch.setattr(mt, "call", call)
+    page, = asyncio.run(mt.overview({}, 1, 30))["pages"]
+    assert page["entries"] == 503 and page["entry_bounce_rate"] == 40
