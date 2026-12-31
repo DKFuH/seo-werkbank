@@ -1,15 +1,15 @@
 # Suchmaschinenbezogene Audit-Evidenz (Google, Bing, Brave)
 
-Die 122 Audit-Regeln werden nicht automatisch zu 122 offiziellen Suchmaschinenanforderungen.
+Die 140 Audit-Regeln sind keine 140 offiziellen Suchmaschinenanforderungen.
 Das Regelwerk trennt vorhandene technische Befunde, **Provenienz der Regel** und
 **suchmaschinenspezifische Quellen**. `rule_dict(id)` stellt dafür `search_engines`
-mit getrennten Feldern für **Bing** und **Brave** bereit.
+mit getrennten Feldern für **Google**, **Bing** und **Brave** bereit.
 
 - `related_guidance`: Eine öffentliche Primärquelle beschreibt den Themenbereich.
   Das bestätigt **nicht** automatisch den konkreten Schwellenwert, Score oder Fehlerstatus.
 - `not_evaluated`: Keine ausreichend konkrete öffentliche Zuordnung im Katalog
   hinterlegt. **Nicht** als fehlende Unterstützung des Suchdienstes interpretieren.
-- Google wird über `classification` und `google_documentation` separat dargestellt.
+- Google: Für ausgewählte Regeln sind Themenbezüge zum [SEO-Startleitfaden](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=de) mit Abschnitt hinterlegt (geprüft am 31.12.2026). Sie belegen keine konkreten Prüfschwellen. Bei Wortzahl und Überschriften nennt die Fundstelle ausdrücklich Grenzen der Interpretation. Die bisherige Klassifizierung und der Google-Score bleiben unabhängig davon.
 - `profiles` weist Regeln den Score- und Filterprofilen zu: Google erhält
   technische Anforderungen und Google-Empfehlungen, Bing/Brave ausschließlich
   Regeln mit `related_guidance`, GEO die als `geo_experiment` klassifizierten
@@ -23,7 +23,7 @@ mit getrennten Feldern für **Bing** und **Brave** bereit.
 
 ## Nachweisstufen
 
-Jede Zuordnung zu Bing oder Brave nennt ihre Fundstelle (`section`, `quote`) und eine Stufe:
+Jede Zuordnung zu Google, Bing oder Brave nennt ihre Fundstelle (`section`, `quote`) und eine Stufe:
 
 - **Zitat (`quoted`):** Ein Satz der Leitlinie beschreibt genau diese Prüfung. Er steht wörtlich in der Detailansicht des Befunds.
 - **Themenbezug (`topic`):** Die Leitlinie behandelt das Themenfeld, enthält aber keinen Satz zu genau dieser Prüfung.

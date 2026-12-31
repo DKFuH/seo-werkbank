@@ -19,7 +19,7 @@ _GOOGLE_SNIPPET_SOURCES = (
         "summary": "data-nosnippet schließt markierten Text aus und gilt weiter, wenn kein allgemeines Zeichenlimit gesetzt ist. Google unterstützt das boolesche Attribut auf div, span und section.",
     },
 )
-_ENGINE_CHECKED = {"bing": "2026-11-23", "brave": "2026-11-23"}
+_ENGINE_CHECKED = {"google": "2026-12-31", "bing": "2026-11-23", "brave": "2026-11-23"}
 
 
 def explanation_evidence(rule: dict) -> dict:
@@ -32,7 +32,7 @@ def explanation_evidence(rule: dict) -> dict:
                 "section": entry["section"],
                 "checked_on": _ENGINE_CHECKED[engine],
                 "evidence_class": "documented_guidance" if entry["evidence"] == "quoted" else "related_topic",
-                "summary": entry["quote"],
+                "summary": entry.get("note") or entry["quote"],
             })
     return {
         "sources": sources,
