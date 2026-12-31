@@ -8,6 +8,7 @@ Die Kurzfassung steht in der [README](../README.md); Bedienung erklärt das [Ben
 
 - **Search Intent Intelligence** (Ranktracker → Suchintention): gemeinsame Keyword-/GSC-/Bing-Inventarliste, DE/EN-Regeln, optionaler DataForSEO-Abruf mit expliziter Kostenfreigabe, getrennte Ergebnisse und manuelle Korrektur ([Details](SEARCH_INTENT.md)).
 
+- **Ranking-Chancen & nächste Schritte** (Dashboard und Prioritäten-Center): Search-Console-Query-URL-Paare und optional Crawl-Befunde liefern regelbasierte Prüfhinweise. Eine KI-Erklärung kann je Vorschlag ausdrücklich angefordert werden; die Maßnahmenübernahme bleibt manuell. Ohne KI sind die Vorschläge weiterhin verfügbar.
 - **Prioritäten-Center** (`/priorities`): verbindet gespeicherte Monitoring-, Audit-, Rank-, GSC- und URL-Portfolio-Signale zu einer erklärbaren Reihenfolge. Voraussetzungen sind getrennt; Maßnahmen entstehen nur nach Bestätigung.
 - **Bing & IndexNow** (`/bing`): Bing-Webmaster-Daten und URL-Meldungen per IndexNow, getrennt von Google ([Details](BING_INDEXNOW.md)).
 - **Audit-Profile** (Site-Audit): jede Regel mit Herkunft (technisch, Google-Empfehlung, Heuristik, GEO-Hypothese) und getrennte Scores für Google, Bing, Brave und GEO ([Details](AUDIT_PROVENANCE.md)).

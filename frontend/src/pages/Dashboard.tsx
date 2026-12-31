@@ -215,6 +215,23 @@ function Overview({ site }: { site: Site }) {
   );
 }
 
+type RankingCandidate = { id: string; title: string; description: string; target_url: string; ranking: { position: number; impressions: number } };
+function RankingOpportunities({ site }: { site: Site }) {
+  const q = useQuery<{ ranking_opportunities: RankingCandidate[]; prerequisites: { key: string }[] }>({
+    queryKey: ["priorities", site.id], queryFn: () => api.get(`/sites/${site.id}/priorities`, { include_hidden: true }),
+  });
+  return <Card title="Ranking-Chancen & nächste Schritte" description="Messwerte aus der Search Console und konkrete Prüfhinweise. Ein Rankinggewinn ist nicht garantiert."
+    actions={<Link to="/priorities" className={linkClass}>Alle Prioritäten</Link>}>
+    {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : q.data?.ranking_opportunities.length ?
+      <ul className="space-y-4">{q.data.ranking_opportunities.slice(0, 3).map((item) => <li key={item.id} className="border-b border-slate-100 pb-3 last:border-0 dark:border-slate-800">
+        <Link to={`/priorities#ranking-${item.id}`} className={linkClass}>{item.title}</Link>
+        <p className="break-all text-xs text-slate-500">{item.target_url}</p>
+        <p className="text-sm">Position {item.ranking.position} · {fmtInt(item.ranking.impressions)} Impressionen</p>
+        <p className="text-sm text-slate-600 dark:text-slate-300">{item.description}</p>
+      </li>)}</ul> : <p className="text-sm text-slate-600 dark:text-slate-300">{q.data?.prerequisites.some((item) => item.key === "setup:gsc") ? <><Link className={linkClass} to="/search-console">Search Console verbinden oder Query-URL-Daten importieren</Link>, um Ranking-Chancen zu erkennen.</> : "Zurzeit keine offenen Ranking-Chancen in den verfügbaren Daten."}</p>}
+  </Card>;
+}
+
 export default function Dashboard() {
   const { site, setSiteId } = useSite();
   const q = useQuery({
@@ -253,6 +270,7 @@ export default function Dashboard() {
       <div className="space-y-8">
         {site && <StartSteps key={site.id} site={site} />}
         {site && <Overview site={site} />}
+        {site && <RankingOpportunities site={site} />}
         {site && <AreaCards site={site} />}
 
         {sites.length > 1 && (

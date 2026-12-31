@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import PriorityDecision, SeoWorkItem, UrlPortfolioRow, User, utcnow
 from ..security.auth import current_user, get_site_for
-from ..services.priority_center import active_work, collect_candidates, rank_candidates, suggested_due_date
+from ..services.priority_center import active_work, candidate_fingerprint, collect_candidates, rank_candidates, suggested_due_date
 
 router = APIRouter(tags=["priority-center"])
 
@@ -76,7 +76,8 @@ def priorities(site_id: int, include_hidden: bool = Query(False), user: User = D
     work = active_work(db, site.id)
     return {
         "generated_at": now.isoformat(), "recommended": queue[0] if queue else None,
-        "queue": queue[:50], "prerequisites": prerequisites, "active_work": work,
+        "queue": queue[:50], "ranking_opportunities": [item for item in queue if item.get("ranking")],
+        "prerequisites": prerequisites, "active_work": work,
         "hidden": hidden, "counts": {"queue": len(queue), "prerequisites": len(prerequisites),
                                       "active_work": len(work), "hidden": len(hidden)},
         "method": ranked["method"] | {"note": "Regelbasiert und nachvollziehbar; KI bestimmt keine Prioritäten."},
@@ -160,3 +161,40 @@ def decide(site_id: int, body: DecisionIn, user: User = Depends(current_user),
     db.commit()
     db.refresh(decision)
     return _decision_out(decision)
+
+
+class RankingExplanationIn(BaseModel):
+    candidate_id: str = Field(min_length=8, max_length=64)
+    fingerprint: str = Field(min_length=8, max_length=64)
+
+
+@router.post("/sites/{site_id}/priorities/ranking-explanation")
+async def explain_ranking(site_id: int, body: RankingExplanationIn,
+                          user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Explain one current candidate only when explicitly requested."""
+    from ..config import get_settings
+    from ..integrations import ai
+    from ..services.settings_store import get_setting
+    from .integrations import _checked_model
+
+    site = get_site_for(db, user, site_id)
+    candidate = _find_candidate(collect_candidates(db, site), body.candidate_id)
+    if not candidate or not candidate.get("ranking"):
+        raise HTTPException(404, "Ranking-Vorschlag nicht mehr vorhanden")
+    if candidate_fingerprint(candidate) != body.fingerprint:
+        raise HTTPException(409, "Die Datengrundlage hat sich geändert. Prioritäten neu laden.")
+    cfg, profile = ai.task_configuration(get_setting(db, "ai"), "ranking_opportunity")
+    if cfg.get("provider", "none") == "none":
+        raise HTTPException(400, "Kein KI-Anbieter eingerichtet. Der regelbasierte Vorschlag bleibt verfügbar.")
+    await _checked_model(cfg, profile)
+    data = {key: candidate.get(key) for key in ("title", "description", "target_url", "ranking", "evidence")}
+    prompt = ai.build_prompt("ranking_opportunity", data)
+    try:
+        async with ai.provider_slot(wait_seconds=get_settings().ai_run_wait_seconds):
+            completion = await ai.complete_with_metadata(cfg, prompt)
+    except ai.AIBusyError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    except ai.AIError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"output": completion.text, "truncated": completion.truncated,
+            "provider": cfg.get("provider"), "model": cfg.get("model")}

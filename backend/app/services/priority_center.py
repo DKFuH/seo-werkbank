@@ -42,6 +42,7 @@ def candidate_fingerprint(candidate: dict[str, Any]) -> str:
         "observed_at": (candidate.get("source") or {}).get("observed_at"),
         "evidence": candidate.get("evidence") or [],
         "target_url": candidate.get("target_url"),
+        **({"ranking": candidate["ranking"], "ranking_description": candidate.get("description")} if candidate.get("ranking") else {}),
     }
     raw = json.dumps(material, ensure_ascii=False, sort_keys=True, default=str, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
@@ -227,32 +228,80 @@ def collect_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
                                 "notes": "Herkunft: Ranktracker; P1-Keyword mit Verlust oder abweichender Ranking-URL."},
             ))
 
-    # Bounded GSC striking-distance candidates cover the strongest refresh/gap opportunities.
-    opportunities = rank_portfolio.all_queries(
-        db, site.id, days=28, device=None, scope="untracked", bucket="opportunity",
-        min_impressions=20, q=None, sort="impressions", direction="desc", page=1, per_page=8,
-    )
-    observed_at = (opportunities.get("period") or {}).get("end")
-    for row in opportunities.get("rows", []):
-        target = row.get("best_url")
-        if not target:
-            continue
-        business = business_value.assess(row["query"], site.business_profile)
-        candidates.append(_candidate(
-            f"gsc-opportunity:{row['query']}:{observed_at}", kind="content",
-            title=f"Suchchance prüfen: {row['query']}",
-            description="Gemessene Suchanfrage in Reichweite; vorhandene Zielseite und Suchintention redaktionell prüfen.",
-            urgency="week", impact=_impact(row.get("impressions") or 0),
-            business_weight=business["weight"], confidence="derived", effort="medium",
-            source={"label": "Content-Refresh / Content-Gap", "href": "/content-refresh", "observed_at": observed_at},
-            evidence=[{"label": "Impressionen", "value": row.get("impressions") or 0},
-                      {"label": "Position", "value": row.get("position")},
-                      {"label": "Geschäftsgewicht", "value": business["weight"]}],
-            target_url=target,
-            suggested_work={"kind": "content", "title": f"Suchchance prüfen: {row['query']}",
-                            "notes": "Herkunft: gemessene GSC-Chance. Suchintention, Inhalt und Kannibalisierung manuell prüfen."},
-        ))
-    return candidates[:80]
+    # Use measured query/URL pairs and the same period/source rules as Content Refresh.
+    from ..api.content_refresh import content_refresh_for_site
+    from .content_refresh import page_key
+
+    refresh = content_refresh_for_site(db, site, limit=100)
+    ranking = []
+    seen_queries: set[str] = set()
+    seen_pairs: set[tuple[str, str | None]] = set()
+    for page in refresh.get("pages", []):
+        for row in page["queries"]:
+            query_key = row["query"].casefold().strip()
+            observed_at = refresh.get("end_date")
+            target = page["url"]
+            pair = (query_key, page_key(target))
+            if pair in seen_pairs:
+                continue
+            seen_pairs.add(pair)
+            # Keep the existing key for the first URL; distinguish additional measured URLs.
+            suffix = f":{hashlib.sha256(target.encode('utf-8')).hexdigest()[:12]}" if query_key in seen_queries else ""
+            seen_queries.add(query_key)
+            action = row["editorial_action"] + "."
+            details = [action]
+            if page.get("crawl_found") and row.get("review_terms"):
+                details.append("Überschriften auf passende Formulierungen prüfen; der Wortabgleich belegt keine Inhaltslücke.")
+            if not page.get("crawl_found"):
+                details.append("Für diese URL liegt kein auswertbarer Crawl-Inhalt vor.")
+            audit_rule = None
+            if crawl:
+                issue = db.scalar(select(Issue).where(Issue.crawl_id == crawl.id, Issue.url == target,
+                    Issue.severity.in_(("critical", "high"))).order_by(Issue.severity, Issue.id).limit(1))
+                if issue and (rule := RULES.get(issue.rule_id)):
+                    audit_rule = issue.rule_id
+                    details.append(f"Audit-Befund prüfen: {rule.title}. {rule.fix}")
+            business = row["business"]
+            evidence = [{"label": "Impressionen", "value": row["impressions"]},
+                        {"label": "Position", "value": row["position"]},
+                        {"label": "Klicks", "value": row["clicks"]},
+                        {"label": "Geschäftsgewicht", "value": business["weight"]}]
+            ranking.append(_candidate(
+                f"gsc-opportunity:{row['query']}:{observed_at}{suffix}", kind="content",
+                title=f"Suchchance prüfen: {row['query']}", description=" ".join(details),
+                urgency="week", impact=_impact(row["impressions"]), business_weight=business["weight"],
+                confidence="derived", effort="medium",
+                source={"label": "Content-Refresh", "href": "/content-refresh", "observed_at": observed_at},
+                evidence=evidence, target_url=target,
+                ranking={"query": row["query"], "position": row["position"], "impressions": row["impressions"],
+                         "clicks": row["clicks"], "start_date": refresh.get("start_date"),
+                         "end_date": observed_at, "source": refresh.get("source"),
+                         "crawl_found": page.get("crawl_found", False), "audit_rule": audit_rule,
+                         "notes": refresh.get("notes", []) + ["Auswahl: bis zu 100 Seiten, 10 Suchanfragen je Seite und 15 Ranking-Chancen."]},
+                suggested_work={"kind": "content", "title": f"Suchchance prüfen: {row['query']}",
+                                "notes": f"Herkunft: Content-Refresh, {target}. " + " ".join(details)},
+            ))
+            if len(ranking) >= 15:
+                break
+        if len(ranking) >= 15:
+            break
+    # Merge a tracked loss into the matching refresh task without losing its urgency.
+    pairs = {(item["ranking"]["query"].casefold().strip(), page_key(item["target_url"])): item for item in ranking}
+    remaining = []
+    for item in candidates:
+        pair = (item["title"].removeprefix("P1-Keyword prüfen: ").casefold().strip(), page_key(item.get("target_url")))
+        match = pairs.get(pair) if item["key"].startswith("rank:") else None
+        if match:
+            if URGENCY_ORDER[item["urgency"]] < URGENCY_ORDER[match["urgency"]]:
+                match["urgency"] = item["urgency"]
+            match["business_weight"] = max(match["business_weight"], item["business_weight"])
+            match["description"] += " Zusätzlich meldet der Ranktracker: " + item["description"]
+            match["evidence"].extend(item["evidence"])
+            match["suggested_work"]["notes"] += " " + item["suggested_work"]["notes"]
+        else:
+            remaining.append(item)
+    candidates = remaining
+    return (candidates[:65] + ranking)[:80]
 
 
 def active_work(db: Session, site_id: int) -> list[dict[str, Any]]:
