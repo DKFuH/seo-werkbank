@@ -7,8 +7,8 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from ..db import get_db
 from ..integrations.bing import parse_ms_date
@@ -66,8 +66,15 @@ def _snapshot_entries(snapshot: SearchProviderSnapshot):
             continue
 
 
+def _preferred_google_source():
+    api_row = aliased(GscRow)
+    api_on_day = select(api_row.id).where(api_row.site_id == GscRow.site_id, api_row.dataset == GscRow.dataset,
+                                          api_row.day == GscRow.day, api_row.source == "api").correlate(GscRow).exists()
+    return or_(GscRow.source != "csv", ~api_on_day)
+
+
 def _google(db: Session, site_id: int, start: date | None, end: date | None) -> dict:
-    scope = (GscRow.site_id == site_id, GscRow.dataset == "query_page", GscRow.day.is_not(None))
+    scope = (GscRow.site_id == site_id, GscRow.dataset == "query_page", GscRow.day.is_not(None), _preferred_google_source())
     available_start, available_end = db.execute(select(func.min(GscRow.day), func.max(GscRow.day)).where(*scope)).one()
     series = []
     if available_end is not None:
@@ -82,7 +89,7 @@ def _google(db: Session, site_id: int, start: date | None, end: date | None) -> 
         series = [_point(day.isoformat(), _number(clicks), _number(impressions), _number(position))
                   for day, clicks, impressions, position in rows]
     return {"series": series, "available_from": available_start, "available_to": available_end,
-            "source": "Gespeicherte Search-Console-Query-/URL-Daten", "period": "Tagesbeobachtungen"}
+            "source": "Gespeicherte Search-Console-Query-/URL-Daten; API vor CSV pro Tag", "period": "Tagesbeobachtungen"}
 
 
 def _history_scope(site_id: int, dimension: str) -> tuple:
@@ -152,7 +159,8 @@ def _summary(key: str, clicks: float | None, impressions: float | None, position
 
 def _google_dimensions(db: Session, site_id: int, dimension: str, start: date | None, end: date | None, term: str, limit: int) -> list:
     entity = GscRow.query if dimension == "query" else GscRow.page
-    scope = [GscRow.site_id == site_id, GscRow.dataset == "query_page", GscRow.day.is_not(None), entity.is_not(None), entity != ""]
+    scope = [GscRow.site_id == site_id, GscRow.dataset == "query_page", GscRow.day.is_not(None),
+             entity.is_not(None), entity != "", _preferred_google_source()]
     latest = db.scalar(select(func.max(GscRow.day)).where(*scope))
     if latest is None:
         return []
@@ -267,7 +275,8 @@ def search_dimensions(
 
 def _google_days(db: Session, site_id: int, start: date, end: date) -> dict[date, tuple[float | None, float | None]]:
     rows = db.execute(select(GscRow.day, func.sum(GscRow.clicks), func.sum(GscRow.impressions)).where(
-        GscRow.site_id == site_id, GscRow.dataset == "query_page", GscRow.day.between(start, end)).group_by(GscRow.day))
+        GscRow.site_id == site_id, GscRow.dataset == "query_page", GscRow.day.between(start, end),
+        _preferred_google_source()).group_by(GscRow.day))
     return {day: (_number(c), _number(i)) for day, c, i in rows}
 
 
@@ -289,7 +298,7 @@ def combine(google: dict[date, tuple], bing: dict[date, tuple]) -> dict:
     google_days, bing_days = complete(google), complete(bing)
     common = sorted(google_days & bing_days)
     base = {"position": None, "google_days": len(google_days), "bing_days": len(bing_days),
-            "note": "Summe zweier Anbieter. Keine eindeutigen Besucher, keine Marktanteile, keine gemeinsame Position."}
+            "note": "Summe zweier Anbieter; Google-API hat pro Tag Vorrang vor CSV. Keine eindeutigen Besucher, keine Marktanteile, keine gemeinsame Position."}
     if not common:
         if not google_days or not bing_days:
             reason = "Für mindestens einen Anbieter fehlen Tageswerte im Zeitraum."
