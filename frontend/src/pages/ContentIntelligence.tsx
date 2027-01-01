@@ -88,7 +88,9 @@ type TopicGroup = { term: string; observed_pages: number; candidate_url: string;
 type TopicResult = { has_data: boolean; reason?: string; crawl_date?: string; eligible_rows?: number;
   analyzed_pages?: number; pages_with_word_pairs?: number; total_groups?: number; truncated?: boolean;
   excluded_broad_terms?: number; method?: string; groups: TopicGroup[]; total_questions?: number;
-  questions?: { text: string; examples: { url: string; field: string }[] }[] };
+  questions?: { text: string; examples: { url: string; field: string }[] }[];
+  similar_title_pairs?: { url: string; title: string; other_url: string; other_title: string; shared_terms: string[]; similarity: number }[];
+  total_similar_title_pairs?: number };
 
 function ContentTopics({ siteId }: { siteId: number }) {
   const q = useQuery<TopicResult>({ queryKey: ["content-topics", siteId],
@@ -123,6 +125,12 @@ function ContentTopics({ siteId }: { siteId: number }) {
       <p className="text-xs text-slate-500">Formulierungen aus dem Crawl, keine nachgewiesenen Nutzerfragen oder fehlenden Themen. Erste {d.questions.length} von {d.total_questions}.</p>
       <ul className="mt-2 space-y-3 text-sm">{d.questions.map((question) => <li key={question.text}>
         <p>{question.text}</p>{question.examples.map((example) => <p className="text-xs text-slate-500" key={`${example.url}-${example.field}`}>{example.field === "h1" ? "H1" : "Title"}: <Url href={example.url} /></p>)}
+      </li>)}</ul></section>}
+    {!!d.similar_title_pairs?.length && <section className="mt-6"><h3 className="font-medium">Ähnliche Seitentitel prüfen</h3>
+      <p className="text-xs text-slate-500">Wortüberschneidung in Titeln, kein Beweis für doppelte Inhalte. Erste {d.similar_title_pairs.length} von {d.total_similar_title_pairs} Paaren.</p>
+      <ul className="mt-2 space-y-3 text-sm">{d.similar_title_pairs.map((pair) => <li key={`${pair.url}-${pair.other_url}`}>
+        <p><Url href={pair.url} /> · {pair.title}</p><p><Url href={pair.other_url} /> · {pair.other_title}</p>
+        <p className="text-xs text-slate-500">Gemeinsame Wörter: {pair.shared_terms.join(", ")} · Ähnlichkeit {fmt(pair.similarity * 100)} %</p>
       </li>)}</ul></section>}
   </Card>;
 }

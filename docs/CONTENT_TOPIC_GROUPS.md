@@ -22,5 +22,11 @@ Ergänzend zeigt sie bis zu 20 als Frage erkannte Titel und H1 aus denselben
 Seiten mit bis zu zehn URL-/Feldbelegen je Formulierung. Die einfache DE/EN-
 Erkennung kann Fehler machen; die Formulierungen belegen weder tatsächliche
 Suchanfragen noch fehlende Fragen. Weitere Überschriften bleiben unberücksichtigt.
+Außerdem zeigt die Auswertung höchstens 20 Titelpaare der ersten 1.000 Seiten,
+deren erste 30 Inhaltswörter mindestens drei gemeinsame Wörter und eine
+Jaccard-Übereinstimmung von mindestens 80 % haben. Die Begriffe werden mit der
+vorhandenen DE/EN-Stoppwortliste gefiltert, aber nicht semantisch interpretiert.
+Gleiche Titel können unterschiedliche Inhalte haben; die Liste ist eine
+redaktionelle Prüfspur, keine Feststellung doppelter Inhalte oder Empfehlung zum Löschen.
 Weitere Ausbaustufen in #143: dokumentierte Themenkataloge, semantische
 Zusammenhänge, Content-Konsolidierung, Briefings und sprachgerechte Lesbarkeit.
