@@ -18,7 +18,9 @@ type Decay = {
 type Cannibal = {
   query: string;
   impressions: number;
-  urls: { url: string; impression_share: number; clicks: number; position: number | null; before: Metric; after: Metric }[];
+  urls: { url: string; impression_share: number; clicks: number; position: number | null; before: Metric; after: Metric;
+    intent_page_review?: { status: string; reason: string; page_type_label?: string | null; page_type_source?: string | null; crawl_date?: string | null } }[];
+  search_intent?: { intent: string; provider: string; secondary?: string[] };
   watch: boolean;
   previous_leader: string | null;
   current_leader: string | null;
@@ -562,6 +564,7 @@ export default function ContentIntelligence() {
                   {data.cannibalisation.map((item) => (
                     <div className="border-b py-3 text-sm dark:border-slate-800" key={item.query}>
                       <strong>{item.query}</strong> · {fmt(item.impressions)} Impressionen
+                      {item.search_intent && <p className="text-xs text-slate-500">Suchintention: {item.search_intent.intent} · Quelle: {item.search_intent.provider}{item.search_intent.secondary?.length ? " · mehrdeutig" : ""}</p>}
                       {item.watch && <p className="text-xs text-slate-500">Beobachten: eine URL rankt in den Top 3.</p>}
                       {item.leader_changed && <p className="font-medium text-amber-600">Die meistgezeigte URL hat zwischen den Zeitfenstern gewechselt.</p>}
                       <div className="mt-2 space-y-1">
@@ -571,6 +574,7 @@ export default function ContentIntelligence() {
                               {u.url}
                             </a>{" "}
                             · Anteil {fmt(u.impression_share * 100)} % · {fmt(u.before.impressions)} → {fmt(u.after.impressions)} Impressionen · {fmt(u.clicks)} Klicks · Position {u.position ?? "–"}
+                            {u.intent_page_review && <span> · Seitentyp: {u.intent_page_review.page_type_label ?? "unbekannt"}{u.intent_page_review.page_type_source === "manual" ? " (manuell)" : ""} · {u.intent_page_review.reason}{u.intent_page_review.crawl_date ? ` · Crawl ${u.intent_page_review.crawl_date.slice(0, 10)}` : ""}</span>}
                           </p>
                         ))}
                       </div>
