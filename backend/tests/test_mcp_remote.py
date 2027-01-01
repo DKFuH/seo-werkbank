@@ -2,6 +2,7 @@ import asyncio
 import json
 import time
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -55,6 +56,37 @@ def test_remote_is_disabled_by_default(monkeypatch):
     monkeypatch.delenv("SEO_MCP_HTTP_ENABLED", raising=False)
     with pytest.raises(SystemExit, match="disabled"):
         mcp_remote.main()
+
+
+def test_remote_requires_absolute_grants_path(monkeypatch, tmp_path):
+    settings = {"SEO_MCP_RESOURCE_URL": "https://mcp.example.test/mcp",
+                "SEO_MCP_OAUTH_ISSUER": "https://login.example.test",
+                "SEO_MCP_OAUTH_INTROSPECTION_URL": "https://login.example.test/introspect",
+                "SEO_MCP_OAUTH_INTROSPECTION_CLIENT_ID": "resource",
+                "SEO_MCP_OAUTH_INTROSPECTION_CLIENT_SECRET": "fixture-secret",
+                "SEO_MCP_GRANTS_FILE": "relative/grants.json"}
+    for key, value in settings.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(ValueError, match="absolute"):
+        mcp_remote.RemoteConfig.from_env()
+    monkeypatch.setenv("SEO_MCP_GRANTS_FILE", str(tmp_path / "grants.json"))
+    assert mcp_remote.RemoteConfig.from_env().grants_file == tmp_path / "grants.json"
+
+
+def test_remote_rechecks_revoked_grant_for_each_call(remote_config, auth, crawled, monkeypatch):
+    pytest.importorskip("mcp")
+    from mcp.server.auth.middleware import auth_context
+
+    user_id = decode_token(auth["Authorization"].split()[1])
+    site_id = crawled["site"]["id"]
+    _grant(remote_config, user_id=user_id, site_ids=(site_id,))
+    monkeypatch.setattr(auth_context, "get_access_token", lambda: SimpleNamespace(
+        subject="oauth-user", client_id="oauth-client", scopes=["seo:audit:read"]))
+    _, projects = mcp_remote._authorize(remote_config, "seo:audit:read", site_id)
+    assert [project["id"] for project in projects] == [site_id]
+    remote_config.grants_file.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="Project access not granted"):
+        mcp_remote._authorize(remote_config, "seo:audit:read", site_id)
 
 
 @pytest.mark.asyncio

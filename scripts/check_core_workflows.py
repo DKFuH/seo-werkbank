@@ -113,6 +113,19 @@ async def exercise(fixture_url: str):
                     await expect(page.get_by_text("Core E2E Guide", exact=True)).to_be_visible(timeout=20000)
                     await page.get_by_text("Core E2E Guide", exact=True).click()
                     await expect(page.get_by_role("heading", name="Core E2E Guide", exact=True)).to_be_visible(timeout=20000)
+                    page_type = page.get_by_label("Seitentyp manuell festlegen")
+                    async with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith("/page-type")) as pending:
+                        await page_type.select_option("service")
+                    response = await pending.value
+                    assert response.ok, await response.text()
+                    await expect(page_type).to_have_value("service")
+                    await page.reload(wait_until="domcontentloaded")
+                    await expect(page_type).to_have_value("service", timeout=20000)
+                    async with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith("/page-type")) as pending:
+                        await page_type.select_option("")
+                    response = await pending.value
+                    assert response.ok, await response.text()
+                    await expect(page_type).to_have_value("")
                     await page.goto(BASE + "/audit", wait_until="domcontentloaded")
                     await expect(page.get_by_role("heading", name="Website-Audit", exact=True)).to_be_visible()
                     await expect(page.get_by_text("Defekte Seite (4xx)", exact=True).first).to_be_visible(timeout=20000)
@@ -133,7 +146,7 @@ async def exercise(fixture_url: str):
                     priorities = await checked_json(client, "GET", f"/sites/{site_id}/priorities")
                     assert any(item["id"] == decision["work_item_id"] for item in priorities["active_work"])
                     assert not errors, errors
-                    print("PASS: mobile browser login, crawl, URL report, 404 audit, internal links and saved priority action")
+                    print("PASS: mobile browser login, crawl, URL report, page type override, 404 audit, internal links and saved priority action")
                 finally:
                     await context.close()
                     await browser.close()

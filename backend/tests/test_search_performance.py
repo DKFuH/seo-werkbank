@@ -1,7 +1,7 @@
 from datetime import date
 
 from app.db import session_scope
-from app.models import GscRow, SearchProviderSnapshot
+from app.models import GscRow, SearchProviderRow, SearchProviderSnapshot
 
 
 def test_comparison_keeps_provider_buckets_sparse_and_project_scoped(client, auth):
@@ -84,3 +84,31 @@ def test_query_and_page_drilldown_preserves_snapshot_scope_and_safe_csv(client, 
     report = client.get(route, headers=auth, params={**params, "export_provider": "bing"})
     assert report.status_code == 200 and report.headers["content-type"].startswith("text/csv")
     assert "bing,'=Example," in report.text and "google," not in report.text
+
+
+def test_google_api_precedes_overlapping_csv_but_keeps_csv_only_days(client, auth):
+    site_id = client.post("/api/sites", headers=auth, json={
+        "name": "Quellenvergleich", "url": "https://source-overlap.example/",
+    }).json()["id"]
+    day1, day2 = date(2026, 11, 23), date(2026, 11, 24)
+    base = "https://source-overlap.example/"
+    with session_scope() as db:
+        db.add_all([
+            GscRow(site_id=site_id, dataset="query_page", source="api", day=day1, query="api query", page=base + "a", clicks=10, impressions=100, position=5),
+            GscRow(site_id=site_id, dataset="query_page", source="csv", day=day1, query="csv query", page=base + "b", clicks=99, impressions=200, position=2),
+            GscRow(site_id=site_id, dataset="query_page", source="csv", day=day2, query="csv query", page=base + "b", clicks=3, impressions=30, position=8),
+            *[SearchProviderRow(site_id=site_id, provider="bing", dimension="total", granularity="day", key="", key_hash="total",
+                                period_start=day, period_end=day, clicks=1, impressions=10) for day in (day1, day2)],
+        ])
+    path = f"/api/sites/{site_id}/search-performance"
+    period = {"start": day1.isoformat(), "end": day2.isoformat()}
+    google = client.get(path, headers=auth, params=period).json()["google"]
+    assert [row["clicks"] for row in google["series"]] == [10, 3]
+    assert "API vor CSV" in google["source"]
+    dimensions = client.get(path + "/dimensions", headers=auth, params={**period, "q": "csv query"}).json()
+    assert dimensions["google"]["items"][0]["clicks"] == 3
+    assert dimensions["google"]["items"][0]["from"] == day2.isoformat()
+    combined = client.get(path + "/combined", headers=auth, params=period).json()
+    assert combined["google"]["clicks"] == 13
+    assert combined["total"]["clicks"] == 15
+    client.delete(f"/api/sites/{site_id}", headers=auth)

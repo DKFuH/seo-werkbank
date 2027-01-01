@@ -71,7 +71,10 @@ class RemoteConfig:
         client_secret = os.environ["SEO_MCP_OAUTH_INTROSPECTION_CLIENT_SECRET"]
         if not client_id or not client_secret:
             raise ValueError("Missing introspection client credentials.")
-        return cls(resource, issuer, introspection, client_id, client_secret, Path(os.environ["SEO_MCP_GRANTS_FILE"]),
+        grants_file = Path(os.environ["SEO_MCP_GRANTS_FILE"])
+        if not grants_file.is_absolute():
+            raise ValueError("The grant file path must be absolute.")
+        return cls(resource, issuer, introspection, client_id, client_secret, grants_file,
                    mcp_server.local_api_origin(os.getenv("SEO_MCP_API_URL", "http://127.0.0.1:8000")))
 
 
