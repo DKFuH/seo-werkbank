@@ -16,6 +16,11 @@ PAGES = {
       <button class="btn-primary" style="width:100px;height:44px">Explore</button>
       <button disabled class="btn-primary">Disabled action</button>
       <div id="cc-main"><button class="btn-primary">Accept all cookies</button></div>""",
+    "/dynamic": """<button class="btn-primary">Termin buchen</button>
+       <div style="height:2500px"></div>
+       <script>setTimeout(() => {fetch('/mutate', {method:'POST'}).catch(()=>{});
+         const cover = document.createElement('div'); cover.style.cssText='position:fixed;inset:0;background:white;z-index:99';
+         document.body.appendChild(cover); }, 5000);</script>""",
     "/below": f"<h1>Angebot</h1><div style='height:1200px'>Text</div>{CTA}",
     "/overlay": f"{CTA}<div style='position:fixed;inset:0;background:#fff'>Cookies <button>Alle akzeptieren</button></div>",
     "/clipped": f"<div style='height:0;overflow:hidden'>{CTA}</div><p>Text</p>",
@@ -62,7 +67,7 @@ def web():
     server.shutdown()
 
 
-def _check(web, path, viewport="mobile", allow_private=True):
+def _check(web, path, viewport="mobile", allow_private=True, dynamic_wait_seconds=0):
     from app.crawler.viewport_check import ViewportChecker
 
     async def go():
@@ -74,7 +79,7 @@ def _check(web, path, viewport="mobile", allow_private=True):
                 pytest.skip("Chromium for Playwright is not installed (run: playwright install chromium)")
             raise
         try:
-            return await checker.check(f"http://127.0.0.1:{web.server_port}{path}", viewport)
+            return await checker.check(f"http://127.0.0.1:{web.server_port}{path}", viewport, dynamic_wait_seconds)
         finally:
             await checker.close()
 
@@ -181,3 +186,12 @@ def test_contextual_ctas_and_mobile_geometry(web):
     findings = {f["code"]: f for f in evaluate(result.measurements, "mobile")}
     assert findings["cta_touch_target_small"]["status"] == "issue"
     assert findings["cta_touch_target_small"]["evidence"]["targets"][0]["height"] == 20
+
+
+def test_dynamic_state_and_mutating_requests_blocked(web):
+    result = _check(web, "/dynamic", dynamic_wait_seconds=10)
+    assert result.error is None
+    assert result.measurements["ctas"][0]["covered"] is False
+    assert result.measurements["dynamic_states"]["delayed"]["ctas"][0]["covered"] is True
+    assert "scrolled" in result.measurements["dynamic_states"]
+    assert all(method != "POST" for method, _ in web.seen)

@@ -10,7 +10,7 @@ from app.config import get_settings
 from app.crawler.viewport_check import ViewportResult
 from app.db import session_scope
 from app.jobs import mark_interrupted_jobs
-from app.models import Crawl, CroPageResult, CroRun, Page, Site
+from app.models import Crawl, CroPageResult, CroRun, Keyword, Page, Site
 from app.services import cro_runs
 from app.services.page_traffic import Traffic
 from tests.conftest import wait_for_job
@@ -33,12 +33,15 @@ class FakeChecker:
     async def close(self):
         pass
 
-    async def check(self, url, viewport):
+    async def check(self, url, viewport, dynamic_wait_seconds=0):
         self.seen.append((url, viewport))
         await asyncio.sleep(self.delay)
         if url.endswith("/broken"):
             return ViewportResult(error="Seite antwortet mit HTTP 500")
-        return ViewportResult(dict(MEASURED), b"\xff\xd8" + viewport.encode())
+        measured = dict(MEASURED)
+        if dynamic_wait_seconds:
+            measured["dynamic_states"] = {"delayed": {"ctas": [{"label": "Buchen", "target": "/book", "in_first_view": True, "covered": True, "primary": True}]}}
+        return ViewportResult(measured, b"\xff\xd8" + viewport.encode())
 
 
 @pytest.fixture
@@ -220,3 +223,32 @@ def test_search_does_not_ask_the_analytics_provider_again(client, auth, env, mon
         assert data["warnings"] == ["Matomo: nicht erreichbar"]
     client.get(f"/api/sites/{env}/cro/candidates", headers=auth, params={"source": "gsc"})
     assert [c[3] for c in calls] == ["auto", "gsc"]
+
+
+def test_run_options_keyword_mapping_and_comparison(client, auth, env):
+    url = f"{BASE}/a"
+    with session_scope() as db:
+        db.add(Keyword(site_id=env, keyword="buy product", target_url=url, intent="transactional"))
+    path = f"/api/sites/{env}/cro/runs"
+    rejected = client.post(path, headers=auth, json={"urls": [url], "page_intents": {f"{BASE}/b": "commercial"}})
+    assert rejected.status_code == 422
+    result = client.post(path, headers=auth, json={"urls": [url], "source": "none",
+                         "device_focus": "mobile", "dynamic_wait_seconds": 10})
+    assert result.status_code == 202
+    wait_for_job(client, auth, result.json()["job_id"])
+    first = client.get(f"{path}/{result.json()['id']}", headers=auth).json()
+    assert first["summary"]["device_focus"] == "mobile"
+    assert first["summary"]["dynamic_wait_seconds"] == 10
+    findings = {f["code"]: f for f in first["items"][0]["findings"]["mobile"]}
+    assert findings["cta_intent_alignment"]["evidence"]["intent"] == "transactional"
+    assert findings["cta_overlay_delayed"]["status"] == "issue"
+    assert findings["cta_overlay_scrolled"]["status"] == "unknown"
+    second = client.post(path, headers=auth, json={"urls": [url], "source": "none", "page_intents": {url: "commercial"}})
+    assert second.status_code == 202
+    wait_for_job(client, auth, second.json()["job_id"])
+    data = client.get(f"{path}/{second.json()['id']}", headers=auth).json()
+    assert data["comparison_run_id"] == first["id"]
+    assert data["items"][0]["comparison"]["comparable"] > 0
+    assert data["items"][0]["comparison"]["resolved"] == 0  # missing dynamic checks are not resolved
+    f = next(f for f in data["items"][0]["findings"]["mobile"] if f["code"] == "cta_intent_alignment")
+    assert (f["evidence"]["intent"], f["evidence"]["source"]) == ("commercial", "manual")
