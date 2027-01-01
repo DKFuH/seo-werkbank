@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from ..text import is_question, term_counts
+from ..text import content_tokens, is_question, term_counts
 
 MAX_TOPIC_PAGES = 1000
 MAX_TOPIC_EXAMPLES = 10
+MAX_SIMILAR_HEADINGS = 20
 
 
 def topic_groups(pages: list[dict], limit: int = 30) -> dict:
@@ -48,6 +49,24 @@ def topic_groups(pages: list[dict], limit: int = 30) -> dict:
         groups.append({"term": term, "observed_pages": len(members), "examples": members[:MAX_TOPIC_EXAMPLES],
                        "candidate_url": members[0]["url"]})
     groups.sort(key=lambda group: (-group["observed_pages"], group["term"]))
+    headings = [(p["url"], (p.get("title") or "")[:500], set(content_tokens((p.get("title") or "")[:500])[:30]))
+                for p in eligible if p.get("title")]
+    similar = []
+    similar_total = 0
+    for i, (url, title, words) in enumerate(headings):
+        if len(words) < 3:
+            continue
+        for other_url, other_title, other_words in headings[i + 1:]:
+            if len(other_words) < 3 or min(len(words), len(other_words)) / max(len(words), len(other_words)) < .8:
+                continue
+            shared = words & other_words
+            score = len(shared) / len(words | other_words)
+            if len(shared) >= 3 and score >= .8:
+                similar_total += 1
+                if len(similar) < MAX_SIMILAR_HEADINGS:
+                    similar.append({"url": url, "title": title, "other_url": other_url, "other_title": other_title,
+                                    "shared_terms": sorted(shared)[:10], "similarity": round(score, 2)})
     return {"analyzed_pages": len(eligible), "pages_with_word_pairs": observations, "total_groups": len(groups),
             "excluded_broad_terms": skipped_broad, "groups": groups[:max(1, min(limit, 100))],
-            "total_questions": len(questions), "questions": list(questions.values())[:20]}
+            "total_questions": len(questions), "questions": list(questions.values())[:20],
+            "similar_title_pairs": similar, "total_similar_title_pairs": similar_total}

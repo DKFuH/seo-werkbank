@@ -2,8 +2,9 @@
 from datetime import date, timedelta
 
 from app.db import session_scope
-from app.models import GscRow
+from app.models import Crawl, GscRow, Page, utcnow
 from app.services.content_intelligence import cannibalisation, decay, overlapping_urls, trends, watch_only
+from app.services.query_intents import save
 
 
 def row(day, query, page, impressions, clicks, position):
@@ -86,3 +87,37 @@ def test_one_overlap_rule_and_top3_is_only_watched():
     assert overlapping_urls([url(19, 5.0), url(19, 6.0)]) == []  # below 20 impressions
     assert watch_only([url(50, 3.0), url(50, 9.0)])
     assert not watch_only([url(50, 3.1), url(50, None)])
+
+
+def test_overlap_uses_saved_intent_and_each_exact_crawl_url(client, auth):
+    base = "https://overlap-intent.example"
+    sid = client.post("/api/sites", headers=auth, json={"name": "Overlap intent", "url": base}).json()["id"]
+    with session_scope() as db:
+        crawl = Crawl(site_id=sid, start_url=base, status="completed", finished_at=utcnow())
+        db.add(crawl)
+        db.flush()
+        db.add_all([
+            Page(crawl_id=crawl.id, url=base + "/blog/a", status_code=200, is_html=True, data={}),
+            Page(crawl_id=crawl.id, url=base + "/product/b", status_code=200, is_html=True, data={}),
+            GscRow(site_id=sid, dataset="query_page", source="api", day=date(2026, 12, 21),
+                   query="küche kaufen", page=base + "/blog/a", impressions=50, clicks=3, position=5),
+            GscRow(site_id=sid, dataset="query_page", source="api", day=date(2026, 12, 21),
+                   query="küche kaufen", page=base + "/product/b", impressions=50, clicks=2, position=6),
+            GscRow(site_id=sid, dataset="query_page", source="api", day=date(2026, 12, 21),
+                   query="küche kaufen", page=base + "/unseen", impressions=50, clicks=2, position=7),
+        ])
+        save(db, sid, "küche kaufen", "manual", {"intent": "transactional", "secondary": []})
+    response = client.get(f"/api/sites/{sid}/content-intelligence", headers=auth)
+    assert response.status_code == 200, response.text
+    overlap = response.json()["cannibalisation"][0]
+    assert overlap["search_intent"]["provider"] == "manual"
+    reviews = {item["url"]: item["intent_page_review"] for item in overlap["urls"]}
+    assert reviews[base + "/blog/a"]["status"] == "review"
+    assert reviews[base + "/product/b"]["status"] == "plausible"
+    assert reviews[base + "/unseen"]["status"] == "unknown"
+    assert reviews[base + "/blog/a"]["source"] == "google_query_page_all_devices"
+    with session_scope() as db:
+        save(db, sid, "küche kaufen", "manual", {"intent": "transactional", "secondary": ["commercial"]})
+    result = client.get(f"/api/sites/{sid}/content-intelligence", headers=auth).json()["cannibalisation"][0]
+    assert all(item["intent_page_review"]["status"] == "mixed" for item in result["urls"] if item["intent_page_review"]["page_type"])
+    client.delete(f"/api/sites/{sid}", headers=auth)

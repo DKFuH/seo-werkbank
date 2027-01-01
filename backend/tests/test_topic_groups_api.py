@@ -18,6 +18,7 @@ def test_content_topics_works_without_gsc_and_excludes_nonindexable(client, auth
     assert response.status_code == 200, response.text
     data = response.json()
     assert data["eligible_rows"] == 2 and data["analyzed_pages"] == 2
+    assert data["total_similar_title_pairs"] == 0  # two content words are insufficient
     group = next(group for group in data["groups"] if group["term"] == "kitchen storage")
     assert group["observed_pages"] == 2
     assert {example["url"] for example in group["examples"]} == {base + "/a", base + "/b"}

@@ -18,7 +18,9 @@ type Decay = {
 type Cannibal = {
   query: string;
   impressions: number;
-  urls: { url: string; impression_share: number; clicks: number; position: number | null; before: Metric; after: Metric }[];
+  urls: { url: string; impression_share: number; clicks: number; position: number | null; before: Metric; after: Metric;
+    intent_page_review?: { status: string; reason: string; page_type_label?: string | null; page_type_source?: string | null; crawl_date?: string | null } }[];
+  search_intent?: { intent: string; provider: string; secondary?: string[] };
   watch: boolean;
   previous_leader: string | null;
   current_leader: string | null;
@@ -86,7 +88,9 @@ type TopicGroup = { term: string; observed_pages: number; candidate_url: string;
 type TopicResult = { has_data: boolean; reason?: string; crawl_date?: string; eligible_rows?: number;
   analyzed_pages?: number; pages_with_word_pairs?: number; total_groups?: number; truncated?: boolean;
   excluded_broad_terms?: number; method?: string; groups: TopicGroup[]; total_questions?: number;
-  questions?: { text: string; examples: { url: string; field: string }[] }[] };
+  questions?: { text: string; examples: { url: string; field: string }[] }[];
+  similar_title_pairs?: { url: string; title: string; other_url: string; other_title: string; shared_terms: string[]; similarity: number }[];
+  total_similar_title_pairs?: number };
 
 function ContentTopics({ siteId }: { siteId: number }) {
   const q = useQuery<TopicResult>({ queryKey: ["content-topics", siteId],
@@ -121,6 +125,12 @@ function ContentTopics({ siteId }: { siteId: number }) {
       <p className="text-xs text-slate-500">Formulierungen aus dem Crawl, keine nachgewiesenen Nutzerfragen oder fehlenden Themen. Erste {d.questions.length} von {d.total_questions}.</p>
       <ul className="mt-2 space-y-3 text-sm">{d.questions.map((question) => <li key={question.text}>
         <p>{question.text}</p>{question.examples.map((example) => <p className="text-xs text-slate-500" key={`${example.url}-${example.field}`}>{example.field === "h1" ? "H1" : "Title"}: <Url href={example.url} /></p>)}
+      </li>)}</ul></section>}
+    {!!d.similar_title_pairs?.length && <section className="mt-6"><h3 className="font-medium">Ähnliche Seitentitel prüfen</h3>
+      <p className="text-xs text-slate-500">Wortüberschneidung in Titeln, kein Beweis für doppelte Inhalte. Erste {d.similar_title_pairs.length} von {d.total_similar_title_pairs} Paaren.</p>
+      <ul className="mt-2 space-y-3 text-sm">{d.similar_title_pairs.map((pair) => <li key={`${pair.url}-${pair.other_url}`}>
+        <p><Url href={pair.url} /> · {pair.title}</p><p><Url href={pair.other_url} /> · {pair.other_title}</p>
+        <p className="text-xs text-slate-500">Gemeinsame Wörter: {pair.shared_terms.join(", ")} · Ähnlichkeit {fmt(pair.similarity * 100)} %</p>
       </li>)}</ul></section>}
   </Card>;
 }
@@ -562,6 +572,7 @@ export default function ContentIntelligence() {
                   {data.cannibalisation.map((item) => (
                     <div className="border-b py-3 text-sm dark:border-slate-800" key={item.query}>
                       <strong>{item.query}</strong> · {fmt(item.impressions)} Impressionen
+                      {item.search_intent && <p className="text-xs text-slate-500">Suchintention: {item.search_intent.intent} · Quelle: {item.search_intent.provider}{item.search_intent.secondary?.length ? " · mehrdeutig" : ""}</p>}
                       {item.watch && <p className="text-xs text-slate-500">Beobachten: eine URL rankt in den Top 3.</p>}
                       {item.leader_changed && <p className="font-medium text-amber-600">Die meistgezeigte URL hat zwischen den Zeitfenstern gewechselt.</p>}
                       <div className="mt-2 space-y-1">
@@ -571,6 +582,7 @@ export default function ContentIntelligence() {
                               {u.url}
                             </a>{" "}
                             · Anteil {fmt(u.impression_share * 100)} % · {fmt(u.before.impressions)} → {fmt(u.after.impressions)} Impressionen · {fmt(u.clicks)} Klicks · Position {u.position ?? "–"}
+                            {u.intent_page_review && <span> · Seitentyp: {u.intent_page_review.page_type_label ?? "unbekannt"}{u.intent_page_review.page_type_source === "manual" ? " (manuell)" : ""} · {u.intent_page_review.reason}{u.intent_page_review.crawl_date ? ` · Crawl ${u.intent_page_review.crawl_date.slice(0, 10)}` : ""}</span>}
                           </p>
                         ))}
                       </div>

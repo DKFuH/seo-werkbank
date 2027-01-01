@@ -8,10 +8,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
+from ..keywords.intent import normalize
 from ..models import Crawl, GscRow, Page, User
 from ..security.auth import current_user, get_site_for
+from ..services import query_intents
 from ..services.content_intelligence import cannibalisation, decay, trends
 from ..services.topic_groups import MAX_TOPIC_PAGES, topic_groups
+from .rank_gsc import _enrich_intent_page_review
 
 router = APIRouter(tags=["content-intelligence"])
 
@@ -46,12 +49,25 @@ def content_intelligence(
     rows = [{"day": row.day, "query": row.query, "page": row.page,
              "clicks": row.clicks, "impressions": row.impressions,
              "position": row.position} for row in fetched[:50000]]
+    overlaps = cannibalisation(rows, split, limit=limit)
+    if overlaps:
+        stored = query_intents.observations(db, site.id)
+        review_rows = []
+        for overlap in overlaps:
+            key = normalize(overlap["query"])
+            overlap["search_intent"] = query_intents.effective(key, site, stored.get(key, {}))
+            for entry in overlap["urls"]:
+                review_rows.append({"best_url": entry["url"], "impressions": entry["impressions"],
+                                    "search_intent": overlap["search_intent"], "entry": entry})
+        _enrich_intent_page_review(db, site.id, review_rows, "all")
+        for item in review_rows:
+            item["entry"]["intent_page_review"] = item["intent_page_review"]
     return {
         "has_data": True, "source": source, "start_date": first.isoformat(),
         "split_date": split.isoformat(), "end_date": end.isoformat(),
         "days_per_window": days, "truncated": clipped, "observations": len(rows),
         "decay": decay(rows, split, limit=limit),
-        "cannibalisation": cannibalisation(rows, split, limit=limit),
+        "cannibalisation": overlaps,
         "trends": trends(rows, split, limit=limit),
         "notes": [
             "Zeitfenster gleich lang, jedoch nicht saisonbereinigt. Ursachen sind Hypothesen.",
