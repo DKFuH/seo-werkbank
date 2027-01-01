@@ -230,6 +230,15 @@ def test_measure_and_priority_mcp_workflow(client, auth, crawled):
     actions = "/api/mcp/action-requests"
     priority = client.post(reads + "get_project_priorities", headers=readonly, json={"site_id": site, "limit": 2})
     assert priority.status_code == 200 and "queue" in priority.json()["data"]
+    private = client.post(f"/api/sites/{site}/seo-work", headers=auth, json={
+        "kind": "technical", "title": "Planung", "priority": 1,
+        "estimated_minutes": 20, "dependency_notes": "private-planungsnotiz"})
+    assert private.status_code == 201
+    priority = client.post(reads + "get_project_priorities", headers=readonly, json={"site_id": site, "limit": 25})
+    work = next(row for row in priority.json()["data"]["active_work"] if row["id"] == private.json()["id"])
+    assert work["estimated_minutes"] == 20 and "dependency_notes" not in work
+    assert "private-planungsnotiz" not in priority.text
+    assert "private-planungsnotiz" in client.get(f"/api/sites/{site}/priorities", headers=auth).text
     assert client.post(reads + "get_project_priorities", headers=readonly, json={"site_id": site + 10000}).status_code == 404
     proposal = {"site_id": site, "action": "measure_create", "measure": {"kind": "technical", "title": "MCP Maßnahme", "priority": 2}}
     assert client.post(actions, headers=readonly, json=proposal).status_code == 403
@@ -255,6 +264,7 @@ def test_measure_and_priority_mcp_workflow(client, auth, crawled):
     assert client.post(f"{actions}/{fresh['id']}/approve", headers=auth).status_code == 200
     assert all(row["id"] != item_id for row in client.post(reads + "list_seo_measures", headers=readonly, json={"site_id": site}).json()["items"])
     assert client.post(reads + "list_url_portfolio_runs", headers=readonly, json={"site_id": site}).status_code == 200
+    assert client.delete(f"/api/sites/{site}/seo-work/{private.json()['id']}", headers=auth).status_code == 204
 
 
 def test_extended_read_views_are_project_scoped(client, auth, crawled):

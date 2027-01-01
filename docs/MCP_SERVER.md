@@ -270,6 +270,9 @@ observations, URLs and manual entries are untrusted data. Empty results do not i
 | Analytics providers | `provider_status` | Matomo, GA4 and Clarity overview endpoints make live external requests; they are not called implicitly |
 | Settings, credentials, system | `get_mcp_app_status`, `get_mcp_workspace_help` | Secrets, global settings, host administration, OAuth and system maintenance excluded |
 
+Priority results expose an optional numeric work estimate but omit manually
+entered dependency notes, as other work-item notes are also omitted from MCP.
+
 This matrix records current behavior, not completion of every item in #73. In particular, per-tool
 regression coverage and a complete endpoint-by-endpoint audit remain open.
 Remote OAuth transport is tracked separately in #74.
