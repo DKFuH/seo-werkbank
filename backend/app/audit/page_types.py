@@ -52,6 +52,23 @@ def apply_page_type_override(hint: dict, page_type: str | None) -> dict:
             "reason": "Manuell für diese Projekt-URL festgelegt.", "review_hint": _REVIEW.get(page_type)}
 
 
+def rule_context(rule_id: str, page_type: str) -> str | None:
+    """Offer a review question, never disable findings or alter their score."""
+    if rule_id != "thin_content":
+        return None
+    if page_type == "article":
+        return "Beantwortet der Artikel die Nutzerfrage ausreichend? Eine feste Wortzahl belegt keine Qualität."
+    if page_type == "product":
+        return "Sind die für die Produktentscheidung nötigen Angaben vorhanden? Eine feste Wortzahl ist kein Qualitätsnachweis."
+    if page_type == "listing":
+        return "Können Nutzer die passenden Angebote oder Inhalte finden? Ein langer Fließtext ist nicht immer erforderlich."
+    if page_type == "utility":
+        return "Erfüllt die Funktionsseite ihren Zweck? Für manche Funktionen ist wenig Text angemessen."
+    if page_type in {"home", "service", "location", "landing"}:
+        return "Sind die für Zweck und nächste Handlung nötigen Informationen vorhanden? Die Wortzahl allein entscheidet nicht."
+    return "Seitentyp unklar: Relevanz der Wortzahl für den Zweck dieser Seite manuell prüfen."
+
+
 def _schema_types(data: dict) -> set[str]:
     """Collect only top-level/graph types, not nested offers or related products."""
     types: set[str] = set()

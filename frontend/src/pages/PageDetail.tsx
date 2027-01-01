@@ -235,6 +235,7 @@ export default function PageDetail() {
                   </div>
                   <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">{i.description}</p>
                   <p className="mt-1 text-sm text-slate-600 dark:text-slate-300"><span className="font-medium text-slate-800 dark:text-slate-200">Lösung: </span>{i.fix}</p>
+                  {i.context_review && <p className="mt-1 text-sm text-slate-600 dark:text-slate-300"><span className="font-medium">Seitentypbezogene Prüfung: </span>{i.context_review}</p>}
                   {i.details && Object.keys(i.details).length > 0 && <div className="mt-2 rounded-lg bg-slate-50 p-2.5 dark:bg-slate-800/50"><IssueDetails details={i.details} base={base} /></div>}
                 </li>
               ))}

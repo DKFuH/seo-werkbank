@@ -20,8 +20,10 @@ Der Intent-Abgleich verwendet die manuelle Zuordnung nur bei einer erfolgreichen
 nicht gesperrten HTML-Beobachtung im neuesten eigenen Crawl. Wettbewerber-Seiten
 können nicht korrigiert werden. Für bestehende Installationen legt Migration 0025
 eine neue Tabelle an; alte Daten und Scores bleiben unverändert.
-Gemeinsame Portfolio-Klassifizierung und kontextabhängige Regelauswertung bleiben
-Folgeschritte in #148.
+Für die bestehende Regel „Wenig Inhalt“ zeigt der Seitenbericht eine je nach
+Seitentyp formulierte Prüffrage. Bei unbekanntem Typ bleibt die Relevanz offen.
+Es wird kein Befund abgeschaltet und kein Score neu berechnet. Andere Regeln und
+eine gemeinsame Portfolio-Klassifizierung bleiben Folgeschritte in #148.
 
 Der Seitenbericht fasst außerdem die im Crawl gespeicherten Signale zur
 Indexierbarkeit zusammen: robots.txt-Block, Sitemap-Beobachtung, Meta-Robots,

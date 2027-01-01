@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..audit.analysis import calculate_profile_scores
 from ..audit.hreflang import locale_from_path
 from ..audit.link_simulation import MAX_SIMULATION_LINKS, MAX_SIMULATION_PAGES, simulate_link
-from ..audit.page_types import apply_page_type_override, suggest_page_type
+from ..audit.page_types import apply_page_type_override, rule_context, suggest_page_type
 from ..audit.rules import RULES, SEVERITIES, rule_dict
 from ..audit.schema_validator import LOCAL_TYPES, all_types, recommend_types, validate_jsonld
 from ..crawler.engine import CrawlConfig
@@ -156,6 +156,7 @@ def page_detail(crawl_id: int, page_id: int, metadata_only: bool = False,
     q_heads = sum(1 for h in data.get("headings", []) if is_question(h.get("text", "")))
     override = db.scalar(select(PageTypeOverride.page_type).where(
         PageTypeOverride.site_id == crawl.site_id, PageTypeOverride.url == p.url)) if crawl.competitor_id is None else None
+    type_hint = apply_page_type_override(suggest_page_type({**page_row(p), "data": data}), override)
     observed_html = p.is_html and p.status_code == 200 and not p.error and not p.blocked_by_robots
     config = crawl.config or {}
     indexing_evidence = {
@@ -169,12 +170,12 @@ def page_detail(crawl_id: int, page_id: int, metadata_only: bool = False,
         "html_truncated": data.get("truncated") if observed_html else None,
     }
     return {
-        **page_row(p), "data": data, "page_type_hint": apply_page_type_override(
-            suggest_page_type({**page_row(p), "data": data}), override),
+        **page_row(p), "data": data, "page_type_hint": type_hint,
         "page_type_editable": crawl.competitor_id is None and p.is_html,
         "indexing_evidence": indexing_evidence,
         "inlink_count": p.inlinks, "outlink_count": p.outlinks,
-        "issues": [{**rule_dict(i.rule_id), "details": i.details} for i in issues],
+        "issues": [{**rule_dict(i.rule_id), "details": i.details,
+                    "context_review": rule_context(i.rule_id, type_hint["type"])} for i in issues],
         "inlinks": [{"url": u, "anchor": a, "nofollow": n, "placements": places or []} for u, a, n, places in inlinks],
         "outlinks": [{"url": u, "anchor": a, "nofollow": n, "internal": i, "status": s, "error": e, "placements": places or []} for u, a, n, i, s, e, places in outlinks],
         "schema": {**schema, "recommendations": recommend_types({"url": p.url, "depth": p.depth, "types": all_types(data.get("jsonld") or []), "question_headings": q_heads})},
