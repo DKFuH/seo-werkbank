@@ -1,0 +1,17 @@
+# Audit-Befundverteilung im Prioritäten-Center (#147)
+
+Die vorhandenen Audit-Maßnahmen bleiben nach Regel und Crawl gruppiert.
+Die Zahl der Befunde, eindeutigen betroffenen Seiten-URLs und websiteweiten
+Befunde wird getrennt ausgegeben. Für gruppierte Befunde mit mehreren URLs
+werden maximal 500 lexikographisch sortierte, unterschiedliche Seiten-URLs
+aus demselben Crawl und derselben Regel/Schwere ausgewertet. Angezeigt werden
+die fünf häufigsten ersten Verzeichnisse in dieser Stichprobe; Coverage wird
+mit Stichprobenumfang und Gesamtanzahl offengelegt. Root-Dateien und Seiten
+ohne Verzeichnis werden in / zusammengefasst.
+
+Eine Pfadhäufung ist ein Prüfhinweis, kein Nachweis eines gemeinsamen
+Templates oder einer Ursache. Die Detailansicht des vorhandenen Audits behält
+alle Befunde, die Prioritäten und Maßnahmen-IDs bleiben unverändert. Es werden
+keine Maßnahmen automatisch angelegt oder geschlossen. Aufwand, Abhängigkeiten
+und vergleichbare Nachprüfungen bleiben in #147 offen.
+

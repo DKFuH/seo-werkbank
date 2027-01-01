@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ExperimentCheckpoints } from "../components/ExperimentCheckpoints";
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Stat, Textarea } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Stat, Textarea, Url } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 
@@ -81,13 +81,51 @@ type ExperimentMetrics = {
 
 const fmt = (n: number | null | undefined) => (n == null ? "–" : n.toLocaleString("de-DE", { maximumFractionDigits: 2 }));
 
+type TopicGroup = { term: string; observed_pages: number; candidate_url: string;
+  examples: { url: string; title: string; h1: string; matched_fields: string[] }[] };
+type TopicResult = { has_data: boolean; reason?: string; crawl_date?: string; eligible_rows?: number;
+  analyzed_pages?: number; pages_with_word_pairs?: number; total_groups?: number; truncated?: boolean;
+  excluded_broad_terms?: number; method?: string; groups: TopicGroup[] };
+
+function ContentTopics({ siteId }: { siteId: number }) {
+  const q = useQuery<TopicResult>({ queryKey: ["content-topics", siteId],
+    queryFn: () => api.get(`/sites/${siteId}/content-intelligence/topics`) });
+  if (q.isLoading) return <Spinner label="Themen aus dem Crawl gruppieren…" />;
+  if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
+  const d = q.data;
+  if (!d?.has_data) return <Card><EmptyState title="Kein abgeschlossener Crawl" description={d?.reason} /></Card>;
+  return <Card title="Themenarchitektur" description={d.method}>
+    <div className="grid gap-3 sm:grid-cols-3">
+      <Stat label="Analysierte URLs" value={fmt(d.analyzed_pages)} hint={`Von ${fmt(d.eligible_rows)} geeigneten Crawl-Seiten`} />
+      <Stat label="URLs mit Wortpaaren" value={fmt(d.pages_with_word_pairs)} />
+      <Stat label="Themengruppen" value={fmt(d.total_groups)} hint={`Breite Begriffe ausgeblendet: ${fmt(d.excluded_broad_terms)}`} />
+    </div>
+    {d.truncated && <p className="mt-2 text-sm text-amber-700">Auswertung auf die ersten 1.000 URLs nach URL-Sortierung begrenzt.</p>}
+    {d.crawl_date && <p className="mt-2 text-xs text-slate-500">Crawl: {d.crawl_date.slice(0, 10)}</p>}
+    {!d.groups.length && <EmptyState title="Keine wiederholten Wortpaare gefunden" description="Dies beweist weder eine Themenlücke noch eine vollständige Abdeckung." />}
+    <div className="mt-3 space-y-3">
+      {d.groups.map((group) => <details className="rounded-lg border border-slate-200 p-3 dark:border-slate-800" key={group.term}>
+        <summary className="font-medium">{group.term} · {fmt(group.observed_pages)} Seiten</summary>
+        <p className="mt-2 text-xs text-slate-500">Mögliche zentrale Seite nach interner Verlinkung: <Url href={group.candidate_url} /></p>
+        <ul className="mt-2 space-y-2 text-sm">
+          {group.examples.map((example) => <li key={example.url}><Url href={example.url} />
+            {example.matched_fields.includes("title") && <div className="text-xs text-slate-500">Title: {example.title}</div>}
+            {example.matched_fields.includes("h1") && <div className="text-xs text-slate-500">H1: {example.h1}</div>}</li>)}
+        </ul>
+        {group.observed_pages > group.examples.length && <p className="mt-1 text-xs text-slate-500">Erste {group.examples.length} Beispiele</p>}
+      </details>)}
+    </div>
+    {d.total_groups !== undefined && d.total_groups > d.groups.length && <p className="mt-2 text-xs text-slate-500">Erste {d.groups.length} Gruppen</p>}
+  </Card>;
+}
+
 export default function ContentIntelligence() {
   const { site } = useSite();
   const qc = useQueryClient();
   const [days, setDays] = useState(28);
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<"decay" | "cannibalisation" | "trends" | "experiments">(
-    params.get("tab") === "experiments" ? "experiments" : "decay");
+  const [tab, setTab] = useState<"decay" | "cannibalisation" | "trends" | "experiments" | "topics">(
+    params.get("tab") === "experiments" ? "experiments" : params.get("tab") === "topics" ? "topics" : "decay");
 
   // Experiment form state
   const [showAddExp, setShowAddExp] = useState(false);
@@ -101,7 +139,7 @@ export default function ContentIntelligence() {
 
   const result = useQuery<Result>({
     queryKey: ["content-intelligence", site?.id, days],
-    enabled: !!site,
+    enabled: !!site && tab !== "topics",
     queryFn: () => api.get(`/sites/${site!.id}/content-intelligence`, { days }),
   });
 
@@ -159,7 +197,7 @@ export default function ContentIntelligence() {
         </Card>
       )}
 
-      <Card title="Vergleichszeitraum">
+      {tab !== "topics" && <Card title="Vergleichszeitraum">
         <label className="flex items-center gap-3 text-sm">
           Tage je Vergleichsfenster
           <Select value={days} onChange={(e) => setDays(Number(e.target.value))} className="w-36">
@@ -170,7 +208,7 @@ export default function ContentIntelligence() {
             ))}
           </Select>
         </label>
-      </Card>
+      </Card>}
 
       <div role="tablist" aria-label="Content-Auswertung" className="flex flex-wrap gap-2">
         {([
@@ -178,6 +216,7 @@ export default function ContentIntelligence() {
           ["cannibalisation", "URL-Überschneidung"],
           ["trends", "Trend-Radar"],
           ["experiments", "SEO-Experimente"],
+          ["topics", "Themenarchitektur"],
         ] as const).map(([key, label]) => (
           <button
             role="tab"
@@ -462,7 +501,8 @@ export default function ContentIntelligence() {
         </div>
       )}
 
-      {tab !== "experiments" && (
+      {tab === "topics" && site && <ContentTopics siteId={site.id} />}
+      {tab !== "experiments" && tab !== "topics" && (
         <>
           {result.isLoading && (
             <Card>

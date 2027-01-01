@@ -451,6 +451,10 @@ function LinkGraph({ crawlId }: { crawlId: number }) {
 function Opportunities({ crawlId, base }: { crawlId: number; base?: string }) {
   const q = useQuery({ queryKey: ["link-opportunities", crawlId], queryFn: () => api.get(`/crawls/${crawlId}/link-opportunities`, { limit: 200 }) });
   const [page, setPage] = useState(1);
+  const [selection, setSelection] = useState<{ crawlId: number; source: string; target: string } | null>(null);
+  const simulation = useQuery({ queryKey: ["link-simulation", crawlId, selection?.source, selection?.target],
+    queryFn: () => api.get(`/crawls/${crawlId}/link-simulation`, { source_url: selection?.source, target_url: selection?.target }),
+    enabled: selection?.crawlId === crawlId });
   const perPage = 25;
   const [shown, filterBox, filtering] = useFilter<any>(q.data?.items ?? [], () => setPage(1));
   if (q.isLoading) return <Spinner label="Suche nach Linkchancen…" />;
@@ -476,10 +480,27 @@ function Opportunities({ crawlId, base }: { crawlId: number; base?: string }) {
     },
     { key: "terms", header: "Treffer", tooltip: "Wörter aus H1/Title des Ziels, die alle im Text der Quellseite vorkommen", render: (r) => <div className="flex max-w-xs flex-wrap gap-1">{(r.matched_terms ?? []).map((t: string) => <Badge key={t} tone="blue">{t}</Badge>)}</div> },
     { key: "inlinks", header: "Eingehend (Ziel)", align: "right", tooltip: "Ziele mit den wenigsten internen Links profitieren am meisten", render: (r) => fmtInt(r.target_inlinks) },
+    { key: "simulation", header: "Simulation", render: (r) => <Button size="sm" onClick={() => setSelection({ crawlId, source: r.source_url, target: r.target_url })}>Simulieren</Button> },
   ];
   return (
     <>
       {q.data?.method && <div className="border-b border-slate-100 p-4 dark:border-slate-800"><Notice>{q.data.method}</Notice></div>}
+      {selection?.crawlId === crawlId && <div className="space-y-2 border-b border-slate-100 p-4 dark:border-slate-800">
+        <h3 className="font-medium">Simulation: zusätzlicher interner Link</h3>
+        <p className="break-all text-xs text-slate-500">{selection.source} → {selection.target}</p>
+        {simulation.isFetching ? <Spinner label="Linkgraph wird berechnet…" /> : simulation.error ? <ErrorBox error={simulation.error} /> :
+          simulation.data && <div className="space-y-2">
+            <Notice>{simulation.data.method} · {fmtInt(simulation.data.nodes)} erfasste URLs</Notice>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Stat label="PageRank Quelle" value={fmtNum(simulation.data.source.after, 3)} hint={`Vorher: ${fmtNum(simulation.data.source.before, 3)}`} />
+              <Stat label="PageRank Ziel" value={fmtNum(simulation.data.target.after, 3)} hint={`Vorher: ${fmtNum(simulation.data.target.before, 3)}`} />
+            </div>
+            {simulation.data.other_changes.length > 0 && <details><summary className="text-sm">Weitere veränderte URLs</summary>
+              <ul className="mt-1 space-y-1 text-xs">{simulation.data.other_changes.map((row: { url: string; before: number; after: number }) =>
+                <li className="break-all" key={row.url}>{row.url}: {fmtNum(row.before, 3)} → {fmtNum(row.after, 3)}</li>)}</ul>
+            </details>}
+          </div>}
+      </div>}
       {filterBox}
       <DataTable columns={columns} rows={shown.slice((page - 1) * perPage, page * perPage)} rowKey={(r, i) => `${r.source_url}|${r.target_url}|${i}`}
         empty={filtering ? undefined : <EmptyState title="Keine Linkchancen gefunden" description="Keine indexierbare Seite erwähnt das Thema einer anderen, ohne sie schon zu verlinken." />} />
