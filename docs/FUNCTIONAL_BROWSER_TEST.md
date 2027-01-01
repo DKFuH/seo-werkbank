@@ -5,7 +5,8 @@ das tatsächliche React-Frontend und startet Chromium. Vor den bisherigen
 Screenshots prüft `scripts/check_core_workflows.py` einen mobilen Arbeitsablauf
 bei 390 × 844 Pixeln: Login, Crawl einer lokalen HTTP-Testwebsite über die
 Oberfläche, bestätigter Jobabschluss, ein bekannter HTTP-404, URL-Tabelle
-und Seitenbericht, Audit, interne Verlinkung, Maßnahmenbestätigung und
+und Seitenbericht mit Speichern, Neuladen und Zurücksetzen des Seitentyps,
+Audit, interne Verlinkung, Maßnahmenbestätigung und
 Persistenz der SEO-Maßnahme. JavaScript-Seitenfehler führen zum Testfehler.
 
 Die Testwebsite und das Projekt sind nur temporär. Loopback-Zugriff wird

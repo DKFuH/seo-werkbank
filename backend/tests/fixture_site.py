@@ -74,7 +74,9 @@ def html(content: str, status: int = 200, headers: dict | None = None) -> HTMLRe
 
 async def home(request: Request):
     nav = "".join(f'<li><a href="{u}">Link to {u.strip("/").split("?")[0] or "home"}</a></li>' for u in NAV_LINKS)
-    body = f"<h1>Fixture home page</h1><nav><ul>{nav}</ul></nav>{words('Home')}"
+    body = (f"<h1>Fixture home page</h1><nav><ul>{nav}</ul></nav>{words('Home')}"
+            '<main><p><a href="/about">Link to about</a></p></main>'
+            '<footer><a href="/about">Link to about</a></footer>')
     return html(page("Fixture Home - Test Website for SEO Audits", body, head=ORG_SCHEMA, path="/"))
 
 

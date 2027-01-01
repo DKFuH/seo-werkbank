@@ -216,7 +216,8 @@ class Crawler:
                 if html:
                     body, rendered = html.encode("utf-8"), True
             parsed: ParsedPage = await asyncio.to_thread(
-                parse_html, body, url, "text/html; charset=utf-8" if rendered else res.headers.get("content-type", ""))
+                parse_html, body, url, "text/html; charset=utf-8" if rendered else res.headers.get("content-type", ""),
+                link_context=True)
             directives = robots_directives(parsed.meta_robots, x_robots)
             ok, reason = indexability(res.status, True, directives, parsed.canonical, url)
             h1 = next((h["text"] for h in parsed.headings if h["level"] == 1 and h["text"]), None)
@@ -246,17 +247,21 @@ class Crawler:
                 findings.extend(geo.page_findings(url, body, parsed, is_start=url == self.start_url, headers=res.headers))
             page_nofollow = "nofollow" in directives
             internal = external = 0
-            seen_targets: set[tuple[str, str]] = set()
+            seen_targets: dict[tuple[str, str], dict] = {}
             for link in parsed.links:
                 target = link["url"]
                 key = (target, link["anchor"])
                 if key in seen_targets:
+                    existing = seen_targets[key]
+                    existing["placements"] = sorted(set(existing["placements"]) | {link.get("placement", "unknown")})
                     continue
-                seen_targets.add(key)
                 is_internal = self.in_scope(target)
                 nofollow = link["nofollow"] or page_nofollow
-                links.append({"crawl_id": self.crawl_id, "source_url": url, "target_url": target,
-                              "anchor": link["anchor"] or None, "kind": "a", "nofollow": nofollow, "is_internal": is_internal})
+                entry = {"crawl_id": self.crawl_id, "source_url": url, "target_url": target,
+                         "anchor": link["anchor"] or None, "kind": "a", "nofollow": nofollow,
+                         "is_internal": is_internal, "placements": [link.get("placement", "unknown")]}
+                links.append(entry)
+                seen_targets[key] = entry
                 if is_internal:
                     internal += 1
                     if not nofollow or self.cfg.follow_nofollow:

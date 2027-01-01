@@ -238,6 +238,7 @@ class Link(Base):
     kind: Mapped[str] = mapped_column(String(12), default="a")  # a|img
     nofollow: Mapped[bool] = mapped_column(Boolean, default=False)
     is_internal: Mapped[bool] = mapped_column(Boolean, default=True)
+    placements: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     target_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
     target_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
 

@@ -148,8 +148,8 @@ def page_detail(crawl_id: int, page_id: int, metadata_only: bool = False,
     if metadata_only:
         return page_row(p)
     issues = db.scalars(select(Issue).where(Issue.crawl_id == crawl.id, Issue.page_id == p.id).order_by(_SEV_ORDER)).all()
-    inlinks = db.execute(select(Link.source_url, Link.anchor, Link.nofollow).where(Link.crawl_id == crawl.id, Link.target_url == p.url).limit(200)).all()
-    outlinks = db.execute(select(Link.target_url, Link.anchor, Link.nofollow, Link.is_internal, Link.target_status, Link.target_error)
+    inlinks = db.execute(select(Link.source_url, Link.anchor, Link.nofollow, Link.placements).where(Link.crawl_id == crawl.id, Link.target_url == p.url).limit(200)).all()
+    outlinks = db.execute(select(Link.target_url, Link.anchor, Link.nofollow, Link.is_internal, Link.target_status, Link.target_error, Link.placements)
                           .where(Link.crawl_id == crawl.id, Link.source_page_id == p.id).limit(500)).all()
     data = dict(p.data or {})
     schema = validate_jsonld(data.get("jsonld") or [])
@@ -162,8 +162,8 @@ def page_detail(crawl_id: int, page_id: int, metadata_only: bool = False,
         "page_type_editable": crawl.competitor_id is None and p.is_html,
         "inlink_count": p.inlinks, "outlink_count": p.outlinks,
         "issues": [{**rule_dict(i.rule_id), "details": i.details} for i in issues],
-        "inlinks": [{"url": u, "anchor": a, "nofollow": n} for u, a, n in inlinks],
-        "outlinks": [{"url": u, "anchor": a, "nofollow": n, "internal": i, "status": s, "error": e} for u, a, n, i, s, e in outlinks],
+        "inlinks": [{"url": u, "anchor": a, "nofollow": n, "placements": places or []} for u, a, n, places in inlinks],
+        "outlinks": [{"url": u, "anchor": a, "nofollow": n, "internal": i, "status": s, "error": e, "placements": places or []} for u, a, n, i, s, e, places in outlinks],
         "schema": {**schema, "recommendations": recommend_types({"url": p.url, "depth": p.depth, "types": all_types(data.get("jsonld") or []), "question_headings": q_heads})},
     }
 
@@ -259,7 +259,8 @@ def list_links(crawl_id: int, kind: str = "broken", q: str | None = Query(None, 
     rows = db.scalars(stmt.order_by(Link.target_url, Link.id).offset(offset).limit(limit)).all()
     return {"total": total, "page": page, "per_page": limit,
             "items": [{"source_url": lk.source_url, "source_page_id": lk.source_page_id, "target_url": lk.target_url, "anchor": lk.anchor,
-                       "nofollow": lk.nofollow, "internal": lk.is_internal, "status": lk.target_status, "error": lk.target_error} for lk in rows]}
+                       "nofollow": lk.nofollow, "internal": lk.is_internal, "status": lk.target_status, "error": lk.target_error,
+                       "placements": lk.placements or []} for lk in rows]}
 
 
 @router.get("/crawls/{crawl_id}/redirects")

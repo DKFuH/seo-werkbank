@@ -16,7 +16,8 @@ Sources: https://learn.microsoft.com/en-us/bingwebmaster/ and https://learn.micr
   traffic snapshot over user-selected dates. It preserves provider date marks and displays absent
   observations separately. Identical Bing rows are deduplicated and conflicted dates are flagged.
   Microsoft's documented Bing traffic scope includes multiple search verticals, while this Google
-  series contains locally available Search Console query/page data. The view therefore has no combined total.
+  series contains locally available Search Console query/page data. The separate combined view
+  is explicitly labelled as a sum, not unique visitors or market share.
 - Queries and URLs can be filtered and compared side by side, with provider-specific coverage,
   position and CSV exports. Bing uses explicitly saved, bounded top-result snapshots
   ([GetQueryStats](https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi.getquerystats?view=bing-webmaster-dotnet),
@@ -31,6 +32,9 @@ Sources: https://learn.microsoft.com/en-us/bingwebmaster/ and https://learn.micr
   monitor keeps `last_attempt_at`, `last_success_at` and `last_error`.
 - Combined view: clicks and impressions summed only over days both providers cover with complete values, CTR from the
   sums, no position. Incompatible or empty periods return a reason instead of numbers.
+- For Google query/page data, the API source takes precedence over CSV on each day where both exist;
+  CSV-only days remain visible. This applies to the time series, dimensions and combined total.
+  The selected source can still contain only a partial sample; no missing data is imputed.
 
 ## Capability matrix for #77
 
