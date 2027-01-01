@@ -119,7 +119,8 @@ async def test_content_topics_mcp_reads_bounded_saved_evidence(monkeypatch):
         calls.append((path, params))
         return {"has_data": True, "crawl_id": 9, "eligible_rows": 20, "truncated": True,
                 "groups": [{"term": "kitchen", "examples": [{"url": str(i)} for i in range(3)]}],
-                "questions": [{"text": "How?"}, {"text": "Why?"}], "total_questions": 2}
+                "questions": [{"text": "How?"}, {"text": "Why?"}], "total_questions": 2,
+                "similar_title_pairs": [{"url": "a", "other_url": "b"}], "total_similar_title_pairs": 1}
 
     monkeypatch.setattr(m, "api_get", fake_get)
     result = await m.get_project_module(4, m.ProjectView.CONTENT_TOPICS, limit=1)
@@ -128,6 +129,7 @@ async def test_content_topics_mcp_reads_bounded_saved_evidence(monkeypatch):
     assert result["data"]["truncated"] is True
     assert len(result["data"]["groups"][0]["examples"]) == 1
     assert len(result["data"]["questions"]) == 1
+    assert result["data"]["similar_title_pairs"][0]["other_url"] == "b"
 
 
 @pytest.mark.asyncio
@@ -332,6 +334,7 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
                     assert not topics.is_error
                     assert topics.structured_content["data"]["crawl_id"] == expected_topics["crawl_id"]
                     assert len(topics.structured_content["data"]["groups"]) <= 2
+                    assert "total_similar_title_pairs" in topics.structured_content["data"]
                     denied = await session.call_tool("request_project_crawl", {"site_id": site_id})
                     assert denied.is_error
                     assert client.delete(f"/api/mcp/tokens/{issued.json()['id']}", headers=auth).status_code == 204
