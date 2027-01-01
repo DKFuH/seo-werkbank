@@ -15,6 +15,19 @@ def test_workflow_lifecycle_and_site_isolation(client, auth, fixture_site):
     assert r.status_code == 201, r.text
     item = r.json()
     assert item["kind"] == "content" and item["status"] == "draft"
+    assert item["estimated_minutes"] is None and item["dependency_notes"] is None
+    planning = client.patch(f"{item_url}/{item['id']}", headers=auth,
+                            json={"estimated_minutes": 90, "dependency_notes": "Freigabe durch Redaktion"})
+    assert planning.status_code == 200 and planning.json()["estimated_minutes"] == 90
+    assert planning.json()["dependency_notes"] == "Freigabe durch Redaktion"
+    active = client.get(f"/api/sites/{sid}/priorities", headers=auth).json()["active_work"]
+    assert next(row for row in active if row["id"] == item["id"])["estimated_minutes"] == 90
+    assert client.patch(f"{item_url}/{item['id']}", headers=auth, json={"estimated_minutes": 0}).status_code == 422
+    assert client.patch(f"{item_url}/{item['id']}", headers=auth, json={"estimated_minutes": 60001}).status_code == 422
+    cleared = client.patch(f"{item_url}/{item['id']}", headers=auth,
+                           json={"estimated_minutes": None, "dependency_notes": None})
+    assert cleared.status_code == 200 and cleared.json()["estimated_minutes"] is None
+    assert cleared.json()["dependency_notes"] is None and cleared.json()["status"] == "draft"
     assert client.patch(f"{item_url}/{item['id']}", headers=auth, json={"status": "received"}).status_code == 422
     approved = client.patch(f"{item_url}/{item['id']}", headers=auth, json={"status": "approved"})
     assert approved.status_code == 200 and approved.json()["status"] == "approved"
@@ -31,6 +44,7 @@ def test_workflow_lifecycle_and_site_isolation(client, auth, fixture_site):
     other_auth = {"Authorization": f"Bearer {other.json()['access_token']}"}
     assert client.get(item_url, headers=other_auth).status_code == 404
     assert client.patch(f"{item_url}/{item['id']}", headers=other_auth, json={"status": "published"}).status_code == 404
+    assert client.patch(f"{item_url}/{item['id']}", headers=other_auth, json={"estimated_minutes": 10}).status_code == 404
     assert client.delete(f"{item_url}/{item['id']}", headers=other_auth).status_code == 404
     assert client.get(f"{item_url}/{item['id']}/snapshots", headers=other_auth).status_code == 404
     assert client.get(item_url).status_code == 401

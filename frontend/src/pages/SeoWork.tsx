@@ -7,13 +7,26 @@ import { fmtDate, fmtInt, fmtNum, shortUrl, titleCase } from "../lib/format";
 
 type Kind = "technical" | "content" | "review" | "publication" | "local" | "competitor";
 type WorkItem = { id: number; title: string; kind: Kind; status: string; target_url: string | null; source_url: string | null;
-  evidence_url: string | null; notes: string; updated_at: string; priority: number; due_date: string | null; priority_reason: string; origin: string | null; };
+  evidence_url: string | null; notes: string; updated_at: string; priority: number; due_date: string | null; priority_reason: string; origin: string | null;
+  estimated_minutes: number | null; dependency_notes: string | null; };
 type Snapshot = { id: number; label: string; start_date: string; end_date: string; source: string; clicks: number;
   impressions: number; position: number | null; };
 type WorkResult = { items: WorkItem[]; states: Record<Kind, string[]>; note: string };
 const labels: Record<Kind, string> = { technical: "Technische Maßnahme", content: "Inhaltsänderung", review: "Bewertung", publication: "Veröffentlichung",
   local: "Lokale SEO-Maßnahme", competitor: "Wettbewerbsbeobachtung" };
 const kinds: Kind[] = ["technical", "content", "review", "publication", "local", "competitor"];
+
+function WorkPlanning({ item, onSave }: { item: WorkItem; onSave: (minutes: number | null, dependencies: string | null) => void }) {
+  const [minutes, setMinutes] = useState(item.estimated_minutes?.toString() ?? "");
+  const [dependencies, setDependencies] = useState(item.dependency_notes ?? "");
+  return <details className="mt-3"><summary className="cursor-pointer text-sm font-medium">Aufwand und Abhängigkeiten</summary>
+    <form className="mt-2 grid gap-2" onSubmit={(event) => { event.preventDefault(); onSave(minutes ? Number(minutes) : null, dependencies.trim() || null); }}>
+      <Field label={`Geschätzter Aufwand in Minuten für ${item.title}`}><Input type="number" min={1} max={60000} step={1} value={minutes} onChange={(e) => setMinutes(e.target.value)} /></Field>
+      <Field label={`Abhängigkeiten für ${item.title}`}><Textarea maxLength={2000} rows={2} value={dependencies} onChange={(e) => setDependencies(e.target.value)} /></Field>
+      <div><Button size="sm" type="submit">Planung speichern</Button></div>
+    </form><p className="text-xs text-slate-500">Manuelle Angaben; Abhängigkeiten ändern keine Status automatisch.</p>
+  </details>;
+}
 
 function Snapshots({ siteId, item }: { siteId: number; item: WorkItem }) {
   const qc = useQueryClient();
@@ -60,7 +73,7 @@ export default function SeoWork() {
     evidence_url: evidenceUrl.trim() || null, notes, priority: Number(priority), due_date: dueDate || null }),
     onSuccess: () => { setTitle(""); setTargetUrl(""); setSourceUrl(""); setEvidenceUrl(""); setNotes("");
       void qc.invalidateQueries({ queryKey }); } });
-  const update = useMutation({ mutationFn: ({ id, ...values }: { id: number; status?: string; priority?: number; due_date?: string | null }) =>
+  const update = useMutation({ mutationFn: ({ id, ...values }: { id: number; status?: string; priority?: number; due_date?: string | null; estimated_minutes?: number | null; dependency_notes?: string | null }) =>
     api.patch("/sites/" + site!.id + "/seo-work/" + id, values),
     onSuccess: () => void qc.invalidateQueries({ queryKey }) });
   const remove = useMutation({ mutationFn: (id: number) => api.del("/sites/" + site!.id + "/seo-work/" + id),
@@ -122,6 +135,7 @@ export default function SeoWork() {
       {item.evidence_url && <p className="mt-1 break-all text-xs">Nachweis: {item.evidence_url}</p>}
       {item.notes && <p className="mt-2 whitespace-pre-wrap text-sm">{item.notes}</p>}
       {item.priority_reason && <p className="mt-2 text-xs text-slate-500">Prioritätsgrund: {item.priority_reason}</p>}
+      <WorkPlanning key={`${item.id}-${item.estimated_minutes}-${item.dependency_notes}`} item={item} onSave={(estimated_minutes, dependency_notes) => update.mutate({ id: item.id, estimated_minutes, dependency_notes })} />
       {site && <Snapshots siteId={site.id} item={item} />}
     </Card>)}
     {update.error && <ErrorBox error={update.error} />}

@@ -407,6 +407,7 @@ def active_work(db: Session, site_id: int) -> list[dict[str, Any]]:
     return [{"id": row.id, "title": row.title, "kind": row.kind, "status": row.status,
              "priority": row.priority, "due_date": row.due_date.isoformat() if row.due_date else None,
              "priority_reason": row.priority_reason, "target_url": row.target_url,
+             "estimated_minutes": row.estimated_minutes, "dependency_notes": row.dependency_notes,
              "audit_recheck": recheck(row)} for row in rows]
 
 

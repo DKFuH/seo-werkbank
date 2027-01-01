@@ -415,6 +415,8 @@ class SeoWorkItem(Base):
     priority: Mapped[int] = mapped_column(Integer, default=3)  # 1 immediate .. 4 observe
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     priority_reason: Mapped[str] = mapped_column(Text, default="")
+    estimated_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dependency_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     origin: Mapped[str | None] = mapped_column(String(40), nullable=True)
     origin_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     origin_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
