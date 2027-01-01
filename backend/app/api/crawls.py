@@ -4,23 +4,25 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter, defaultdict
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..audit.analysis import calculate_profile_scores
 from ..audit.hreflang import locale_from_path
 from ..audit.link_simulation import MAX_SIMULATION_LINKS, MAX_SIMULATION_PAGES, simulate_link
-from ..audit.page_types import suggest_page_type
+from ..audit.page_types import apply_page_type_override, suggest_page_type
 from ..audit.rules import RULES, SEVERITIES, rule_dict
 from ..audit.schema_validator import LOCAL_TYPES, all_types, recommend_types, validate_jsonld
 from ..crawler.engine import CrawlConfig
 from ..crawler.sitemaps import generate_sitemap
 from ..db import get_db
 from ..jobs import jobs
-from ..models import Citation, Crawl, Issue, Link, Page, Site, User
+from ..models import Citation, Crawl, Issue, Link, Page, PageTypeOverride, Site, User
 from ..reports.exports import audit_pdf, to_csv, to_xlsx
 from ..security.auth import current_user, get_site_for
 from ..text import content_tokens, is_question, stem
@@ -152,14 +154,44 @@ def page_detail(crawl_id: int, page_id: int, metadata_only: bool = False,
     data = dict(p.data or {})
     schema = validate_jsonld(data.get("jsonld") or [])
     q_heads = sum(1 for h in data.get("headings", []) if is_question(h.get("text", "")))
+    override = db.scalar(select(PageTypeOverride.page_type).where(
+        PageTypeOverride.site_id == crawl.site_id, PageTypeOverride.url == p.url)) if crawl.competitor_id is None else None
     return {
-        **page_row(p), "data": data, "page_type_hint": suggest_page_type({**page_row(p), "data": data}),
+        **page_row(p), "data": data, "page_type_hint": apply_page_type_override(
+            suggest_page_type({**page_row(p), "data": data}), override),
+        "page_type_editable": crawl.competitor_id is None and p.is_html,
         "inlink_count": p.inlinks, "outlink_count": p.outlinks,
         "issues": [{**rule_dict(i.rule_id), "details": i.details} for i in issues],
         "inlinks": [{"url": u, "anchor": a, "nofollow": n} for u, a, n in inlinks],
         "outlinks": [{"url": u, "anchor": a, "nofollow": n, "internal": i, "status": s, "error": e} for u, a, n, i, s, e in outlinks],
         "schema": {**schema, "recommendations": recommend_types({"url": p.url, "depth": p.depth, "types": all_types(data.get("jsonld") or []), "question_headings": q_heads})},
     }
+
+
+class PageTypeIn(BaseModel):
+    page_type: Literal["home", "article", "product", "listing", "service", "location", "landing", "utility", "unknown"] | None
+
+
+@router.put("/crawls/{crawl_id}/pages/{page_id}/page-type")
+def set_page_type(crawl_id: int, page_id: int, body: PageTypeIn,
+                  user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    crawl = get_crawl_for(db, user, crawl_id)
+    page = db.get(Page, page_id)
+    if page is None or page.crawl_id != crawl.id:
+        raise HTTPException(404, "Seite nicht gefunden")
+    if crawl.competitor_id is not None or not page.is_html:
+        raise HTTPException(422, "Seitentyp nur für eigene HTML-Seiten festlegen")
+    override = db.scalar(select(PageTypeOverride).where(PageTypeOverride.site_id == crawl.site_id,
+                                                        PageTypeOverride.url == page.url))
+    if body.page_type is None:
+        if override:
+            db.delete(override)
+    elif override:
+        override.page_type = body.page_type
+    else:
+        db.add(PageTypeOverride(site_id=crawl.site_id, url=page.url, page_type=body.page_type))
+    db.commit()
+    return {"page_type": body.page_type}
 
 
 # ----------------------------------------------------------------------------- issues

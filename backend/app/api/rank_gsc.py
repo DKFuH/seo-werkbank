@@ -11,11 +11,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..audit.intent_page_review import intent_page_review
-from ..audit.page_types import suggest_page_type
+from ..audit.page_types import apply_page_type_override, suggest_page_type
 from ..db import get_db
 from ..keywords import intent as intent_rules
 from ..keywords import research
-from ..models import Crawl, Keyword, KeywordNote, Page, QueryIntent, User
+from ..models import Crawl, Keyword, KeywordNote, Page, PageTypeOverride, QueryIntent, User
 from ..security.auth import current_user, get_site_for
 from ..services import external_intelligence as ext
 from ..services import query_intents as qi
@@ -98,9 +98,13 @@ def _enrich_intent_page_review(db: Session, site_id: int, rows: list[dict], devi
     hints: dict[str, dict] = {}
     if crawl is not None:
         for i in range(0, len(urls), 200):
+            overrides = {item.url: item.page_type for item in db.scalars(select(PageTypeOverride).where(
+                PageTypeOverride.site_id == site_id, PageTypeOverride.url.in_(urls[i:i + 200])))}
             cols = (Page.url, Page.is_html, Page.status_code, Page.blocked_by_robots, Page.error, Page.data)
             for record in db.execute(select(*cols).where(Page.crawl_id == crawl.id, Page.url.in_(urls[i:i + 200]))):
-                hints[record.url] = suggest_page_type(dict(record._mapping))
+                reliable = record.is_html and record.status_code == 200 and not record.blocked_by_robots and not record.error
+                hints[record.url] = apply_page_type_override(suggest_page_type(dict(record._mapping)),
+                                                             overrides.get(record.url) if reliable else None)
     for row in rows:
         hint = hints.get(row.get("best_url")) if row.get("impressions", 0) > 0 else None
         review = intent_page_review(row["search_intent"], hint)
@@ -108,6 +112,7 @@ def _enrich_intent_page_review(db: Session, site_id: int, rows: list[dict], devi
             review["reason"] = "Keine exakte URL-Beobachtung im letzten Crawl oder keine Impressionen im Zeitraum."
         row["intent_page_review"] = {**review, "crawl_date": crawl.finished_at.isoformat() if crawl and crawl.finished_at else None,
                                      "page_type_evidence": hint.get("evidence", []) if hint else [],
+                                     "page_type_source": hint.get("source") if hint else None,
                                      "source": "google_query_page_all_devices"}
 
 @router.get("/sites/{site_id}/rank-gsc/portfolio")

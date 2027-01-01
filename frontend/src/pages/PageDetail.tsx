@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, KeyValue, PageHeader, ScoreRing, SearchInput, SeverityBadge, Spinner, Stat, StatusCode,
-  Tabs, Url,
+  Select, Tabs, Url,
 } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -70,9 +70,12 @@ export default function PageDetail() {
   const { crawlId = "", pageId = "" } = useParams();
   const { site } = useSite();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabId>("overview");
   const [aiTitle, setAiTitle] = useState("AI suggestion");
   const q = useQuery({ queryKey: ["page", crawlId, pageId], queryFn: () => api.get(`/crawls/${crawlId}/pages/${pageId}`) });
+  const pageType = useMutation({ mutationFn: (value: string) => api.put(`/crawls/${crawlId}/pages/${pageId}/page-type`, { page_type: value || null }),
+    onSuccess: () => { void queryClient.invalidateQueries(); } });
   const ai = useAiJob((task: string) => ({ task, crawl_id: Number(crawlId), page_id: Number(pageId) }), useAiResumeKey(`page:${crawlId}:${pageId}`));
 
   const back = (
@@ -132,6 +135,14 @@ export default function PageDetail() {
       {p.is_html && p.page_type_hint && (
         <Card className="mb-4" title="Seitentyp" description="Regelbasierter Vorschlag aus dem gespeicherten Crawl; keine Änderung des Audit-Scores.">
           <Badge tone={p.page_type_hint.type === "unknown" ? "amber" : "blue"}>{p.page_type_hint.label}</Badge>
+          {p.page_type_editable && <div className="mt-3 max-w-sm"><label htmlFor="page-type" className="text-sm font-medium">Seitentyp manuell festlegen</label>
+            <Select id="page-type" aria-label="Seitentyp manuell festlegen" disabled={pageType.isPending}
+              value={p.page_type_hint.source === "manual" ? p.page_type_hint.type : ""} onChange={(event) => pageType.mutate(event.target.value)}>
+              <option value="">Automatischer Vorschlag</option><option value="home">Startseite</option><option value="article">Ratgeber / Artikel</option>
+              <option value="product">Produktseite</option><option value="listing">Kategorie / Übersicht</option><option value="service">Leistungsseite</option>
+              <option value="location">Standortseite</option><option value="landing">Landingpage</option><option value="utility">Funktionsseite</option><option value="unknown">Unbekannt</option>
+            </Select><p className="text-xs text-slate-500">Gilt für diese exakte URL im Projekt, auch in anderen Crawls.</p>
+            {pageType.error && <ErrorBox error={pageType.error} />}</div>}
           {p.page_type_hint.reason && <p className="mt-2 text-sm text-slate-500">{p.page_type_hint.reason}</p>}
           {p.page_type_hint.evidence.length > 0 && (
             <ul className="mt-2 space-y-1 break-all text-xs text-slate-500">

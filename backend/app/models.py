@@ -45,6 +45,15 @@ class Site(Base):
     crawls: Mapped[list[Crawl]] = relationship(back_populates="site", cascade="all, delete-orphan", passive_deletes=True)
 
 
+class PageTypeOverride(Base):
+    __tablename__ = "page_type_overrides"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    url: Mapped[str] = mapped_column(String(2048))
+    page_type: Mapped[str] = mapped_column(String(30))
+    __table_args__ = (UniqueConstraint("site_id", "url", name="uq_page_type_override_site_url"),)
+
+
 class McpToken(Base):
     __tablename__ = "mcp_tokens"
     id: Mapped[int] = mapped_column(primary_key=True)
