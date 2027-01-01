@@ -10,15 +10,17 @@ import LocalRankPanel from "../components/LocalRankPanel";
 import { useSite } from "../lib/context";
 import { fmtDate, fmtInt } from "../lib/format";
 
+type IntentPageReview = { status: string; page_type_label?: string | null; reason: string; crawl_date?: string | null };
+
 type Row = { id: number; keyword: string; label: string | null; target_url: string | null; measurement: string; priority: number;
   position: number | null; movement: number | null; bucket: string | null; impressions: number; clicks: number; ctr: number | null;
-  best_url: string | null; small_sample: boolean; url_mismatch: boolean; search_intent?: { intent: string; provider: string } };
+  best_url: string | null; small_sample: boolean; url_mismatch: boolean; search_intent?: { intent: string; provider: string }; intent_page_review?: IntentPageReview };
 type Portfolio = { has_data: boolean; device_data?: boolean; labels: string[]; rows: Row[]; trend?: TrendPoint[]; granularity?: "day" | "week";
   period?: { start: string; end: string };
   summary?: { position: number | null; movement: number | null; buckets: Record<string, number>; not_observed: number; improved: number;
     worsened: number; impressions: number; clicks: number; ctr: number | null; keywords: number } };
 type QueryRow = { query: string; position: number | null; movement: number | null; impressions: number; clicks: number; ctr: number | null;
-  tracked: boolean; keyword_id: number | null; top_discovery: boolean; opportunity: boolean; best_url: string | null; search_intent?: { intent: string; provider: string } };
+  tracked: boolean; keyword_id: number | null; top_discovery: boolean; opportunity: boolean; best_url: string | null; search_intent?: { intent: string; provider: string }; intent_page_review?: IntentPageReview };
 type Queries = { has_data: boolean; device_data?: boolean; rows: QueryRow[]; total: number; page?: number; pages?: number;
   summary: { queries?: number; untracked?: number; top_discoveries?: number; opportunities?: number; untracked_impressions?: number; untracked_clicks?: number } };
 
@@ -27,6 +29,15 @@ const DAYS: [number, string][] = [[7, "7 Tage"], [28, "28 Tage"], [90, "3 Monate
 const DEVICES: [string, string][] = [["all", "Alle Geräte"], ["desktop", "Desktop"], ["mobile", "Mobil"], ["tablet", "Tablet"]];
 const MEASUREMENT: Record<string, string> = { national: "National", lokal: "Lokal", marke: "Marke" };
 const path = (u: string | null) => { if (!u) return ""; try { return new URL(u).pathname; } catch { return u; } };
+
+function IntentPageHint({ review }: { review?: IntentPageReview }) {
+  if (!review) return null;
+  const title = [review.reason, review.crawl_date ? "Crawl: " + review.crawl_date.slice(0, 10) : ""].filter(Boolean).join(" · ");
+  if (review.status === "review") return <div className="mt-1"><Badge tone="amber" title={title}>Intent prüfen{review.page_type_label ? ": " + review.page_type_label : ""}</Badge></div>;
+  if (review.status === "plausible") return <div className="mt-1 text-xs text-slate-500" title={title}>{review.page_type_label} · plausibel</div>;
+  if (review.status === "mixed") return <div className="mt-1 text-xs text-slate-500" title={title}>Gemischte Intention</div>;
+  return <div className="mt-1 text-xs text-slate-500" title={title}>Intent-Abgleich offen</div>;
+}
 
 function Filters({ days, setDays, device, setDevice, children }: { days: number; setDays: (v: number) => void; device: string; setDevice: (v: string) => void; children?: React.ReactNode }) {
   return (
@@ -149,6 +160,7 @@ function PortfolioTab({ siteId }: { siteId: number }) {
                     <td className="px-3 py-2">
                       <Link to={`/rank-tracking/keywords/${r.id}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">{r.keyword}</Link>
                       {r.search_intent && <div className="text-xs text-slate-500">{r.search_intent.intent} · {r.search_intent.provider}</div>}
+                      <IntentPageHint review={r.intent_page_review} />
                       <div className="mt-0.5 flex flex-wrap gap-1">
                         <Badge tone="gray">P{r.priority}</Badge>{r.label && <Badge tone="blue">{r.label}</Badge>}<Badge tone="gray">{MEASUREMENT[r.measurement] ?? r.measurement}</Badge>
                         {r.small_sample && <Badge tone="amber" title="Weniger als 10 Impressionen im Zeitraum">kleine Stichprobe</Badge>}
@@ -233,6 +245,7 @@ function QueriesTab({ siteId }: { siteId: number }) {
                         <td className="px-3 py-2">
                           <div className="font-medium text-slate-900 dark:text-slate-100">{r.query}</div>
                           {r.search_intent && <div className="text-xs text-slate-500">{r.search_intent.intent} · {r.search_intent.provider}</div>}
+                      <IntentPageHint review={r.intent_page_review} />
                           {r.tracked ? <Link to={`/rank-tracking/keywords/${r.keyword_id}`}><Badge tone="green">Zielkeyword</Badge></Link>
                             : r.top_discovery ? <Badge tone="blue">Top-3-Fund</Badge> : r.opportunity ? <Badge tone="amber">Chance</Badge> : <Badge tone="gray">ungetrackt</Badge>}
                         </td>

@@ -10,10 +10,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from ..audit.intent_page_review import intent_page_review
+from ..audit.page_types import suggest_page_type
 from ..db import get_db
 from ..keywords import intent as intent_rules
 from ..keywords import research
-from ..models import Keyword, KeywordNote, QueryIntent, User
+from ..models import Crawl, Keyword, KeywordNote, Page, QueryIntent, User
 from ..security.auth import current_user, get_site_for
 from ..services import external_intelligence as ext
 from ..services import query_intents as qi
@@ -82,6 +84,32 @@ def _track(db: Session, site_id: int, text: str, **fields) -> Keyword:
     return k
 
 
+
+def _enrich_intent_page_review(db: Session, site_id: int, rows: list[dict], device: str) -> None:
+    """Only join exact observed URL pairs with the latest completed first-party crawl."""
+    if device != "all":
+        # best_urls uses query_page rows across all devices, not device-specific pairs.
+        for row in rows:
+            row["intent_page_review"] = {"status": "unknown", "reason": "URL-Zuordnung liegt nur geräteübergreifend vor."}
+        return
+    crawl = db.scalar(select(Crawl).where(Crawl.site_id == site_id, Crawl.competitor_id.is_(None),
+                      Crawl.status == "completed").order_by(Crawl.finished_at.desc(), Crawl.id.desc()).limit(1))
+    urls = list(dict.fromkeys(row["best_url"] for row in rows if row.get("best_url") and row.get("impressions", 0) > 0))[:1000]
+    hints: dict[str, dict] = {}
+    if crawl is not None:
+        for i in range(0, len(urls), 200):
+            cols = (Page.url, Page.is_html, Page.status_code, Page.blocked_by_robots, Page.error, Page.data)
+            for record in db.execute(select(*cols).where(Page.crawl_id == crawl.id, Page.url.in_(urls[i:i + 200]))):
+                hints[record.url] = suggest_page_type(dict(record._mapping))
+    for row in rows:
+        hint = hints.get(row.get("best_url")) if row.get("impressions", 0) > 0 else None
+        review = intent_page_review(row["search_intent"], hint)
+        if hint is None:
+            review["reason"] = "Keine exakte URL-Beobachtung im letzten Crawl oder keine Impressionen im Zeitraum."
+        row["intent_page_review"] = {**review, "crawl_date": crawl.finished_at.isoformat() if crawl and crawl.finished_at else None,
+                                     "page_type_evidence": hint.get("evidence", []) if hint else [],
+                                     "source": "google_query_page_all_devices"}
+
 @router.get("/sites/{site_id}/rank-gsc/portfolio")
 def portfolio(site_id: int, days: int = 28, device: Device = "all", label: str | None = Query(None, max_length=40),
               q: str | None = Query(None, max_length=160), user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
@@ -91,6 +119,7 @@ def portfolio(site_id: int, days: int = 28, device: Device = "all", label: str |
     for row in result["rows"]:
         key = rp.norm(row["keyword"])
         row["search_intent"] = qi.effective(key, site, stored.get(key, {}))
+    _enrich_intent_page_review(db, site.id, result["rows"], device)
     return result
 
 
@@ -107,6 +136,7 @@ def queries(site_id: int, days: int = 28, device: Device = "all", scope: Literal
     stored = qi.observations(db, site.id)
     for row in result["rows"]:
         row["search_intent"] = qi.effective(row["query"], site, stored.get(row["query"], {}))
+    _enrich_intent_page_review(db, site.id, result["rows"], device)
     return result
 
 
