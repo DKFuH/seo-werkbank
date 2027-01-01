@@ -23,3 +23,11 @@ der Regel, nicht dieselben URLs. Crawl-Abdeckung und Regelversion können sich
 ändern; ein Rückgang oder null Befunde belegt keine Behebung. Es werden keine
 Maßnahmen automatisch geschlossen. Wettbewerber-Crawls werden ausgeschlossen.
 
+Auf Wunsch vergleicht die URL-Nachprüfung bis zu 500 ursprüngliche Seiten-URLs
+derselben Regel mit dem letzten später begonnenen abgeschlossenen eigenen Crawl.
+Erneut gemeldete Befunde, erfolgreiche HTML-Abrufe ohne erneute Meldung und nicht
+auswertbare URLs werden getrennt gezählt; die ersten 20 URLs sind sichtbar.
+Websiteweite Befunde sind ausgeschlossen. Fehlende, gesperrte oder fehlgeschlagene
+Seiten gelten als unbekannt. Eine fehlende Meldung belegt keine Behebung: Regeln,
+Crawl-Einstellungen und Abdeckung können abweichen. Die Maßnahme bleibt unverändert.
+
