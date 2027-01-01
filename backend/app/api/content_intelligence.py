@@ -8,9 +8,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import GscRow, User
+from ..models import Crawl, GscRow, Page, User
 from ..security.auth import current_user, get_site_for
 from ..services.content_intelligence import cannibalisation, decay, trends
+from ..services.topic_groups import MAX_TOPIC_PAGES, topic_groups
 
 router = APIRouter(tags=["content-intelligence"])
 
@@ -60,3 +61,24 @@ def content_intelligence(
         ] + (["Wegen 50.000 Zeilenlimit gekürzt; Interpretationen können verzerrt sein."] if clipped else [])
           + (["Zusätzliche CSV-Daten nicht doppelt addiert."] if source == "api" and "csv" in available else []),
     }
+
+
+@router.get("/sites/{site_id}/content-intelligence/topics")
+def content_topic_groups(site_id: int, limit: int = Query(30, ge=1, le=100),
+                         user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    crawl = db.scalar(select(Crawl).where(Crawl.site_id == site.id, Crawl.competitor_id.is_(None),
+                      Crawl.status == "completed").order_by(Crawl.id.desc()).limit(1))
+    if crawl is None:
+        return {"has_data": False, "reason": "Eigenen Crawl zuerst abschließen.", "groups": []}
+    conditions = (Page.crawl_id == crawl.id, Page.indexable.is_(True),
+                  Page.is_html.is_(True), Page.status_code == 200)
+    total = db.scalar(select(func.count()).select_from(Page).where(*conditions)) or 0
+    cols = (Page.url, Page.title, Page.h1, Page.inlinks, Page.pagerank)
+    pages = [dict(row._mapping) for row in db.execute(select(*cols).where(*conditions)
+             .order_by(Page.url, Page.id).limit(MAX_TOPIC_PAGES))]
+    return {"has_data": True, "crawl_id": crawl.id, "crawl_date": crawl.finished_at.isoformat() if crawl.finished_at else None,
+            "eligible_rows": total, "truncated": total > MAX_TOPIC_PAGES, **topic_groups(pages, limit),
+            "method": "Wiederkehrende Wortpaare aus einzelnen Titeln und H1. "
+                      "Seitengruppen sind lexikalische Kandidaten, keine nachgewiesenen Themencluster. "
+                      "Die erste URL nach internem PageRank/Inlinks ist ein Prüfhinweis, keine bestätigte Pillar-Page."}
