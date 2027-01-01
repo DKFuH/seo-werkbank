@@ -10,11 +10,50 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import PriorityDecision, SeoWorkItem, UrlPortfolioRow, User, utcnow
+from ..models import Crawl, Issue, Page, PriorityDecision, SeoWorkItem, UrlPortfolioRow, User, utcnow
 from ..security.auth import current_user, get_site_for
 from ..services.priority_center import active_work, candidate_fingerprint, collect_candidates, rank_candidates, suggested_due_date
 
 router = APIRouter(tags=["priority-center"])
+
+
+@router.get("/sites/{site_id}/priorities/audit-recheck/{item_id}")
+def audit_recheck(site_id: int, item_id: int, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)) -> dict:
+    site = get_site_for(db, user, site_id)
+    item = db.scalar(select(SeoWorkItem).where(SeoWorkItem.id == item_id, SeoWorkItem.site_id == site.id))
+    if item is None:
+        raise HTTPException(404, "Maßnahme nicht gefunden")
+    parts = (item.origin_key or "").split(":", 2)
+    if item.origin != "audit" or len(parts) != 3 or parts[0] != "audit" or not parts[1].isdigit():
+        raise HTTPException(422, "Nur Maßnahmen aus Audit-Regeln können verglichen werden")
+    baseline = db.scalar(select(Crawl).where(Crawl.id == int(parts[1]), Crawl.site_id == site.id,
+                                              Crawl.competitor_id.is_(None), Crawl.status == "completed"))
+    latest = db.scalar(select(Crawl).where(Crawl.site_id == site.id, Crawl.competitor_id.is_(None),
+                                           Crawl.status == "completed", Crawl.finished_at.is_not(None))
+                       .order_by(Crawl.finished_at.desc(), Crawl.id.desc()).limit(1))
+    if not baseline or not latest or latest.id == baseline.id or not latest.started_at or latest.started_at <= item.created_at:
+        return {"available": False, "reason": "Kein später begonnener abgeschlossener eigener Crawl verfügbar."}
+    rule = parts[2]
+    urls = list(db.scalars(select(Issue.url).where(Issue.crawl_id == baseline.id, Issue.rule_id == rule,
+                                                    Issue.page_id.is_not(None)).distinct().order_by(Issue.url).limit(501)))
+    truncated = len(urls) > 500
+    urls = urls[:500]
+    observed: set[str] = set()
+    flagged: set[str] = set()
+    for start in range(0, len(urls), 200):
+        chunk = urls[start:start + 200]
+        observed.update(db.scalars(select(Page.url).where(Page.crawl_id == latest.id, Page.url.in_(chunk),
+                        Page.is_html.is_(True), Page.status_code == 200, Page.error.is_(None),
+                        Page.blocked_by_robots.is_(False))))
+        flagged.update(db.scalars(select(Issue.url).where(Issue.crawl_id == latest.id, Issue.rule_id == rule,
+                       Issue.page_id.is_not(None), Issue.url.in_(chunk))))
+    items = [{"url": url, "status": "reported" if url in flagged else "not_reported" if url in observed else "unknown"}
+             for url in urls]
+    return {"available": True, "baseline_crawl_id": baseline.id, "crawl_id": latest.id,
+            "same_config": baseline.config == latest.config, "sampled": len(items), "truncated": truncated,
+            "counts": {status: sum(item["status"] == status for item in items)
+                       for status in ("reported", "not_reported", "unknown")}, "items": items[:20]}
 
 
 class DecisionIn(BaseModel):

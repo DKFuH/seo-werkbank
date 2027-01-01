@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 
 from app.db import session_scope
-from app.models import Alert, Competitor, Crawl, CroPageResult, CroRun, GscRow, Issue, Keyword, SeoWorkItem, Site, utcnow
+from app.models import Alert, Competitor, Crawl, CroPageResult, CroRun, GscRow, Issue, Keyword, Page, SeoWorkItem, Site, utcnow
 from app.services.priority_center import candidate_fingerprint, collect_candidates, rank_candidates
 
 
@@ -85,6 +85,51 @@ def test_audit_recheck_uses_later_own_crawl_without_closing_work(client, auth):
         followup.started_at = now - timedelta(days=3)
     result = client.get(f"/api/sites/{site_id}/priorities", headers=auth).json()
     assert result["active_work"][0]["audit_recheck"] is None
+    client.delete(f"/api/sites/{site_id}", headers=auth)
+
+
+def test_audit_recheck_compares_original_urls_without_assuming_missing_are_fixed(client, auth):
+    site_id = client.post("/api/sites", headers=auth, json={
+        "name": "URL-Nachprüfung", "url": "https://url-recheck.example/",
+    }).json()["id"]
+    base = "https://url-recheck.example/"
+    now = utcnow()
+    with session_scope() as db:
+        first = Crawl(site_id=site_id, status="completed", start_url=base, finished_at=now - timedelta(days=2))
+        later = Crawl(site_id=site_id, status="completed", start_url=base,
+                      started_at=now - timedelta(hours=2), finished_at=now - timedelta(hours=1))
+        db.add_all([first, later])
+        db.flush()
+        item = SeoWorkItem(site_id=site_id, kind="technical", status="planned", title="Prüfen",
+                           origin="audit", origin_key=f"audit:{first.id}:http_4xx", created_at=now - timedelta(days=1))
+        db.add(item)
+        for suffix in ("reported", "absent", "missing", "blocked"):
+            old_page = Page(crawl_id=first.id, url=base + suffix, is_html=True, status_code=200)
+            db.add(old_page)
+            db.flush()
+            db.add(Issue(crawl_id=first.id, page_id=old_page.id, url=old_page.url,
+                         rule_id="http_4xx", severity="critical", category="availability"))
+            if suffix != "missing":
+                page = Page(crawl_id=later.id, url=old_page.url, is_html=True, status_code=200,
+                            blocked_by_robots=suffix == "blocked")
+                db.add(page)
+                db.flush()
+                if suffix == "reported":
+                    db.add(Issue(crawl_id=later.id, page_id=page.id, url=page.url,
+                                 rule_id="http_4xx", severity="critical", category="availability"))
+        db.flush()
+        item_id = item.id
+    result = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth)
+    assert result.status_code == 200, result.text
+    data = result.json()
+    assert data["counts"] == {"reported": 1, "not_reported": 1, "unknown": 2}
+    assert {row["url"].removeprefix(base): row["status"] for row in data["items"]} == {
+        "reported": "reported", "absent": "not_reported", "missing": "unknown", "blocked": "unknown"}
+    stranger = client.post("/api/auth/register", json={"email": "audit-recheck-other@example.com", "password": "correct horse battery"}).json()
+    stranger_auth = {"Authorization": f"Bearer {stranger['access_token']}"}
+    assert client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=stranger_auth).status_code == 404
+    with session_scope() as db:
+        assert db.get(SeoWorkItem, item_id).status == "planned"
     client.delete(f"/api/sites/{site_id}", headers=auth)
 
 

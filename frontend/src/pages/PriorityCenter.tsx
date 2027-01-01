@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CalendarClock, CheckCircle2, ExternalLink, RotateCcw, Target } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, Select, Spinner, Textarea } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, Select, Spinner, Textarea, Url } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtDate, titleCase } from "../lib/format";
@@ -29,6 +29,25 @@ const urgencyLabel: Record<Urgency, string> = { now: "Sofort", high: "Hoch", wee
 const urgencyTone: Record<Urgency, string> = { now: "red", high: "orange", week: "amber", watch: "gray", setup: "blue" };
 const confidenceLabel: Record<string, string> = { measured: "gemessen", derived: "abgeleitet", manual: "manuell", missing: "fehlt" };
 const effortLabel: Record<string, string> = { small: "klein", medium: "mittel", large: "groß" };
+
+type AuditRecheck = { available: boolean; reason?: string; same_config?: boolean; sampled?: number; truncated?: boolean;
+  counts?: { reported: number; not_reported: number; unknown: number };
+  items?: { url: string; status: "reported" | "not_reported" | "unknown" }[] };
+
+function AuditRecheckDetails({ siteId, itemId }: { siteId: number; itemId: number }) {
+  const q = useQuery<AuditRecheck>({ queryKey: ["audit-recheck", siteId, itemId], enabled: false,
+    queryFn: () => api.get(`/sites/${siteId}/priorities/audit-recheck/${itemId}`) });
+  const labels = { reported: "Erneut gemeldet", not_reported: "Nicht erneut gemeldet", unknown: "Nicht auswertbar" };
+  return <div className="mt-2"><Button size="sm" loading={q.isFetching} onClick={() => void q.refetch()}>Ursprüngliche URLs nachprüfen</Button>
+    {q.error && <ErrorBox error={q.error} />}
+    {q.data && (q.data.available ? <div className="mt-2 text-xs text-slate-500">
+      <p>Stichprobe: {q.data.sampled} URLs{q.data.truncated ? " (auf 500 begrenzt)" : ""}. Erneut gemeldet: {q.data.counts?.reported}; nicht erneut gemeldet: {q.data.counts?.not_reported}; nicht auswertbar: {q.data.counts?.unknown}.</p>
+      <p>{q.data.same_config ? "" : "Crawl-Einstellungen unterscheiden sich. "}Nicht erneut gemeldet bedeutet nicht automatisch behoben. Websiteweite Befunde sind hier nicht enthalten.</p>
+      <ul>{q.data.items?.map((row) => <li key={row.url}>{labels[row.status]}: <Url href={row.url} /></li>)}</ul>
+      {(q.data.sampled ?? 0) > 20 && <p>Erste 20 URLs angezeigt.</p>}
+    </div> : <p className="mt-2 text-xs text-slate-500">{q.data.reason}</p>)}
+  </div>;
+}
 
 function CandidateCard({ item, primary, busy, onAccept, onDecision }: {
   item: Candidate; primary?: boolean; busy: boolean; onAccept: (item: Candidate) => void;
@@ -166,7 +185,8 @@ export default function PriorityCenter() {
         {!!query.data.active_work.length && <Card title="In Arbeit" description="Bereits bestätigte oder manuell angelegte offene Maßnahmen."><ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {query.data.active_work.map((work) => <li key={work.id} className="flex flex-wrap items-center gap-3 py-2"><Badge tone={work.priority <= 2 ? "orange" : "gray"}>P{work.priority}</Badge>
             <div className="min-w-0 flex-1"><Link to="/seo-work" className="font-medium text-brand-700 hover:underline dark:text-brand-300">{work.title}</Link><p className="text-xs text-slate-500">{titleCase(work.status)}{work.due_date ? ` · fällig ${fmtDate(work.due_date)}` : ""}</p>
-              {work.audit_recheck && <p className="text-xs text-slate-500">Audit-Regel: {work.audit_recheck.baseline_count} Befunde in Crawl #{work.audit_recheck.baseline_crawl_id}, {work.audit_recheck.count} in Crawl #{work.audit_recheck.crawl_id}. {work.audit_recheck.same_config ? "" : "Crawl-Einstellungen unterscheiden sich. "}Abdeckung und Regeln können abweichen; kein Nachweis einer Behebung.</p>}</div>
+              {work.audit_recheck && <><p className="text-xs text-slate-500">Audit-Regel: {work.audit_recheck.baseline_count} Befunde in Crawl #{work.audit_recheck.baseline_crawl_id}, {work.audit_recheck.count} in Crawl #{work.audit_recheck.crawl_id}. {work.audit_recheck.same_config ? "" : "Crawl-Einstellungen unterscheiden sich. "}Abdeckung und Regeln können abweichen; kein Nachweis einer Behebung.</p>
+                <AuditRecheckDetails siteId={site!.id} itemId={work.id} /></>}</div>
           </li>)}
         </ul></Card>}
 

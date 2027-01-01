@@ -10,6 +10,23 @@ vi.mock("../lib/context", () => ({ useSite: () => ({ site: { id: 1 } }) }));
 vi.mock("../lib/api", () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 
 describe("Ranking-Chancen", () => {
+  it("lädt URL-Nachprüfung erst auf Klick und zeigt unbekannte Seiten", async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => path.includes("audit-recheck/5")
+      ? { available: true, sampled: 2, truncated: false, same_config: true,
+          counts: { reported: 0, not_reported: 1, unknown: 1 },
+          items: [{ url: "https://example.de/weg", status: "unknown" }] }
+      : { recommended: null, queue: [], ranking_opportunities: [], prerequisites: [], hidden: [], counts: {},
+          method: { note: "Regelbasiert" }, active_work: [{ id: 5, title: "Audit prüfen", status: "planned", priority: 2, due_date: null,
+            audit_recheck: { baseline_crawl_id: 1, crawl_id: 2, baseline_count: 2, count: 0, same_config: true } }] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><PriorityCenter /></MemoryRouter></QueryClientProvider>);
+    await userEvent.click(await screen.findByRole("button", { name: "Ursprüngliche URLs nachprüfen" }));
+    expect(await screen.findByText(/nicht auswertbar: 1/i)).toBeInTheDocument();
+    expect(screen.getByText(/Nicht erneut gemeldet bedeutet nicht automatisch behoben/)).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/sites/1/priorities/audit-recheck/5");
+    client.clear();
+  });
+
   it("zeigt Audit-Nachprüfung samt Grenzen bei abweichenden Einstellungen", async () => {
     vi.mocked(api.get).mockResolvedValue({ recommended: null, queue: [], ranking_opportunities: [],
       prerequisites: [], hidden: [], counts: {}, method: { note: "Regelbasiert" }, active_work: [
