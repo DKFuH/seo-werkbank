@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from ..text import term_counts
+from ..text import is_question, term_counts
 
 MAX_TOPIC_PAGES = 1000
 MAX_TOPIC_EXAMPLES = 10
@@ -17,10 +17,16 @@ def topic_groups(pages: list[dict], limit: int = 30) -> dict:
     eligible = list(distinct.values())[:MAX_TOPIC_PAGES]
     observations = 0
     topics: dict[str, list[dict]] = defaultdict(list)
+    questions: dict[str, dict] = {}
     for page in eligible:
         fields: dict[str, list[str]] = defaultdict(list)
         for name in ("title", "h1"):
             value = (page.get(name) or "")[:500]
+            question = " ".join(value.split())
+            if 8 <= len(question) <= 200 and is_question(question):
+                entry = questions.setdefault(question.casefold(), {"text": question, "examples": []})
+                if len(entry["examples"]) < MAX_TOPIC_EXAMPLES:
+                    entry["examples"].append({"url": page["url"], "field": name})
             for term in term_counts(value, max_n=2):
                 if " " in term and 7 <= len(term) <= 70:
                     fields[term].append(name)
@@ -43,4 +49,5 @@ def topic_groups(pages: list[dict], limit: int = 30) -> dict:
                        "candidate_url": members[0]["url"]})
     groups.sort(key=lambda group: (-group["observed_pages"], group["term"]))
     return {"analyzed_pages": len(eligible), "pages_with_word_pairs": observations, "total_groups": len(groups),
-            "excluded_broad_terms": skipped_broad, "groups": groups[:max(1, min(limit, 100))]}
+            "excluded_broad_terms": skipped_broad, "groups": groups[:max(1, min(limit, 100))],
+            "total_questions": len(questions), "questions": list(questions.values())[:20]}

@@ -13,7 +13,7 @@ def test_content_topics_works_without_gsc_and_excludes_nonindexable(client, auth
         db.flush()
         for name, indexed in (("a", True), ("b", True), ("c", False)):
             db.add(Page(crawl_id=crawl.id, url=f"{base}/{name}", is_html=True, status_code=200,
-                        indexable=indexed, title="Kitchen storage"))
+                        indexable=indexed, title="Kitchen storage", h1="How to organize kitchen storage?"))
     response = client.get(f"/api/sites/{site_id}/content-intelligence/topics", headers=auth)
     assert response.status_code == 200, response.text
     data = response.json()
@@ -21,4 +21,6 @@ def test_content_topics_works_without_gsc_and_excludes_nonindexable(client, auth
     group = next(group for group in data["groups"] if group["term"] == "kitchen storage")
     assert group["observed_pages"] == 2
     assert {example["url"] for example in group["examples"]} == {base + "/a", base + "/b"}
+    assert data["total_questions"] == 1
+    assert {example["url"] for example in data["questions"][0]["examples"]} == {base + "/a", base + "/b"}
     client.delete(f"/api/sites/{site_id}", headers=auth)
