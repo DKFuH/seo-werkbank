@@ -69,7 +69,9 @@ describe("CRO-Seitencheck", () => {
   it("shows source, metric, period and warnings", async () => {
     data = candidates({ source: "ga4", metric: "Sitzungen", warnings: ["Matomo: nicht erreichbar"] });
     show();
+    await userEvent.setup().selectOptions(await screen.findByRole("combobox", { name: "Besucherdaten aus" }), "ga4");
     expect(await screen.findByText(/GA4 · Sitzungen · letzte 90 Tage/)).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/sites/3/cro/candidates", { source: "ga4", q: "" });
     expect(screen.getByText(/Matomo: nicht erreichbar/)).toBeInTheDocument();
   });
 
@@ -90,7 +92,7 @@ describe("CRO-Seitencheck", () => {
     expect(boxes[25]).toBeDisabled();
     expect(boxes[0]).toBeEnabled();
     await user.click(screen.getByRole("button", { name: /Check starten/ }));
-    expect(api.post).toHaveBeenCalledWith("/sites/3/cro/runs", { source: "auto", urls: data.items.slice(0, 25).map((i) => i.url) });
+    expect(api.post).toHaveBeenCalledWith("/sites/3/cro/runs", { source: "none", urls: data.items.slice(0, 25).map((i) => i.url), device_focus: "neutral", dynamic_wait_seconds: 0, page_intents: {} });
   });
 
   it("shows findings of both views, unknown checks and page errors", async () => {
@@ -126,5 +128,21 @@ describe("CRO-Seitencheck", () => {
     await user.click(screen.getByRole("button", { name: /KI-Bewertung anfordern/ }));
     expect(api.post).toHaveBeenCalledWith("/ai/jobs", { task: "cro_assessment", site_id: 3, cro_result_id: 11 });
     expect(await screen.findByText("KI-Antwort")).toBeInTheDocument();
+  });
+
+  // Provider-free, manually configurable run options.
+  it("passes device focus, dynamic probe and selected intent", async () => {
+    data = candidates({ items: [page(0, null)], total: 1 });
+    runs = [];
+    vi.mocked(api.get).mockImplementation(async path => path.endsWith("/candidates") ? data : runs);
+    vi.mocked(api.post).mockResolvedValue({});
+    show();
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Gerätefokus" }), "mobile");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Zeit- und Scrollprüfung" }), "45");
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Suchintention: Seite 0" }), "transactional");
+    await user.click(screen.getByRole("button", { name: /Check starten/ }));
+    expect(api.post).toHaveBeenCalledWith("/sites/3/cro/runs", { source: "none", urls: [page(0).url],
+      device_focus: "mobile", dynamic_wait_seconds: 45, page_intents: { [page(0).url]: "transactional" } });
   });
 });

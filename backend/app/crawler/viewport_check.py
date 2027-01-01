@@ -8,7 +8,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from ..integrations.matomo import norm_url
-from ..services.cro_rules import is_cta
+from ..services.cro_rules import _touch_dimension, action_cta
 from ..services.tracking_audit import TRACKER_DOMAINS
 from .render import Renderer
 
@@ -58,7 +58,7 @@ _MEASURE = r"""() => {
   const actions = [], banners = new Set();
   for (const el of document.querySelectorAll("a[href], button, input[type=submit], input[type=button], [role=button]")) {
     if (actions.length >= 1000) break;
-    if (!visible(el)) continue;
+    if (!visible(el) || el.disabled || el.getAttribute("aria-disabled") === "true") continue;
     const label = (el.innerText || el.value || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
     if (!label) continue;
     const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -72,7 +72,13 @@ _MEASURE = r"""() => {
         if (o.width * o.height >= vw * vh / 4) banners.add(over);
       }
     }
-    actions.push({label, target: el.href || "button:" + label, in_first_view: seen, covered, el});
+    const primary = el.matches('[data-cta-primary]:not([data-cta-primary="false"]), [data-cta="primary"], .btn-primary, .button-primary, .cta-primary, .primary-cta');
+    const navigation = !!el.closest('nav, [role="navigation"], header, footer');
+    const consent = !!el.closest('#cc-main, [data-cookieconsent], [data-consent-banner]');
+    const display = getComputedStyle(el).display;
+    const touchTarget = el.matches('button, input, [role="button"]') || primary || display !== "inline";
+    actions.push({label, target: el.href || "button:" + label, in_first_view: seen, covered,
+      primary, navigation, consent, touch_target: touchTarget, width: r.width, height: r.height, el});
   }
   // Buttons of a large banner that covers the page ("Jetzt zustimmen") are not the page's own calls to action.
   const own = actions.filter((a) => ![...banners].some((b) => b.contains(a.el))).map(({el, ...rest}) => rest);
@@ -127,10 +133,20 @@ def _text(value: object, limit: int) -> str:
 
 def _clean(raw: dict) -> dict:
     """The page's own scripts could tamper with the result, so types and sizes are enforced here."""
+    ctas = []
+    for a in raw["actions"][:1000]:
+        recognition = action_cta(a)
+        if recognition is None:
+            continue
+        ctas.append({"label": _text(a["label"], 120), "target": _text(a["target"], 500),
+                     "in_first_view": bool(a["in_first_view"]), "covered": bool(a["covered"]),
+                     "primary": a.get("primary") is True, "touch_target": a.get("touch_target") is True,
+                     "width": _touch_dimension(a.get("width")), "height": _touch_dimension(a.get("height")),
+                     "recognition": recognition})
+        if len(ctas) >= 100:
+            break
     return {
-        "ctas": [{"label": _text(a["label"], 120), "target": _text(a["target"], 500),
-                  "in_first_view": bool(a["in_first_view"]), "covered": bool(a["covered"])}
-                 for a in raw["actions"] if is_cta(str(a["label"])[:120])][:100],
+        "ctas": ctas,
         "forms": [{key: int(form[key]) for key in ("required_visible", "unlabeled")} for form in raw["forms"][:20]],
         "phone": {key: int(raw["phone"][key]) for key in ("visible_numbers", "tel_links")},
         "trust": {key: bool(raw["trust"][key]) for key in ("reviews", "contact_person", "references")},
@@ -145,22 +161,27 @@ class ViewportChecker(Renderer):
         await self._launch()  # every check gets its own fresh context
 
     def _skip(self, req) -> bool:
-        if super()._skip(req):
+        # No form submissions or other mutating browser requests, even if a page
+        # script attempts them on load, timers or scroll. GET can still have
+        # application-defined side effects; no blanket promise is possible.
+        if req.method not in ("GET", "HEAD") or super()._skip(req):
             return True
         parts = urlsplit(req.url)
         # The check must not count as a visit in the site's own analytics.
         return req.resource_type != "document" and any(t in f"{parts.netloc}{parts.path}" for t in TRACKERS)
 
-    async def check(self, url: str, viewport: Viewport) -> ViewportResult:
+    async def check(self, url: str, viewport: Viewport, dynamic_wait_seconds: int = 0) -> ViewportResult:
+        dynamic_wait_seconds = dynamic_wait_seconds if dynamic_wait_seconds in (10, 45) else 0
         try:
-            return await asyncio.wait_for(self._check_page(url, viewport), CHECK_TIMEOUT_S)
+            return await asyncio.wait_for(self._check_page(url, viewport, dynamic_wait_seconds),
+                                          CHECK_TIMEOUT_S + (dynamic_wait_seconds + 16 if dynamic_wait_seconds else 0))
         except TimeoutError:
             return ViewportResult(error="Zeitüberschreitung beim Laden der Seite")
         except Exception as exc:  # noqa: BLE001 - one broken page must not end the run
             log.warning("viewport check failed for %s: %s", url, exc)
             return ViewportResult(error="Seite konnte nicht geprüft werden")
 
-    async def _check_page(self, url: str, viewport: Viewport) -> ViewportResult:
+    async def _check_page(self, url: str, viewport: Viewport, dynamic_wait_seconds: int = 0) -> ViewportResult:
         context = await self._new_context(**VIEWPORTS[viewport])
         try:
             page = await context.new_page()
@@ -180,6 +201,40 @@ class ViewportChecker(Renderer):
                 return ViewportResult(error="Seite leitet auf eine andere Adresse weiter")
             measurements = _clean(await page.evaluate(_MEASURE))
             shot = await page.screenshot(type="jpeg", quality=70, full_page=False)
+            if dynamic_wait_seconds:
+                measurements["dynamic_states"] = await self._dynamic_states(page, url, dynamic_wait_seconds)
             return ViewportResult(measurements, shot)
         finally:
             await context.close()
+
+
+    async def _dynamic_states(self, page, url: str, wait: int) -> dict:
+        """Bounded, opt-in observation in the same context. The first shot remains unchanged."""
+        async def sample():
+            if norm_url(page.url) != norm_url(url) or await self._safe_content(page) is None:
+                return None
+            # Only CTA observations are used by the follow-up rules; don't keep
+            # extra page texts or form metadata for these optional samples.
+            return {"ctas": _clean(await page.evaluate(_MEASURE))["ctas"]}
+
+        states = {}
+        await asyncio.sleep(wait)
+        try:
+            states["delayed"] = await asyncio.wait_for(sample(), 4)
+            if states["delayed"] is None:
+                return states
+            # Scroll only within this document, no pointer, clicks, focus changes or
+            # form inputs. Measure actual resulting viewport; infinite scroll may
+            # extend the page, so this is a single 50%-of-current-height sample.
+            moved = await asyncio.wait_for(page.evaluate("""() => {
+                const max = document.documentElement.scrollHeight - innerHeight;
+                if (max <= 0) return false;
+                scrollTo({top: Math.round(max * .5), behavior: 'instant'});
+                return scrollY > 0;
+            }"""), 3)
+            if moved:
+                await asyncio.sleep(1)
+                states["scrolled"] = await asyncio.wait_for(sample(), 4)
+        except Exception as exc:  # noqa: BLE001 - optional state must not discard the initial measurement
+            log.info("CRO dynamic state unavailable for %s: %s", url, exc)
+        return states

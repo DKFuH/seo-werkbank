@@ -27,6 +27,7 @@ from ..models import (
 )
 from . import business_value, rank_portfolio
 from .audit_distribution import AUDIT_URL_SAMPLE_LIMIT, audit_directory_evidence
+from .cro_context import focus_matches
 
 URGENCY_ORDER = {"now": 0, "high": 1, "week": 2, "watch": 3, "setup": 4}
 CONFIDENCE_ORDER = {"measured": 0, "derived": 1, "manual": 2, "missing": 3}
@@ -117,8 +118,13 @@ def _cro_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
     if run is None:
         return []
     found = []
-    for row in db.scalars(select(CroPageResult).where(CroPageResult.run_id == run.id)
-                          .order_by(func.coalesce(CroPageResult.visits, 0).desc(), CroPageResult.id)):
+    focus = (run.summary or {}).get("device_focus", "neutral")
+    rows = db.scalars(select(CroPageResult).where(CroPageResult.run_id == run.id)
+                      .order_by(func.coalesce(CroPageResult.visits, 0).desc(), CroPageResult.id)).all()
+    # Optional device preference orders the bounded result set before the 15-item cut.
+    # This is an editorial preference, not inferred traffic or a business-score proxy.
+    rows = sorted(rows, key=lambda row: not focus_matches(row.findings, focus))
+    for row in rows:
         views: dict[str, list[str]] = {}
         for viewport, label in (("mobile", "Handy"), ("desktop", "Desktop")):
             for finding in row.findings.get(viewport, []):
@@ -131,10 +137,13 @@ def _cro_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
             f"cro:{hashlib.sha256(row.url.encode('utf-8')).hexdigest()[:16]}", kind="cro",
             title=f"Seite für Besucher verbessern: {row.title or row.url}"[:255],
             description=f"{summary}. Faustregeln aus dem Seitencheck vom {run.finished_at:%d.%m.%Y}, keine Conversion-Messung.",
-            urgency="week", impact=_impact(row.visits or 0), business_weight=1.0, confidence="derived", effort="medium",
+            urgency="watch" if focus in ("mobile", "desktop") and not focus_matches(row.findings, focus) else "week",
+            impact=_impact(row.visits or 0), business_weight=1.0, confidence="derived", effort="medium",
             # The date and visit count stay out of source and evidence: they would revive dismissed suggestions.
             source={"label": "Conversion & Trust", "href": "/conversion-trust", "observed_at": None},
-            evidence=[{"label": " und ".join(labels), "value": title} for title, labels in views.items()],
+            evidence=[{"label": " und ".join(labels), "value": title} for title, labels in views.items()]
+                     + ([{"label": "Projekt-Gerätefokus (manuell)", "value": "Handy" if focus == "mobile" else "Desktop"}]
+                        if focus in ("mobile", "desktop") else []),
             target_url=row.url,
             suggested_work={"kind": "content", "title": f"CRO prüfen: {row.title or row.url}"[:255],
                             "notes": f"Herkunft: CRO-Seitencheck, {row.url}. {summary}."},
@@ -376,4 +385,3 @@ def active_work(db: Session, site_id: int) -> list[dict[str, Any]]:
 def suggested_due_date(urgency: str):
     days = {"now": 0, "high": 1, "week": 7, "watch": 30}.get(urgency, 30)
     return (utcnow() + timedelta(days=days)).date()
-

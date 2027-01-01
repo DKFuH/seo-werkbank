@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 from datetime import date
 
+from sqlalchemy import select
+
 from app.db import session_scope
 from app.models import Alert, CroPageResult, CroRun, GscRow, Keyword, SeoWorkItem, Site, utcnow
 from app.services.priority_center import candidate_fingerprint, collect_candidates, rank_candidates
@@ -216,6 +218,23 @@ def test_cro_without_visits_has_lowest_impact(client, auth):
     assert _cro_candidates(site_id)[0]["impact"] == 1
     client.delete(f"/api/sites/{site_id}", headers=auth)
 
+
+def test_cro_focus_prioritizes_selected_view_without_analytics(client, auth):
+    base = "https://cro-prio.example.org"
+    site_id = _cro_site(client, auth, ("completed", {f"{base}/desktop": (None, "issue"), f"{base}/mobile": (None, "issue")}))
+    with session_scope() as db:
+        run = db.scalar(select(CroRun).where(CroRun.site_id == site_id))
+        run.summary = {"device_focus": "mobile"}
+        for row in db.scalars(select(CroPageResult).where(CroPageResult.run_id == run.id)):
+            findings = dict(row.findings)
+            findings["desktop" if row.url.endswith("/mobile") else "mobile"] = []
+            row.findings = findings
+    results = _cro_candidates(site_id)
+    assert [row["target_url"] for row in results] == [f"{base}/mobile", f"{base}/desktop"]
+    assert [row["urgency"] for row in results] == ["week", "watch"]
+    assert all(row["impact"] == 1 for row in results)
+    client.delete(f"/api/sites/{site_id}", headers=auth)
+
 def test_audit_distribution_keeps_legacy_decision_fingerprint():
     legacy = _candidate("audit:123:http_4xx", evidence=[
         {"label": "Betroffene URLs", "value": 4}, {"label": "Schweregrad", "value": "critical"},
@@ -254,4 +273,3 @@ def test_audit_distribution_distinguishes_findings_pages_and_sitewide(client, au
     assert evidence["Websiteweite Befunde"] == 1
     assert evidence["Häufige Pfade (Stichprobe)"] == "/blog/ (2)"
     client.delete(f"/api/sites/{site_id}", headers=auth)
-

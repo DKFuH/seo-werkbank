@@ -16,7 +16,7 @@ from ..models import GscRow
 from . import external_intelligence as ext
 from .settings_store import get_setting
 
-TrafficSource = Literal["auto", "matomo", "ga4", "gsc"]
+TrafficSource = Literal["auto", "matomo", "ga4", "gsc", "none"]
 METRICS = {"matomo": "Einstiege", "ga4": "Sitzungen", "gsc": "Klicks", "none": ""}
 
 
@@ -79,6 +79,8 @@ def _gsc_clicks(site_id: int, days: int) -> dict[str, float]:
 async def page_traffic(owner_id: int, site_id: int, site_url: str, source: TrafficSource, days: int = 90,
                        timeout_s: float | None = None) -> Traffic:
     """Only ``auto`` moves on to the next source; an explicitly chosen one is never replaced."""
+    if source == "none":
+        return Traffic({}, "none", "", days)
     if source == "auto":
         _, _, matomo_ready, ga4_ready = _provider_settings(owner_id, site_id)
         order = [name for name, ready in (("matomo", matomo_ready), ("ga4", ga4_ready), ("gsc", True)) if ready]
