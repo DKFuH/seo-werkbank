@@ -6,7 +6,7 @@ import json
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..audit.rules import RULES
@@ -26,6 +26,7 @@ from ..models import (
     utcnow,
 )
 from . import business_value, rank_portfolio
+from .audit_distribution import AUDIT_URL_SAMPLE_LIMIT, audit_directory_evidence
 
 URGENCY_ORDER = {"now": 0, "high": 1, "week": 2, "watch": 3, "setup": 4}
 CONFIDENCE_ORDER = {"measured": 0, "derived": 1, "manual": 2, "missing": 3}
@@ -34,6 +35,15 @@ EFFORT_ORDER = {"small": 0, "medium": 1, "large": 2}
 
 def candidate_fingerprint(candidate: dict[str, Any]) -> str:
     """Hash material source evidence, excluding presentation copy."""
+    evidence = candidate.get("evidence") or []
+    # Audit groups retain the old fingerprint for the same immutable crawl/rule
+    # and finding count. Added distribution details are presentation context,
+    # so accepted/snoozed/dismissed decisions must not reappear after upgrading.
+    if candidate.get("kind") == "audit" and candidate.get("key", "").startswith("audit:"):
+        values = {entry.get("label"): entry.get("value") for entry in evidence}
+        if "Befunde" in values and "Schweregrad" in values:
+            evidence = [{"label": "Betroffene URLs", "value": values["Befunde"]},
+                        {"label": "Schweregrad", "value": values["Schweregrad"]}]
     material = {
         "key": candidate.get("key"),
         "urgency": candidate.get("urgency"),
@@ -42,7 +52,7 @@ def candidate_fingerprint(candidate: dict[str, Any]) -> str:
         "confidence": candidate.get("confidence"),
         "effort": candidate.get("effort"),
         "observed_at": (candidate.get("source") or {}).get("observed_at"),
-        "evidence": candidate.get("evidence") or [],
+        "evidence": evidence,
         "target_url": candidate.get("target_url"),
         **({"ranking": candidate["ranking"], "ranking_description": candidate.get("description")} if candidate.get("ranking") else {}),
     }
@@ -197,21 +207,34 @@ def collect_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
         ))
 
     if crawl is not None:
-        rows = db.execute(select(Issue.rule_id, Issue.severity, func.count()).where(
-            Issue.crawl_id == crawl.id, Issue.severity.in_(("critical", "high")))
+        rows = db.execute(select(
+            Issue.rule_id, Issue.severity, func.count(),
+            func.count(func.distinct(case((Issue.page_id.is_not(None), Issue.url), else_=None))),
+            func.count(Issue.page_id),
+        ).where(Issue.crawl_id == crawl.id, Issue.severity.in_(("critical", "high")))
             .group_by(Issue.rule_id, Issue.severity)).all()
-        for rule_id, severity, count in rows:
+        for rule_id, severity, count, affected_urls, page_findings in rows:
             rule = RULES.get(rule_id)
             if rule is None:
                 continue
+            evidence = [{"label": "Befunde", "value": count},
+                        {"label": "Betroffene URLs", "value": affected_urls},
+                        {"label": "Schweregrad", "value": severity}]
+            if count > page_findings:
+                evidence.append({"label": "Websiteweite Befunde", "value": count - page_findings})
+            if affected_urls > 1:
+                urls = list(db.scalars(select(Issue.url).where(
+                    Issue.crawl_id == crawl.id, Issue.rule_id == rule_id, Issue.severity == severity,
+                    Issue.page_id.is_not(None),
+                ).distinct().order_by(Issue.url).limit(AUDIT_URL_SAMPLE_LIMIT)))
+                evidence.extend(audit_directory_evidence(urls, affected_urls))
             candidates.append(_candidate(
                 f"audit:{crawl.id}:{rule_id}", kind="audit", title=rule.title,
                 description=rule.fix, urgency="now" if severity == "critical" else "high",
                 impact=_impact(count), business_weight=1.0, confidence="measured",
                 effort="medium", source={"label": "Website-Audit", "href": f"/audit/issues/{rule_id}",
                                          "observed_at": crawl.finished_at.isoformat() if crawl.finished_at else None},
-                evidence=[{"label": "Betroffene URLs", "value": count},
-                          {"label": "Schweregrad", "value": severity}],
+                evidence=evidence,
                 suggested_work={"kind": "technical", "title": rule.title,
                                 "notes": f"Herkunft: Website-Audit Crawl #{crawl.id}.\n{rule.fix}"},
             ))
@@ -353,3 +376,4 @@ def active_work(db: Session, site_id: int) -> list[dict[str, Any]]:
 def suggested_due_date(urgency: str):
     days = {"now": 0, "high": 1, "week": 7, "watch": 30}.get(urgency, 30)
     return (utcnow() + timedelta(days=days)).date()
+
