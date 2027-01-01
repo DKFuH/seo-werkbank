@@ -19,6 +19,7 @@ PROJECT_VIEWS = {
     "content_refresh": ("content-refresh", "has_data reason pages total_pages source start_date end_date notes method", {"limit": 25}),
     "content_gaps": ("content-gap", "has_data reason clusters total_clusters source start_date end_date notes method", {}),
     "content_intelligence": ("content-intelligence", "has_data reason decay trends cannibalisation source start_date end_date notes", {"limit": 25}),
+    "content_topics": ("content-intelligence/topics", "has_data reason crawl_id crawl_date eligible_rows analyzed_pages pages_with_word_pairs total_groups excluded_broad_terms groups total_questions questions similar_title_pairs total_similar_title_pairs truncated method", {"limit": 25}),
     "content_studio": ("content-studio", "cases buyer_questions brand_claims experiments method", {}),
     "content_evidence": ("research/content-evidence", "items method", {}),
     "quality_cro": ("research/cro-audit", "crawl_id items method", {}),

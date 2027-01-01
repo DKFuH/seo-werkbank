@@ -112,6 +112,27 @@ async def test_wrong_type_and_limits_without_http(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_content_topics_mcp_reads_bounded_saved_evidence(monkeypatch):
+    calls = []
+
+    async def fake_get(path, params=None):
+        calls.append((path, params))
+        return {"has_data": True, "crawl_id": 9, "eligible_rows": 20, "truncated": True,
+                "groups": [{"term": "kitchen", "examples": [{"url": str(i)} for i in range(3)]}],
+                "questions": [{"text": "How?"}, {"text": "Why?"}], "total_questions": 2,
+                "similar_title_pairs": [{"url": "a", "other_url": "b"}], "total_similar_title_pairs": 1}
+
+    monkeypatch.setattr(m, "api_get", fake_get)
+    result = await m.get_project_module(4, m.ProjectView.CONTENT_TOPICS, limit=1)
+    assert calls == [("/api/sites/4/content-intelligence/topics", {"limit": 25})]
+    assert result["truncated"] is True
+    assert result["data"]["truncated"] is True
+    assert len(result["data"]["groups"][0]["examples"]) == 1
+    assert len(result["data"]["questions"]) == 1
+    assert result["data"]["similar_title_pairs"][0]["other_url"] == "b"
+
+
+@pytest.mark.asyncio
 async def test_crawl_tools_use_saved_data_and_enforce_rest_ownership(client, auth, crawled, monkeypatch):
     seen = []
     real_client = httpx.AsyncClient
@@ -233,6 +254,7 @@ async def test_crawl_tools_use_saved_data_and_enforce_rest_ownership(client, aut
         (m.list_crawl_redirect_chains, (crawl_id,)),
         (m.list_redirect_draft_status, (site_id,)),
         (m.list_monitor_status, (site_id,)),
+        (m.get_project_module, (site_id, m.ProjectView.CONTENT_TOPICS)),
         (m.get_saved_search_performance, (site_id, start, end)),
         (m.list_saved_search_performance_dimensions, (site_id, start, end)),
     ):
@@ -252,6 +274,7 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
     sdk = pytest.importorskip("mcp")
     site_id = crawled["site"]["id"]
     stored = client.get(f"/api/sites/{site_id}/crawls", headers=auth).json()
+    expected_topics = client.get(f"/api/sites/{site_id}/content-intelligence/topics", headers=auth).json()
     period = {"start": "2026-11-23", "end": "2026-11-26"}
     performance_route = f"/api/sites/{site_id}/search-performance"
     expected_performance = client.get(performance_route, params=period, headers=auth).json()
@@ -307,6 +330,11 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
                     assert not result.is_error and result.structured_content == {**expected_performance, "requested_period": period, "provider": "both"}
                     module = await session.call_tool("get_project_module", {"site_id": site_id, "view": "tracking_rendering"})
                     assert not module.is_error and module.structured_content["view"] == "tracking_rendering"
+                    topics = await session.call_tool("get_project_module", {"site_id": site_id, "view": "content_topics", "limit": 2})
+                    assert not topics.is_error
+                    assert topics.structured_content["data"]["crawl_id"] == expected_topics["crawl_id"]
+                    assert len(topics.structured_content["data"]["groups"]) <= 2
+                    assert "total_similar_title_pairs" in topics.structured_content["data"]
                     denied = await session.call_tool("request_project_crawl", {"site_id": site_id})
                     assert denied.is_error
                     assert client.delete(f"/api/mcp/tokens/{issued.json()['id']}", headers=auth).status_code == 204
