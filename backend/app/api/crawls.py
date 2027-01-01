@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from ..audit.analysis import calculate_profile_scores
 from ..audit.hreflang import locale_from_path
 from ..audit.link_simulation import MAX_SIMULATION_LINKS, MAX_SIMULATION_PAGES, simulate_link
+from ..audit.page_types import suggest_page_type
 from ..audit.rules import RULES, SEVERITIES, rule_dict
 from ..audit.schema_validator import LOCAL_TYPES, all_types, recommend_types, validate_jsonld
 from ..crawler.engine import CrawlConfig
@@ -152,7 +153,8 @@ def page_detail(crawl_id: int, page_id: int, metadata_only: bool = False,
     schema = validate_jsonld(data.get("jsonld") or [])
     q_heads = sum(1 for h in data.get("headings", []) if is_question(h.get("text", "")))
     return {
-        **page_row(p), "data": data, "inlink_count": p.inlinks, "outlink_count": p.outlinks,
+        **page_row(p), "data": data, "page_type_hint": suggest_page_type({**page_row(p), "data": data}),
+        "inlink_count": p.inlinks, "outlink_count": p.outlinks,
         "issues": [{**rule_dict(i.rule_id), "details": i.details} for i in issues],
         "inlinks": [{"url": u, "anchor": a, "nofollow": n} for u, a, n in inlinks],
         "outlinks": [{"url": u, "anchor": a, "nofollow": n, "internal": i, "status": s, "error": e} for u, a, n, i, s, e in outlinks],
