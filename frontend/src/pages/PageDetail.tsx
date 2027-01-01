@@ -157,6 +157,19 @@ export default function PageDetail() {
         </Card>
       )}
 
+      {p.indexing_evidence && <Card className="mb-4" title="Indexierung: Beobachtungen aus dem Crawl"
+        description="Technische Signale, kein Nachweis einer Indexierung durch eine Suchmaschine.">
+        <KeyValue items={[
+          ["Crawl abgeschlossen", p.indexing_evidence.crawl_finished_at ? p.indexing_evidence.crawl_finished_at.slice(0, 10) : "Unbekannt"],
+          ["robots.txt", ({ blocked: "Im Crawl blockiert", not_blocked: "Kein Block im Crawl gemeldet", unknown: "Nicht geprüft oder unbekannt" } as Record<string, string>)[p.indexing_evidence.robots_txt]],
+          ["Sitemap", ({ found: "URL im Crawl erfasst", not_observed: "URL nicht in erfassten Sitemaps beobachtet", unknown: "Nicht geprüft oder unbekannt" } as Record<string, string>)[p.indexing_evidence.sitemap]],
+          ["Meta-Robots", p.indexing_evidence.html_observed ? p.indexing_evidence.meta_robots || "Nicht gefunden" : "Nicht auswertbar"],
+          ["X-Robots-Tag", p.indexing_evidence.html_observed ? p.indexing_evidence.x_robots_tag || "Nicht gefunden" : "Nicht auswertbar"],
+          ["Canonical", p.indexing_evidence.html_observed ? (p.indexing_evidence.canonical ? <Url href={p.indexing_evidence.canonical} /> : "Nicht gefunden") : "Nicht auswertbar"],
+        ]} />
+        {p.indexing_evidence.html_truncated && <p className="mt-2 text-sm text-amber-700">HTML-Antwort wurde gekürzt; fehlende Signale können unvollständig sein.</p>}
+      </Card>}
+
       {p.is_html && (
         <Card className="mb-4" title="KI-Unterstützung" description="Optional. Braucht einen KI-Anbieter in den Einstellungen. Vorschläge entstehen aus dem gecrawlten Inhalt dieser Seite.">
           <div className="flex flex-wrap gap-2">

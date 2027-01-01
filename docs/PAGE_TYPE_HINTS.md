@@ -22,3 +22,10 @@ können nicht korrigiert werden. Für bestehende Installationen legt Migration 0
 eine neue Tabelle an; alte Daten und Scores bleiben unverändert.
 Gemeinsame Portfolio-Klassifizierung und kontextabhängige Regelauswertung bleiben
 Folgeschritte in #148.
+
+Der Seitenbericht fasst außerdem die im Crawl gespeicherten Signale zur
+Indexierbarkeit zusammen: robots.txt-Block, Sitemap-Beobachtung, Meta-Robots,
+X-Robots-Tag und Canonical. Ohne erfolgreiche HTML-Beobachtung bleiben die
+HTML-Signale unbekannt; bei gekürzter Antwort wird auf unvollständige Signale
+hingewiesen. Ein nicht beobachteter Sitemap-Eintrag beweist weder das Fehlen
+in allen Sitemaps noch eine fehlende Suchmaschinenindexierung.
