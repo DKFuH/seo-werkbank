@@ -215,3 +215,43 @@ def test_cro_without_visits_has_lowest_impact(client, auth):
     site_id = _cro_site(client, auth, ("completed", {"https://cro-prio.example.org/a": (None, "issue")}))
     assert _cro_candidates(site_id)[0]["impact"] == 1
     client.delete(f"/api/sites/{site_id}", headers=auth)
+
+def test_audit_distribution_keeps_legacy_decision_fingerprint():
+    legacy = _candidate("audit:123:http_4xx", evidence=[
+        {"label": "Betroffene URLs", "value": 4}, {"label": "Schweregrad", "value": "critical"},
+    ])
+    enriched = {**legacy, "evidence": [
+        {"label": "Befunde", "value": 4}, {"label": "Betroffene URLs", "value": 2},
+        {"label": "Schweregrad", "value": "critical"}, {"label": "Websiteweite Befunde", "value": 1},
+    ]}
+    assert candidate_fingerprint(enriched) == candidate_fingerprint(legacy)
+    enriched["evidence"][0]["value"] = 5
+    assert candidate_fingerprint(enriched) != candidate_fingerprint(legacy)
+
+
+def test_audit_distribution_distinguishes_findings_pages_and_sitewide(client, auth):
+    from app.models import Crawl, Issue
+
+    base = "https://audit-distribution.example.org"
+    site_id = client.post("/api/sites", headers=auth, json={
+        "name": "Audit-Verteilung", "url": base + "/",
+    }).json()["id"]
+    with session_scope() as db:
+        crawl = Crawl(site_id=site_id, start_url=base + "/", status="completed", finished_at=utcnow())
+        db.add(crawl)
+        db.flush()
+        for page_id, url in [(1, base + "/blog/a"), (1, base + "/blog/a"),
+                             (2, base + "/blog/b"), (None, base + "/")]:
+            db.add(Issue(crawl_id=crawl.id, page_id=page_id, url=url, rule_id="http_4xx",
+                         severity="critical", category="availability"))
+    response = client.get(f"/api/sites/{site_id}/priorities", headers=auth)
+    assert response.status_code == 200, response.text
+    audit = [row for row in response.json()["queue"] if row["kind"] == "audit"]
+    assert len(audit) == 1
+    evidence = {item["label"]: item["value"] for item in audit[0]["evidence"]}
+    assert evidence["Befunde"] == 4
+    assert evidence["Betroffene URLs"] == 2
+    assert evidence["Websiteweite Befunde"] == 1
+    assert evidence["Häufige Pfade (Stichprobe)"] == "/blog/ (2)"
+    client.delete(f"/api/sites/{site_id}", headers=auth)
+
