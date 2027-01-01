@@ -272,6 +272,8 @@ def test_extended_read_views_are_project_scoped(client, auth, crawled):
         response = client.post(path, headers=headers, json={"site_id": site, "view": view, "limit": 2})
         assert response.status_code == 200, (view, response.text)
         assert field in response.json()["data"], view
+        if view == "research_topic_coverage":
+            assert {"sampled_pages", "pages_truncated", "topics_truncated"} <= set(response.json()["data"])
         assert client.post(path, headers=headers, json={"site_id": site + 10000, "view": view}).status_code == 404
     assert client.post("/api/mcp/read/list_schema_templates", headers=headers, json={"site_id": site}).json()["items"] == []
     assert client.post("/api/mcp/read/list_schema_templates", headers=headers, json={"site_id": site + 10000}).status_code == 404
