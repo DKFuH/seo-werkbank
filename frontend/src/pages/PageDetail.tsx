@@ -129,6 +129,21 @@ export default function PageDetail() {
         </div>
       </div>
 
+      {p.is_html && p.page_type_hint && (
+        <Card className="mb-4" title="Seitentyp" description="Regelbasierter Vorschlag aus dem gespeicherten Crawl; keine Änderung des Audit-Scores.">
+          <Badge tone={p.page_type_hint.type === "unknown" ? "amber" : "blue"}>{p.page_type_hint.label}</Badge>
+          {p.page_type_hint.reason && <p className="mt-2 text-sm text-slate-500">{p.page_type_hint.reason}</p>}
+          {p.page_type_hint.evidence.length > 0 && (
+            <ul className="mt-2 space-y-1 break-all text-xs text-slate-500">
+              {p.page_type_hint.evidence.map((entry: { source: string; value: string; type: string }, i: number) => (
+                <li key={i}>{entry.source}: {entry.value} ({entry.type})</li>
+              ))}
+            </ul>
+          )}
+          {p.page_type_hint.review_hint && <p className="mt-2 text-sm">{p.page_type_hint.review_hint}</p>}
+        </Card>
+      )}
+
       {p.is_html && (
         <Card className="mb-4" title="KI-Unterstützung" description="Optional. Braucht einen KI-Anbieter in den Einstellungen. Vorschläge entstehen aus dem gecrawlten Inhalt dieser Seite.">
           <div className="flex flex-wrap gap-2">
