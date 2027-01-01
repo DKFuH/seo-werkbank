@@ -82,4 +82,7 @@ def bounded_view(data: dict, keys: str, limit: int, view: str) -> dict:
     elif view == "research":
         result["items"] = [{key: row[key] for key in ("id", "kind", "title", "observed_at") if key in row}
                            for row in result.get("items", [])]
+    elif view == "priorities":
+        result["active_work"] = [{key: value for key, value in row.items() if key != "dependency_notes"}
+                                 for row in result.get("active_work", [])]
     return {"view": view, "data": bounded(result), "truncated": clipped}
