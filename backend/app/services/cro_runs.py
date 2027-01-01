@@ -18,12 +18,12 @@ from ..crawler.viewport_check import VIEWPORTS, ViewportChecker
 from ..db import session_scope
 from ..integrations.matomo import norm_url
 from ..jobs import JobContext, jobs
-from ..models import CroPageResult, CroRun, Keyword, Page, QueryIntent, Site, utcnow
 from ..keywords.intent import normalize
-from .query_intents import effective
-from .cro_context import RULE_REVISION, INTENTS, intent_profile, intent_finding, dynamic_findings
+from ..models import CroPageResult, CroRun, Keyword, Page, QueryIntent, Site, utcnow
+from .cro_context import INTENTS, RULE_REVISION, dynamic_findings, intent_finding, intent_profile
 from .cro_rules import evaluate
 from .page_traffic import page_traffic
+from .query_intents import effective
 
 log = logging.getLogger("seo.cro")
 

@@ -16,7 +16,7 @@ from ..jobs import JobContext, jobs
 from ..models import CroPageResult, CroRun, Page, User
 from ..security.auth import current_user, get_site_for
 from ..services import cro_runs
-from ..services.cro_context import compare_findings, RULE_REVISION
+from ..services.cro_context import RULE_REVISION, compare_findings
 from ..services.page_traffic import Traffic, TrafficSource
 from .deps import latest_crawl
 

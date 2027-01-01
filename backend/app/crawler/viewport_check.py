@@ -8,7 +8,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from ..integrations.matomo import norm_url
-from ..services.cro_rules import action_cta, _touch_dimension
+from ..services.cro_rules import _touch_dimension, action_cta
 from ..services.tracking_audit import TRACKER_DOMAINS
 from .render import Renderer
 
