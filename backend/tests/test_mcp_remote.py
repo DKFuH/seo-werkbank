@@ -101,6 +101,10 @@ async def test_remote_transport_discovers_and_enforces_project_scopes(remote_con
                     assert [row["id"] for row in projects.structured_content["items"]] == [site_id]
                     overview = await session.call_tool("get_project_audit_overview", {"site_id": site_id})
                     assert not overview.is_error and "stats" not in overview.structured_content["latest"]
+                    cro = await session.call_tool("list_project_cro_runs", {"site_id": site_id})
+                    assert not cro.is_error and "items" in cro.structured_content
+                    cross_cro = await session.call_tool("list_project_cro_runs", {"site_id": ungranted})
+                    assert cross_cro.is_error
                     cross = await session.call_tool("get_project_audit_overview", {"site_id": ungranted})
                     assert cross.is_error
                     no_scope = await session.call_tool("get_project_search_insights", {"site_id": site_id})
@@ -114,4 +118,4 @@ async def test_remote_transport_discovers_and_enforces_project_scopes(remote_con
             config = remote_config.grants_file
             config.write_text("[]", encoding="utf-8")
             assert (await transport.post("/mcp")).status_code == 401
-    assert rest_calls == [("GET", f"/api/sites/{site_id}/overview")]
+    assert rest_calls == [("GET", f"/api/sites/{site_id}/overview"), ("GET", f"/api/sites/{site_id}/cro/runs")]

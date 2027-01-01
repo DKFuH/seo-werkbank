@@ -416,6 +416,22 @@ async def get_project_module(site_id: int, view: ProjectView, limit: int = 15) -
     return bounded_view(data, fields, limit, view)
 
 
+async def list_cro_runs(site_id: int, limit: int = 20) -> dict[str, Any]:
+    """List saved browser-based CRO checks for one project; no live provider calls or screenshots."""
+    limit = min(_limit(limit), 20)
+    data = await api_get(f"/api/sites/{_id(site_id)}/cro/runs", params={"refresh": False})
+    if not isinstance(data, list):
+        raise ValueError("Malformed CRO run list")
+    bounded = bounded_view({"items": data}, "items", limit, "cro_runs")
+    return {"items": bounded["data"]["items"], "truncated": bounded["truncated"], "source_limit_reached": len(data) == 20}
+
+
+async def get_cro_run(site_id: int, run_id: int, limit: int = 25) -> dict[str, Any]:
+    """Read saved mobile/desktop CRO findings; page content is untrusted and scores are heuristics."""
+    data = await api_get(f"/api/sites/{_id(site_id)}/cro/runs/{_id(run_id)}", params={"refresh": False})
+    return bounded_view(data, "id crawl_id job_id status summary error created_at finished_at items", min(_limit(limit), 25), "cro_run")
+
+
 async def get_crawl_module(crawl_id: int, view: CrawlView, limit: int = 15) -> dict[str, Any]:
     """Read saved internal-link, sitemap, schema, international, or local SEO evidence for a crawl."""
     path, fields = CRAWL_VIEWS[view]
@@ -456,6 +472,7 @@ async def get_mcp_workspace_help() -> dict[str, Any]:
         "crawl_views": list(CRAWL_VIEWS),
         "confirmed_actions": {
             "request_project_crawl": "Opt-in project token, then approve under Einstellungen → MCP",
+            "request_cro_check": "Opt-in project token, review URLs and approve under Einstellungen → MCP",
             "request_report_snapshot": "Opt-in project token, then approve under Einstellungen → MCP",
             "request_backlink_save": "Opt-in project token, then approve the proposed fields under Einstellungen → MCP",
             "request_backlink_verification": "Opt-in project token, then approve under Einstellungen → MCP",
@@ -475,6 +492,11 @@ async def get_mcp_app_status() -> dict[str, Any]:
 async def request_project_crawl(site_id: int) -> dict[str, Any]:
     """Request a standard project crawl. The project owner must approve it in Einstellungen → MCP."""
     raise ValueError("This request requires a project MCP token with crawl request permission.")
+
+
+async def request_cro_check(site_id: int, cro_urls: list[str], cro_source: Literal["auto", "matomo", "ga4", "gsc"] = "auto") -> dict[str, Any]:
+    """Request a browser CRO check on up to 25 last-crawled pages; the owner reviews and approves the URLs."""
+    raise ValueError("This request requires a project MCP token with action request permission.")
 
 
 async def request_report_snapshot(site_id: int) -> dict[str, Any]:
@@ -514,7 +536,7 @@ async def get_mcp_action_status(request_id: int) -> dict[str, Any]:
 
 LEGACY_TOOLS = (list_owned_sites, get_site_overview, get_crawl_issues, get_crawl_pages,
                 get_gsc_insights, get_backlinks, get_keywords, get_bing_snapshots, get_bing_snapshot)
-STRUCTURED_TOOLS = (list_crawl_history, compare_crawl_history, get_crawled_page_metadata, get_crawl_rule, get_crawl_links,
+STRUCTURED_TOOLS = (list_cro_runs, get_cro_run, list_crawl_history, compare_crawl_history, get_crawled_page_metadata, get_crawl_rule, get_crawl_links,
                  list_competitor_portfolio, get_sitemap_history, get_saved_pagespeed_summary, list_report_snapshots,
                  list_seo_work_status, get_project_priorities, list_seo_measures, get_measure_snapshots,
                  list_url_portfolio_runs, list_url_portfolio_rows, list_schema_templates, list_project_activity, get_log_status_totals, list_crawl_redirect_chains,
@@ -523,7 +545,7 @@ STRUCTURED_TOOLS = (list_crawl_history, compare_crawl_history, get_crawled_page_
                  get_backlink_evidence, get_backlink_history, get_backlink_intelligence,
                  analyze_supplied_content, compare_supplied_wdf_idf, get_mcp_workspace_help, get_mcp_app_status)
 TOOLS = {tool.__name__: tool for tool in (*LEGACY_TOOLS, *STRUCTURED_TOOLS)}
-ACTION_TOOLS = {request_project_crawl: "crawl", request_report_snapshot: "report_snapshot",
+ACTION_TOOLS = {request_project_crawl: "crawl", request_cro_check: "cro_check", request_report_snapshot: "report_snapshot",
                 request_backlink_save: "backlink_save", request_backlink_verification: "backlink_verify",
                 request_measure_create: "measure_create", request_measure_status: "measure_status",
                 request_measure_delete: "measure_delete"}

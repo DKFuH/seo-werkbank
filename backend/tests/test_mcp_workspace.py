@@ -1,8 +1,11 @@
 from types import SimpleNamespace
 
+from sqlalchemy import select
+
 from app.api import mcp_tokens
 from app.db import session_scope
-from app.models import Alert, Job, PageSpeedResult, Site
+from app.models import Alert, CroPageResult, CroRun, Job, Page, PageSpeedResult, Site
+from app.services import cro_runs
 from tests.conftest import wait_for_job
 
 
@@ -13,6 +16,89 @@ def _token(client, headers, site_id, *, allow=False):
     assert response.status_code == 201
     data = response.json()
     return data["id"], {"Authorization": f"Bearer {data['token']}"}
+
+
+def test_cro_mcp_reads_are_scoped_and_do_not_reconcile_jobs(client, auth, crawled):
+    site = crawled["site"]["id"]
+    _, headers = _token(client, auth, site)
+    other_site = client.post("/api/sites", headers=auth, json={"name": "Other CRO", "url": "https://other-cro.example/"}).json()["id"]
+    with session_scope() as db:
+        run = CroRun(site_id=site, crawl_id=crawled["crawl_id"], status="queued", summary={"source": "none"})
+        other_run = CroRun(site_id=other_site, status="completed")
+        db.add_all([run, other_run])
+        db.flush()
+        run_id, other_run_id = run.id, other_run.id
+        db.add(CroPageResult(run_id=run_id, url="https://example.test/", title="Test", page_text="PRIVATE TEXT",
+                             findings={"mobile": [{"title": "CTA fehlt", "status": "issue"}]}))
+    reads = "/api/mcp/read/"
+    listing = client.post(reads + "list_cro_runs", headers=headers, json={"site_id": site})
+    assert listing.status_code == 200 and any(row["id"] == run_id for row in listing.json()["items"])
+    detail = client.post(reads + "get_cro_run", headers=headers, json={"site_id": site, "run_id": run_id})
+    assert detail.status_code == 200 and detail.json()["data"]["items"][0]["findings"]["mobile"][0]["title"] == "CTA fehlt"
+    assert "PRIVATE TEXT" not in detail.text
+    assert client.post(reads + "get_cro_run", headers=headers, json={"site_id": site + 10000, "run_id": run_id}).status_code == 404
+    assert client.post(reads + "get_cro_run", headers=headers, json={"site_id": site, "run_id": other_run_id}).status_code == 422
+    with session_scope() as db:
+        assert db.get(CroRun, run_id).status == "queued"
+        db.delete(db.scalar(select(CroPageResult).where(CroPageResult.run_id == run_id)))
+        db.delete(db.get(CroRun, run_id))
+        db.delete(db.get(CroRun, other_run_id))
+
+
+def test_cro_request_requires_approval_and_displays_selection(client, auth, crawled, monkeypatch):
+    site = crawled["site"]["id"]
+    _, read_only = _token(client, auth, site)
+    _, allowed = _token(client, auth, site, allow=True)
+    body = {"site_id": site, "action": "cro_check", "cro_urls": ["https://example.test/page"], "cro_source": "gsc"}
+    route = "/api/mcp/action-requests"
+    calls = []
+
+    async def create(site_id, request, user, db):
+        calls.append((site_id, request.urls, request.source))
+        return {"id": 71, "job_id": 72}
+
+    monkeypatch.setattr(mcp_tokens, "create_cro_run", create)
+    assert client.post(route, headers=read_only, json=body).status_code == 403
+    assert client.post(route, headers=allowed, json={**body, "cro_urls": []}).status_code == 422
+    assert client.post(route, headers=allowed, json={**body, "cro_urls": ["x"] * 26}).status_code == 422
+    created = client.post(route, headers=allowed, json=body).json()
+    assert not calls and client.post(route, headers=allowed, json=body).json()["id"] == created["id"]
+    visible = next(row for row in client.get(route, headers=auth).json() if row["id"] == created["id"])
+    assert visible["cro_urls"] == body["cro_urls"] and visible["cro_source"] == "gsc"
+    response = client.post(f"{route}/{created['id']}/approve", headers=auth)
+    assert response.status_code == 200 and response.json()["cro_run_id"] == 71
+    assert calls == [(site, body["cro_urls"], "gsc")]
+    status = client.post("/api/mcp/action-status", headers=allowed, json={"request_id": created["id"]})
+    assert status.json()["cro_job_id"] == 72
+    assert client.post(f"{route}/{created['id']}/approve", headers=auth).status_code == 404
+    rejected = client.post(route, headers=allowed, json={**body, "cro_urls": ["https://example.test/other"]}).json()
+    assert client.post(f"{route}/{rejected['id']}/reject", headers=auth).json()["status"] == "rejected"
+    assert len(calls) == 1
+
+
+def test_cro_approved_action_reuses_real_validation_and_starts_run(client, auth, crawled, monkeypatch):
+    site = crawled["site"]["id"]
+    _, allowed = _token(client, auth, site, allow=True)
+    monkeypatch.setattr(cro_runs, "playwright_available", lambda: True)
+
+    async def execute(run_id, owner_id, ctx):
+        return {"run_id": run_id}
+
+    monkeypatch.setattr(cro_runs, "execute_run", execute)
+    with session_scope() as db:
+        url = db.scalar(select(Page.url).where(Page.crawl_id == crawled["crawl_id"], Page.indexable.is_(True)).limit(1))
+    route = "/api/mcp/action-requests"
+    invalid = client.post(route, headers=allowed, json={"site_id": site, "action": "cro_check",
+                                                        "cro_urls": ["https://outside.example/test"]}).json()
+    assert client.post(f"{route}/{invalid['id']}/approve", headers=auth).status_code == 422
+    requested = client.post(route, headers=allowed, json={"site_id": site, "action": "cro_check", "cro_urls": [url]}).json()
+    response = client.post(f"{route}/{requested['id']}/approve", headers=auth)
+    assert response.status_code == 200 and response.json()["cro_run_id"]
+    wait_for_job(client, auth, response.json()["cro_job_id"])
+    with session_scope() as db:
+        run = db.get(CroRun, response.json()["cro_run_id"])
+        assert run.site_id == site and run.config["urls"] == [url]
+        db.delete(run)
 
 
 def test_workspace_tools_use_scoped_known_views(client, auth, crawled):

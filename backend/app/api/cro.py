@@ -114,17 +114,19 @@ async def create_run(site_id: int, body: RunIn, user: User = Depends(current_use
 
 
 @router.get("/sites/{site_id}/cro/runs")
-def list_runs(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[dict]:
+def list_runs(site_id: int, refresh: bool = True, user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[dict]:
     site = get_site_for(db, user, site_id)
-    cro_runs.has_active_run(db, site.id)
+    if refresh:
+        cro_runs.has_active_run(db, site.id)
     return [_run_out(run) for run in db.scalars(
         select(CroRun).where(CroRun.site_id == site.id).order_by(CroRun.id.desc()).limit(20))]
 
 
 @router.get("/sites/{site_id}/cro/runs/{run_id}")
-def get_run(site_id: int, run_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def get_run(site_id: int, run_id: int, refresh: bool = True, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
-    cro_runs.has_active_run(db, site.id)
+    if refresh:
+        cro_runs.has_active_run(db, site.id)
     run = db.scalar(select(CroRun).where(CroRun.id == run_id, CroRun.site_id == site.id))
     if run is None:
         raise HTTPException(404, "Seitencheck nicht gefunden")

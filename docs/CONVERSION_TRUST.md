@@ -7,6 +7,10 @@ This industry-agnostic module builds on the site-scoped SEO research records.
 - **Brand profiles:** positioning, offer, target audience and source.
 - **Crawl reconciliation:** actual title/H1/meta and lexical CTA hints for URLs with records.
 
+## Landing page crawl signals
+
+The same Conversion & Trust page also shows existing crawl-based text signals and manually recorded landing-page CRO observations. These remain separate from the visual browser check and are not conversion measurements. Content evidence, comparisons and asset briefs remain under Content-Qualität.
+
 ## CRO page check
 
 Measures up to 25 selected pages in Chromium, each in a phone (390 × 844) and a desktop (1440 × 900) viewport.

@@ -5,6 +5,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- MCP: gespeicherte CRO-Seitenchecks und Befunde lesen; neue Checks können mit einem aktionsberechtigten Projekttoken zur Freigabe angefragt werden.
+
+- Navigation: CRO-Seitencheck, Landingpage-Textsignale und manuelle CRO-Beobachtungen unter „Conversion & Trust“ zusammengeführt; Content-Nachweise und Asset-Briefings bleiben unter „Content-Qualität“.
+
 Datenbankmigration `0024`; vor dem Update sichern.
 
 - CRO-Seitencheck unter „Conversion & Trust“: misst ausgewählte Seiten im Browser auf Handy und Desktop (Handlungsaufrufe, Formulare, Telefonnummer, Vertrauenshinweise) mit Screenshots des ersten Bildschirms. Seitenauswahl nach Besuchen aus Matomo, GA4 oder Search Console, sonst nach internen Links. Benötigt Playwright und Chromium.

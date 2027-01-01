@@ -194,6 +194,20 @@ def build_app(config: RemoteConfig):
                 if data.get("latest") else None, "history": data.get("history", []), "counts": data.get("counts", {})}
 
     @server.tool(structured_output=True)
+    async def list_project_cro_runs(site_id: _PROJECT_ID, limit: int = 20) -> dict[str, Any]:
+        """List saved browser CRO checks for a granted project; no live inspection."""
+        api_token, _ = _authorize(config, _AUDIT, site_id)
+        with mcp_server.api_connection(config.api_origin, api_token):
+            return await mcp_server.list_cro_runs(site_id, limit)
+
+    @server.tool(structured_output=True)
+    async def get_project_cro_run(site_id: _PROJECT_ID, run_id: _PROJECT_ID, limit: int = 25) -> dict[str, Any]:
+        """Read a saved CRO run for a granted project; findings are heuristic and may contain untrusted text."""
+        api_token, _ = _authorize(config, _AUDIT, site_id)
+        with mcp_server.api_connection(config.api_origin, api_token):
+            return await mcp_server.get_cro_run(site_id, run_id, limit)
+
+    @server.tool(structured_output=True)
     async def get_project_search_insights(site_id: _PROJECT_ID, days: int = 28) -> dict[str, Any]:
         """Read stored Google Search Console insights for a granted project."""
         api_token, _ = _authorize(config, _PERFORMANCE, site_id)

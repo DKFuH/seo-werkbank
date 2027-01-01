@@ -10,7 +10,7 @@ const TOKEN_STATUS = { active: "Aktiv", expired: "Abgelaufen", invalidated: "Ung
 type Token = { id: number; name: string; site_id: number; expires_at: string; status: keyof typeof TOKEN_STATUS; allow_action_requests?: boolean };
 type NewToken = Token & { token: string };
 const ACTION_LABEL = {
-  crawl: "Crawl starten", report_snapshot: "Berichtssnapshot erstellen",
+  crawl: "Crawl starten", cro_check: "CRO-Seitencheck starten", report_snapshot: "Berichtssnapshot erstellen",
   backlink_save: "Backlink speichern", backlink_verify: "Backlinks prüfen",
   measure_create: "Maßnahme anlegen", measure_status: "Maßnahmenstatus ändern", measure_delete: "Maßnahme löschen",
 };
@@ -24,6 +24,7 @@ type BacklinkProposal = {
 type ActionRequest = {
   id: number; action: keyof typeof ACTION_LABEL; site_name: string; site_url: string; token_name: string; expires_at: string;
   backlink?: BacklinkProposal; backlink_id?: number | null;
+  cro_urls?: string[]; cro_source?: string;
   measure?: Record<string, unknown>; measure_current?: Record<string, unknown>; work_item_id?: number; status?: string;
 };
 
@@ -116,7 +117,7 @@ export default function McpSettings() {
         </Select></Field>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={allowActions}
-        onChange={(event) => setAllowActions(event.target.checked)} /> Aktionsanfragen für Crawls, Berichtssnapshots, Backlinks und Maßnahmen erlauben</label>
+        onChange={(event) => setAllowActions(event.target.checked)} /> Aktionsanfragen für Crawls, CRO-Seitenchecks, Berichtssnapshots, Backlinks und Maßnahmen erlauben</label>
       <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim() || !siteId}>Token erstellen</Button>
       {create.error && <ErrorBox error={create.error} />}
     </form>
@@ -144,6 +145,8 @@ export default function McpSettings() {
       {approvals.data?.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-3 dark:border-slate-700">
         <div className="min-w-0"><p className="font-medium">{ACTION_LABEL[row.action]} · {row.site_name}</p>
           <p className="text-sm text-slate-500">{row.site_url} · {row.token_name} · bis {fmtDateTime(row.expires_at)}</p>
+          {row.action === "cro_check" && <div className="mt-2 text-sm"><p>Besuchsdatenquelle: {row.cro_source ?? "auto"}</p>
+            <ul className="list-inside list-disc break-all">{row.cro_urls?.map((url) => <li key={url}>{url}</li>)}</ul></div>}
           {row.backlink && <BacklinkProposalDetails proposal={row.backlink} backlinkId={row.backlink_id} />}
           {(row.measure || row.measure_current) && <div className="mt-2 text-sm">
             {row.work_item_id && <p>Maßnahme #{row.work_item_id}{row.status && ` · Neuer Status: ${row.status}`}</p>}
@@ -159,7 +162,8 @@ export default function McpSettings() {
       </div>)}
       {decide.error && <ErrorBox error={decide.error} />}
       {decide.isSuccess && decide.data?.status === "approved" && <Notice tone="info">
-        {decide.data.crawl_id ? "Der Crawl wurde gestartet."
+        {decide.data.cro_run_id ? "Der CRO-Seitencheck wurde gestartet."
+          : decide.data.crawl_id ? "Der Crawl wurde gestartet."
           : decide.data.verification_job_id ? "Die Backlink-Prüfung wurde gestartet."
           : decide.data.backlink_id ? "Der Backlink wurde gespeichert."
           : decide.data.work_item_id ? "Die Maßnahme wurde bearbeitet." : "Der Berichtssnapshot wurde erstellt."}

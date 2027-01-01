@@ -589,7 +589,7 @@ Die Werkbank verschickt weder Rezensionseinladungen noch verändert sie Google-U
 2. Titel sowie die für diesen Eintrag angezeigten Pflichtfelder ausfüllen.
 3. Ggf. eine nachvollziehbare Quellen-URL und Notizen hinzufügen.
 4. **Eintrag speichern**.
-5. Die passenden Auswertungen unten bzw. unter **Qualität & CRO**, **SEO-Verlauf & GEO** oder **Content Studio** ansehen.
+5. Die passenden Auswertungen unten bzw. unter **Content-Qualität**, **Conversion & Trust**, **SEO-Verlauf & GEO** oder **Content Studio** ansehen.
 
 **Häufige Eintragsarten:**
 
@@ -598,10 +598,10 @@ Die Werkbank verschickt weder Rezensionseinladungen noch verändert sie Google-U
 | Geschäftsbezogene Themenlandkarte | Angebot, Merkmale, Zielgruppe | Überschriften-Wortabgleich im Research-Workspace |
 | PAA-Fragenhierarchie | Thema, tatsächlich beobachtete Frage | Fragenhierarchie im Research-Workspace |
 | Suchreise und Linkpfad | Quellseite, Zielseite, Funnel-Phase | Geplante Suchreisen / Linkprüfung |
-| Content-Nachweise | Seiten-URL, konkrete Aussage, Beleg | **Qualität & CRO** |
-| Landingpage-CRO-Audit | Seite, Kriterium, beobachtetes Ergebnis | **Qualität & CRO** |
-| Vergleichs-/Alternativen-Audit | Vergleichsobjekte, Kriterium, Quelle | **Qualität & CRO** |
-| Linkable-Asset-Briefing | Zweck, Zielgruppe, Format | **Qualität & CRO** |
+| Content-Nachweise | Seiten-URL, konkrete Aussage, Beleg | **Content-Qualität** |
+| Landingpage-CRO-Audit | Seite, Kriterium, beobachtetes Ergebnis | **Conversion & Trust** |
+| Vergleichs-/Alternativen-Audit | Vergleichsobjekte, Kriterium, Quelle | **Content-Qualität** |
+| Linkable-Asset-Briefing | Zweck, Zielgruppe, Format | **Content-Qualität** |
 | Indexierungsprotokoll | Seite, gemeldeter Status, Beleg | **SEO-Verlauf & GEO** |
 | SERP-Feature-Beobachtung | Keyword, Quelle, Merkmale | **SEO-Verlauf & GEO** |
 | SEO-Änderungsjournal | Ereignisdatum, Typ, Beschreibung | **SEO-Verlauf & GEO** |
@@ -930,9 +930,9 @@ Diese Tabelle ist zugleich ein **„Wo finde ich was?“**-Nachschlagewerk.
 | Content | **Content-Gaps** (`/content-gap`) | GSC-Query-URL-Paare gegen die Textabdeckung des letzten Crawls prüfen; keine automatischen Artikel |
 | Content | **Content-Entwürfe** (`/content-proposals`) | Änderungstexte speichern und freigeben |
 | Content | **Content Studio** (`/content-studio`) | Fallstudien, Fragen, Marken, Experimente |
-| Content | **Qualität & CRO** (`/research-quality`) | Quellen, CRO-Notizen und Asset-Briefings |
+| Content | **Content-Qualität** (`/research-quality`) | Quellen, Vergleiche und Asset-Briefings |
 | Conversion | **Matomo** (`/matomo`) | Websitebesuche und Kanalentwicklung |
-| Conversion | **Conversion & Trust** (`/conversion-trust`) | Funnel-/Nachweisprüfung |
+| Conversion | **Conversion & Trust** (`/conversion-trust`) | CRO-Seitencheck, Landingpage-Signale, Funnel- und Nachweisprüfung |
 | Conversion | **Wirtschaftliche Chancen** (`/opportunity-value`) | Eigene DB-Szenarien je SEO-Chance |
 | Maßnahmen | **SEO-Maßnahmen** (`/seo-work`) | Aufgaben-/Veröffentlichungsstatus, Messung |
 | Maßnahmen | **Lokale Nachweise** (`/seo-evidence`) | Verzeichnisse, **Verzeichnisqualität**, Bewertungen und Publikationen |

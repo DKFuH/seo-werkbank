@@ -81,12 +81,12 @@ Exporten und Fehlerbehebung.
   manuelle oder anbieterbezogene SERP-Beobachtungen. Keine unabhängige Google-Messung.
 - **SEO-Research** (`/research`): mandantengetrennte Themen- und Fragenhierarchien,
   Suchreise-Planung, belegbare Beobachtungen und Rechercheprotokolle.
-- **Qualität & CRO** (`/research-quality`): transparente Content-Nachweise, Landingpage-Textsignale,
+- **Content-Qualität** (`/research-quality`): transparente Content-Nachweise,
   Quellenprüfung für Vergleiche und QA-Checklisten für Linkable-Assets.
 - **SEO-Verlauf & GEO** (`/research-monitoring`): erfasste Ereignisse mit Positionshistorie,
   beobachtete SERP-Features, Indexierungs-Crawl-Abgleich und KI-Zitationsstichproben.
 - **Conversion & Trust** (`/conversion-trust`): dokumentierte Funnel-Stufen, Vertrauensbelege
-  und Markenpositionierungen im Abgleich mit dem Website-Crawl; CRO-Seitencheck im Browser für Handy und
+  und Markenpositionierungen im Abgleich mit dem Website-Crawl; Landingpage-Textsignale, manuelle CRO-Beobachtungen und CRO-Seitencheck im Browser für Handy und
   Desktop mit Seitenauswahl nach Matomo-, GA4- oder GSC-Daten und optionaler KI-Textbewertung.
 - **KI-Stichproben & Referrals** (`/ai-intelligence`): explizite Prompttests, manuelle oder
   konfigurierte Chatmodellantworten und optionale Matomo-Referrals (keine garantierte KI-Suche).

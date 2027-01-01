@@ -71,12 +71,12 @@ export const NAV: NavGroup[] = [
     { to: "/content-intelligence", label: "Content Intelligence", icon: i(TrendingUp) },
     { to: "/content-proposals", label: "Content-Entwürfe", icon: i(FilePen) },
     { to: "/content-studio", label: "Content Studio", icon: i(Lightbulb) },
-    { to: "/research-quality", label: "Qualität & CRO", icon: i(MessageSquareQuote) },
+    { to: "/research-quality", label: "Content-Qualität", icon: i(MessageSquareQuote), kw: "qualität nachweise vergleiche assets" },
   ] },
   { section: "Conversion", items: [
     { to: "/matomo", label: "Matomo", icon: i(BarChart3) },
     { to: "/external-analytics", label: "GA4, Clarity & lokale SERPs", icon: i(Globe2) },
-    { to: "/conversion-trust", label: "Conversion & Trust", icon: i(ShieldCheck) },
+    { to: "/conversion-trust", label: "Conversion & Trust", icon: i(ShieldCheck), kw: "cro landingpage seitencheck funnel vertrauen" },
     { to: "/opportunity-value", label: "Wirtschaftliche Chancen", icon: i(BadgeEuro) },
   ] },
   { section: "Maßnahmen", items: [
