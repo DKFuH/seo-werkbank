@@ -156,7 +156,7 @@ def _cro_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
 def collect_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
     """Collect a bounded set of high-signal candidates from saved project evidence."""
     candidates: list[dict[str, Any]] = []
-    crawl = db.scalar(select(Crawl).where(Crawl.site_id == site.id, Crawl.status == "completed")
+    crawl = db.scalar(select(Crawl).where(Crawl.site_id == site.id, Crawl.competitor_id.is_(None), Crawl.status == "completed")
                       .order_by(Crawl.finished_at.desc(), Crawl.id.desc()).limit(1))
     if crawl is None:
         candidates.append(_setup("crawl", "Ersten Website-Crawl durchführen",
@@ -374,12 +374,40 @@ def collect_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
 
 def active_work(db: Session, site_id: int) -> list[dict[str, Any]]:
     done = ("published", "measured", "received", "verified", "lost", "completed", "actioned", "dismissed")
-    rows = db.scalars(select(SeoWorkItem).where(SeoWorkItem.site_id == site_id,
+    rows = list(db.scalars(select(SeoWorkItem).where(SeoWorkItem.site_id == site_id,
                                                 SeoWorkItem.status.not_in(done))
-                      .order_by(SeoWorkItem.priority, SeoWorkItem.due_date, SeoWorkItem.updated_at.desc()).limit(50))
+                      .order_by(SeoWorkItem.priority, SeoWorkItem.due_date, SeoWorkItem.updated_at.desc()).limit(50)))
+    latest = db.scalar(select(Crawl).where(Crawl.site_id == site_id, Crawl.competitor_id.is_(None),
+                                           Crawl.status == "completed", Crawl.finished_at.is_not(None))
+                       .order_by(Crawl.finished_at.desc(), Crawl.id.desc()).limit(1))
+    origins = {}
+    for row in rows:
+        parts = (row.origin_key or "").split(":", 2)
+        if row.origin == "audit" and len(parts) == 3 and parts[0] == "audit" and parts[1].isdigit():
+            origins[row.id] = (int(parts[1]), parts[2])
+    crawls = {c.id: c for c in db.scalars(select(Crawl).where(
+        Crawl.site_id == site_id, Crawl.competitor_id.is_(None), Crawl.status == "completed",
+        Crawl.id.in_({crawl_id for crawl_id, _ in origins.values()})))} if origins else {}
+    ids = set(crawls) | ({latest.id} if latest else set())
+    counts = {(crawl_id, rule): count for crawl_id, rule, count in db.execute(
+        select(Issue.crawl_id, Issue.rule_id, func.count()).where(
+            Issue.crawl_id.in_(ids), Issue.rule_id.in_({rule for _, rule in origins.values()}))
+        .group_by(Issue.crawl_id, Issue.rule_id))} if ids else {}
+
+    def recheck(row: SeoWorkItem) -> dict | None:
+        origin = origins.get(row.id)
+        baseline = crawls.get(origin[0]) if origin else None
+        if not baseline or not latest or latest.id == baseline.id or not latest.started_at or latest.started_at <= row.created_at:
+            return None
+        rule = origin[1]
+        return {"baseline_crawl_id": baseline.id, "crawl_id": latest.id,
+                "baseline_count": counts.get((baseline.id, rule), 0), "count": counts.get((latest.id, rule), 0),
+                "same_config": baseline.config == latest.config}
+
     return [{"id": row.id, "title": row.title, "kind": row.kind, "status": row.status,
              "priority": row.priority, "due_date": row.due_date.isoformat() if row.due_date else None,
-             "priority_reason": row.priority_reason, "target_url": row.target_url} for row in rows]
+             "priority_reason": row.priority_reason, "target_url": row.target_url,
+             "audit_recheck": recheck(row)} for row in rows]
 
 
 def suggested_due_date(urgency: str):

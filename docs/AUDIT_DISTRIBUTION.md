@@ -15,3 +15,11 @@ alle Befunde, die Prioritäten und Maßnahmen-IDs bleiben unverändert. Es werde
 keine Maßnahmen automatisch angelegt oder geschlossen. Aufwand, Abhängigkeiten
 und vergleichbare Nachprüfungen bleiben in #147 offen.
 
+Bei einer offenen, aus einer Audit-Regel bestätigten Maßnahme zeigt „In Arbeit“
+die Befundzahl derselben Regel im Ursprungscrawl und im jüngsten abgeschlossenen
+eigenen Crawl, sofern dieser nach Erstellung der Maßnahme gestartet wurde.
+Unterschiedliche Einstellungen werden markiert. Gezählt werden alle Befunde
+der Regel, nicht dieselben URLs. Crawl-Abdeckung und Regelversion können sich
+ändern; ein Rückgang oder null Befunde belegt keine Behebung. Es werden keine
+Maßnahmen automatisch geschlossen. Wettbewerber-Crawls werden ausgeschlossen.
+
