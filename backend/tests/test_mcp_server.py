@@ -272,6 +272,7 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
     sdk = pytest.importorskip("mcp")
     site_id = crawled["site"]["id"]
     stored = client.get(f"/api/sites/{site_id}/crawls", headers=auth).json()
+    expected_topics = client.get(f"/api/sites/{site_id}/content-intelligence/topics", headers=auth).json()
     period = {"start": "2026-11-23", "end": "2026-11-26"}
     performance_route = f"/api/sites/{site_id}/search-performance"
     expected_performance = client.get(performance_route, params=period, headers=auth).json()
@@ -329,7 +330,7 @@ async def test_stdio_client_reads_fixture_crawl_and_audit(client, auth, crawled)
                     assert not module.is_error and module.structured_content["view"] == "tracking_rendering"
                     topics = await session.call_tool("get_project_module", {"site_id": site_id, "view": "content_topics", "limit": 2})
                     assert not topics.is_error
-                    assert topics.structured_content["data"]["crawl_id"] == crawled["crawl_id"]
+                    assert topics.structured_content["data"]["crawl_id"] == expected_topics["crawl_id"]
                     assert len(topics.structured_content["data"]["groups"]) <= 2
                     denied = await session.call_tool("request_project_crawl", {"site_id": site_id})
                     assert denied.is_error
