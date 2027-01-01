@@ -18,5 +18,9 @@ internem PageRank und Inlinks; keine bestätigte Pillar-Page.
 
 Die Auswertung ermittelt keine semantische Vollständigkeit, Nachfrage,
 Rankings, Kannibalisierung, fehlende Fragen oder Qualitätswerte.
+Ergänzend zeigt sie bis zu 20 als Frage erkannte Titel und H1 aus denselben
+Seiten mit bis zu zehn URL-/Feldbelegen je Formulierung. Die einfache DE/EN-
+Erkennung kann Fehler machen; die Formulierungen belegen weder tatsächliche
+Suchanfragen noch fehlende Fragen. Weitere Überschriften bleiben unberücksichtigt.
 Weitere Ausbaustufen in #143: dokumentierte Themenkataloge, semantische
 Zusammenhänge, Content-Konsolidierung, Briefings und sprachgerechte Lesbarkeit.

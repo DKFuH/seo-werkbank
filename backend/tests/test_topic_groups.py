@@ -27,3 +27,16 @@ class TestTopicGroups(TestCase):
         page = {"url": "https://example.test/a", "title": "Kitchen storage"}
         self.assertEqual(topic_groups([page, page])["total_groups"], 0)
         self.assertEqual(topic_groups([])["analyzed_pages"], 0)
+
+    def test_questions_are_crawl_evidence_not_invented_questions(self):
+        pages = [
+            {"url": "https://example.test/a", "title": "Wie plane ich eine Küche?"},
+            {"url": "https://example.test/b", "h1": "wie plane ich eine küche?"},
+            {"url": "https://example.test/c", "h1": "Kitchen storage ideas"},
+        ]
+        result = topic_groups(pages)
+        self.assertEqual(result["total_questions"], 1)
+        self.assertEqual(result["questions"], [{"text": "Wie plane ich eine Küche?", "examples": [
+            {"url": pages[0]["url"], "field": "title"}, {"url": pages[1]["url"], "field": "h1"},
+        ]}])
+        self.assertEqual(topic_groups(list(reversed(pages)))["questions"], result["questions"])

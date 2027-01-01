@@ -85,7 +85,8 @@ type TopicGroup = { term: string; observed_pages: number; candidate_url: string;
   examples: { url: string; title: string; h1: string; matched_fields: string[] }[] };
 type TopicResult = { has_data: boolean; reason?: string; crawl_date?: string; eligible_rows?: number;
   analyzed_pages?: number; pages_with_word_pairs?: number; total_groups?: number; truncated?: boolean;
-  excluded_broad_terms?: number; method?: string; groups: TopicGroup[] };
+  excluded_broad_terms?: number; method?: string; groups: TopicGroup[]; total_questions?: number;
+  questions?: { text: string; examples: { url: string; field: string }[] }[] };
 
 function ContentTopics({ siteId }: { siteId: number }) {
   const q = useQuery<TopicResult>({ queryKey: ["content-topics", siteId],
@@ -116,6 +117,11 @@ function ContentTopics({ siteId }: { siteId: number }) {
       </details>)}
     </div>
     {d.total_groups !== undefined && d.total_groups > d.groups.length && <p className="mt-2 text-xs text-slate-500">Erste {d.groups.length} Gruppen</p>}
+    {!!d.questions?.length && <section className="mt-6"><h3 className="font-medium">Fragen in Titeln und H1</h3>
+      <p className="text-xs text-slate-500">Formulierungen aus dem Crawl, keine nachgewiesenen Nutzerfragen oder fehlenden Themen. Erste {d.questions.length} von {d.total_questions}.</p>
+      <ul className="mt-2 space-y-3 text-sm">{d.questions.map((question) => <li key={question.text}>
+        <p>{question.text}</p>{question.examples.map((example) => <p className="text-xs text-slate-500" key={`${example.url}-${example.field}`}>{example.field === "h1" ? "H1" : "Title"}: <Url href={example.url} /></p>)}
+      </li>)}</ul></section>}
   </Card>;
 }
 
