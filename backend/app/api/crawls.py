@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..audit.analysis import calculate_profile_scores
 from ..audit.hreflang import locale_from_path
+from ..audit.link_simulation import MAX_SIMULATION_LINKS, MAX_SIMULATION_PAGES, simulate_link
 from ..audit.rules import RULES, SEVERITIES, rule_dict
 from ..audit.schema_validator import LOCAL_TYPES, all_types, recommend_types, validate_jsonld
 from ..crawler.engine import CrawlConfig
@@ -328,6 +329,27 @@ def link_opportunities(crawl_id: int, limit: int = 100, user: User = Depends(cur
     return {"total": len(suggestions), "items": suggestions[: max(1, min(limit, 500))],
             "method": "A source page is suggested when its body text contains every significant word of the target page's H1/title "
                       "and no link exists yet. Review each suggestion: lexical matching cannot judge context."}
+
+
+
+@router.get("/crawls/{crawl_id}/link-simulation")
+def link_simulation(crawl_id: int, source_url: str = Query(..., max_length=2048),
+                    target_url: str = Query(..., max_length=2048),
+                    user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    crawl = get_crawl_for(db, user, crawl_id)
+    if crawl.status != "completed":
+        raise HTTPException(409, "Linksimulation benötigt einen abgeschlossenen Crawl.")
+    cols = (Page.id, Page.url, Page.indexable, Page.is_html, Page.status_code, Page.redirect_to)
+    pages = [dict(row._mapping) for row in db.execute(select(*cols).where(
+        Page.crawl_id == crawl.id).order_by(Page.id).limit(MAX_SIMULATION_PAGES + 1))]
+    if len(pages) > MAX_SIMULATION_PAGES:
+        raise HTTPException(422, f"Linksimulation auf {MAX_SIMULATION_PAGES} gecrawlte URLs begrenzt.")
+    links = list(db.execute(select(Link.source_page_id, Link.target_url, Link.nofollow).where(
+        Link.crawl_id == crawl.id, Link.is_internal.is_(True)).limit(MAX_SIMULATION_LINKS + 1)))
+    try:
+        return simulate_link(pages, links, source_url, target_url)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/crawls/{crawl_id}/graph")
