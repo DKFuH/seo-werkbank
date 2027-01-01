@@ -69,7 +69,9 @@ describe("CRO-Seitencheck", () => {
   it("shows source, metric, period and warnings", async () => {
     data = candidates({ source: "ga4", metric: "Sitzungen", warnings: ["Matomo: nicht erreichbar"] });
     show();
+    await userEvent.setup().selectOptions(await screen.findByRole("combobox", { name: "Besucherdaten aus" }), "ga4");
     expect(await screen.findByText(/GA4 · Sitzungen · letzte 90 Tage/)).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/sites/3/cro/candidates", { source: "ga4", q: "" });
     expect(screen.getByText(/Matomo: nicht erreichbar/)).toBeInTheDocument();
   });
 
@@ -90,7 +92,7 @@ describe("CRO-Seitencheck", () => {
     expect(boxes[25]).toBeDisabled();
     expect(boxes[0]).toBeEnabled();
     await user.click(screen.getByRole("button", { name: /Check starten/ }));
-    expect(api.post).toHaveBeenCalledWith("/sites/3/cro/runs", { source: "auto", urls: data.items.slice(0, 25).map((i) => i.url) });
+    expect(api.post).toHaveBeenCalledWith("/sites/3/cro/runs", { source: "none", urls: data.items.slice(0, 25).map((i) => i.url) });
   });
 
   it("shows findings of both views, unknown checks and page errors", async () => {

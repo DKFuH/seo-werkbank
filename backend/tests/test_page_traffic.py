@@ -129,3 +129,13 @@ def test_hanging_provider_is_given_up_after_the_timeout(site, sources, monkeypat
     monkeypatch.setattr(pt.mt, "sites", hang)
     result = asyncio.run(pt.page_traffic(site[0], site[1], SITE_URL, "auto", timeout_s=0.1))
     assert result.source == "ga4" and "Zeitüberschreitung" in result.warnings[0]
+
+
+def test_explicit_none_does_not_read_providers_or_search_console(site, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Traffic provider must not be used in none mode")
+    monkeypatch.setattr(pt, "_provider_settings", forbidden)
+    monkeypatch.setattr(pt, "_gsc_clicks", forbidden)
+    monkeypatch.setattr(pt, "load_analytics", forbidden)
+    result = _traffic(site, "none")
+    assert (result.source, result.metric, result.values, result.warnings) == ("none", "", {}, [])

@@ -11,6 +11,11 @@ pytest.importorskip("playwright")
 
 CTA = '<a href="/termin" style="display:inline-block;padding:10px">Termin buchen</a>'
 PAGES = {
+    "/context": """<nav><a href="/contact">Contact</a></nav>
+      <a href="/contact?from=page" style="display:inline-block;width:90px;height:20px">Is this right for me?</a>
+      <button class="btn-primary" style="width:100px;height:44px">Explore</button>
+      <button disabled class="btn-primary">Disabled action</button>
+      <div id="cc-main"><button class="btn-primary">Accept all cookies</button></div>""",
     "/below": f"<h1>Angebot</h1><div style='height:1200px'>Text</div>{CTA}",
     "/overlay": f"{CTA}<div style='position:fixed;inset:0;background:#fff'>Cookies <button>Alle akzeptieren</button></div>",
     "/clipped": f"<div style='height:0;overflow:hidden'>{CTA}</div><p>Text</p>",
@@ -163,3 +168,16 @@ def test_matomo_tracking_and_tag_manager_are_blocked(web):
 def test_broken_characters_can_be_stored(web):
     cta, = _check(web, "/surrogate").measurements["ctas"]
     assert cta["label"].encode("utf-8")
+
+
+def test_contextual_ctas_and_mobile_geometry(web):
+    from app.services.cro_rules import evaluate
+    result = _check(web, "/context")
+    assert result.error is None
+    cta, primary = result.measurements["ctas"]
+    assert cta["recognition"] == "action_target" and cta["height"] == 20
+    assert primary["recognition"] == "primary_marker" and primary["primary"] is True
+    assert cta["touch_target"] is True
+    findings = {f["code"]: f for f in evaluate(result.measurements, "mobile")}
+    assert findings["cta_touch_target_small"]["status"] == "issue"
+    assert findings["cta_touch_target_small"]["evidence"]["targets"][0]["height"] == 20

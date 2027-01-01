@@ -19,9 +19,11 @@ Measures up to 25 selected pages in Chromium, each in a phone (390 × 844) and a
   disabled; everything else on the page works.
 - **Page selection:** ordered by visits from Matomo (entries), GA4 (sessions) or Search Console (clicks), last 90 days. "Automatisch"
   tries them in that order and names every source that failed. A source chosen by hand is never replaced. Without visitor data the
-  pages are ordered by internal links.
+  pages are ordered by internal links. The UI defaults to “Ohne Besucherdaten (interne Links)” to make no analytics or GSC data request; all browser checks still run.
 - **Findings:** call to action missing, below the first screen, covered by an overlay, or more than 3 competing targets; form with
   more than 6 required fields or unlabeled fields; phone number not clickable on phones; no trust hints detected.
+- CTA recognition also considers common action destinations and explicitly marked primary controls, distinguishing generic navigation and known consent controls. A covered marked primary CTA can be flagged even when other calls to action are visible. These are signals, not an inferred actual conversion goal.
+- Mobile touch target heuristics report button-like, uncovered actions in the first viewport below 24 CSS pixels on either axis and separately flag 24–43 CSS pixels as below a 44-pixel comfort recommendation. Measured dimensions accompany the findings. Inline text links, unmeasurable controls, and obscured actions are not treated as failed sizing checks. This is not a WCAG conformance test; spacing and exemptions are not assessed.
 - **Result:** first-screen screenshots, findings per page and suggestions in the priority center (`/priorities`). The last
   3 completed checks are kept per site; screenshots are stored under `data/cro/` and removed together with the site.
 - **AI assessment (optional, per page, on click):** sends title, H1, stored page text, call-to-action labels and findings to the

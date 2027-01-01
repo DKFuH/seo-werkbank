@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.cro_rules import evaluate, is_cta
+from app.services.cro_rules import action_cta, evaluate, is_cta
 
 
 def _cta(label="Termin buchen", target="/termin", first=True, covered=False):
-    return {"label": label, "target": target, "in_first_view": first, "covered": covered}
+    return {"label": label, "target": target, "in_first_view": first, "covered": covered,
+            "touch_target": True, "width": 100, "height": 44}
 
 
 def _m(**changes):
@@ -90,3 +91,46 @@ def test_page_without_cta_gets_no_verdict_on_its_position():
     status = _status(_m(ctas=[]))
     assert status["cta_missing"] == "issue"
     assert "cta_not_in_first_view" not in status and "cta_covered" not in status
+
+
+@pytest.mark.parametrize(("action", "expected"), [
+    ({"label": "Passt das bei mir?", "target": "/kontakt/?service=x"}, "action_target"),
+    ({"label": "Projekt starten", "target": "/projekt/"}, "label"),
+    ({"label": "Mehr erfahren", "target": "/about", "primary": True}, "primary_marker"),
+    ({"label": "Kontakt", "target": "/kontakt", "navigation": True}, None),
+    ({"label": "Jetzt zustimmen", "target": "/consent", "primary": True}, None),
+    ({"label": "Jetzt buchen", "consent": True}, None),
+    ({"label": "Details", "target": "/blog/kontakt-tipps"}, None),
+    ({"label": "Details", "target": "http://[invalid"}, None),
+    ({"label": "Details", "target": "javascript:alert(1)"}, None),
+])
+def test_action_context(action, expected):
+    assert action_cta(action) == expected
+
+
+def test_primary_cta_covered_despite_secondary_action():
+    first = {**_cta(covered=True), "primary": True}
+    status = _status(_m(ctas=[first, _cta(target="/second")]))
+    assert status["cta_covered"] == "ok"
+    assert status["cta_primary_covered"] == "issue"
+
+
+@pytest.mark.parametrize(("width", "height", "expected"), [
+    (23, 50, "issue"), (100, 19, "issue"), (24, 24, "ok"), (44, 44, "ok"),
+])
+def test_mobile_touch_target_threshold(width, height, expected):
+    cta = {**_cta(), "width": width, "height": height}
+    findings = evaluate(_m(ctas=[cta]), "mobile")
+    found = next(f for f in findings if f["code"] == "cta_touch_target_small")
+    assert found["status"] == expected
+    assert found["evidence"]["threshold_px"] == 24
+    assert ("cta_touch_target_comfort" in {f["code"] for f in findings}) == (24 <= min(width, height) < 44)
+    assert "cta_touch_target_small" not in _status(_m(ctas=[cta]), "desktop")
+
+
+@pytest.mark.parametrize("changes", [
+    {"touch_target": False}, {"width": None}, {"width": float("nan")},
+    {"covered": True}, {"in_first_view": False},
+])
+def test_mobile_touch_measurement_not_assumed(changes):
+    assert _status(_m(ctas=[{**_cta(), **changes}]))["cta_touch_target_small"] == "unknown"

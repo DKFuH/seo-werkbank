@@ -146,7 +146,7 @@ function Results({ siteId, runs }: { siteId: number; runs: Run[] }) {
 
 export default function CroCheck({ siteId }: { siteId: number }) {
   const client = useQueryClient();
-  const [source, setSource] = useState("auto");
+  const [source, setSource] = useState("none");
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<string[] | null>(null); // null: not chosen yet
   const root = `/sites/${siteId}/cro`;
@@ -171,10 +171,11 @@ export default function CroCheck({ siteId }: { siteId: number }) {
   const toggle = (url: string) => setPicked(selected.includes(url) ? selected.filter((u) => u !== url) : [...selected, url]);
 
   return <>
-    <Card title="CRO-Seitencheck" description="Misst ausgewählte Seiten im Browser auf Handy und Desktop: Handlungsaufrufe, Formulare, Telefonnummer und Vertrauenshinweise. Es wird nichts angeklickt oder abgesendet.">
+    <Card title="CRO-Seitencheck" description="Misst ausgewählte Seiten im Browser auf Handy und Desktop: Handlungsaufrufe, mobile Touchflächen, Formulare, Telefonnummer und Vertrauenshinweise. Es wird nichts angeklickt oder abgesendet.">
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <Field label="Besucherdaten aus" className="w-56">
           <Select value={source} onChange={(e) => { setSource(e.target.value); setSearch(""); setPicked(null); }}>
+            <option value="none">Ohne Besucherdaten (interne Links)</option>
             <option value="auto">Automatisch</option>
             {Object.entries(SOURCES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </Select>

@@ -8,7 +8,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from ..integrations.matomo import norm_url
-from ..services.cro_rules import is_cta
+from ..services.cro_rules import action_cta, _touch_dimension
 from ..services.tracking_audit import TRACKER_DOMAINS
 from .render import Renderer
 
@@ -58,7 +58,7 @@ _MEASURE = r"""() => {
   const actions = [], banners = new Set();
   for (const el of document.querySelectorAll("a[href], button, input[type=submit], input[type=button], [role=button]")) {
     if (actions.length >= 1000) break;
-    if (!visible(el)) continue;
+    if (!visible(el) || el.disabled || el.getAttribute("aria-disabled") === "true") continue;
     const label = (el.innerText || el.value || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
     if (!label) continue;
     const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -72,7 +72,13 @@ _MEASURE = r"""() => {
         if (o.width * o.height >= vw * vh / 4) banners.add(over);
       }
     }
-    actions.push({label, target: el.href || "button:" + label, in_first_view: seen, covered, el});
+    const primary = el.matches('[data-cta-primary]:not([data-cta-primary="false"]), [data-cta="primary"], .btn-primary, .button-primary, .cta-primary, .primary-cta');
+    const navigation = !!el.closest('nav, [role="navigation"], header, footer');
+    const consent = !!el.closest('#cc-main, [data-cookieconsent], [data-consent-banner]');
+    const display = getComputedStyle(el).display;
+    const touchTarget = el.matches('button, input, [role="button"]') || primary || display !== "inline";
+    actions.push({label, target: el.href || "button:" + label, in_first_view: seen, covered,
+      primary, navigation, consent, touch_target: touchTarget, width: r.width, height: r.height, el});
   }
   // Buttons of a large banner that covers the page ("Jetzt zustimmen") are not the page's own calls to action.
   const own = actions.filter((a) => ![...banners].some((b) => b.contains(a.el))).map(({el, ...rest}) => rest);
@@ -127,10 +133,20 @@ def _text(value: object, limit: int) -> str:
 
 def _clean(raw: dict) -> dict:
     """The page's own scripts could tamper with the result, so types and sizes are enforced here."""
+    ctas = []
+    for a in raw["actions"][:1000]:
+        recognition = action_cta(a)
+        if recognition is None:
+            continue
+        ctas.append({"label": _text(a["label"], 120), "target": _text(a["target"], 500),
+                     "in_first_view": bool(a["in_first_view"]), "covered": bool(a["covered"]),
+                     "primary": a.get("primary") is True, "touch_target": a.get("touch_target") is True,
+                     "width": _touch_dimension(a.get("width")), "height": _touch_dimension(a.get("height")),
+                     "recognition": recognition})
+        if len(ctas) >= 100:
+            break
     return {
-        "ctas": [{"label": _text(a["label"], 120), "target": _text(a["target"], 500),
-                  "in_first_view": bool(a["in_first_view"]), "covered": bool(a["covered"])}
-                 for a in raw["actions"] if is_cta(str(a["label"])[:120])][:100],
+        "ctas": ctas,
         "forms": [{key: int(form[key]) for key in ("required_visible", "unlabeled")} for form in raw["forms"][:20]],
         "phone": {key: int(raw["phone"][key]) for key in ("visible_numbers", "tel_links")},
         "trust": {key: bool(raw["trust"][key]) for key in ("reviews", "contact_person", "references")},
