@@ -10,6 +10,20 @@ vi.mock("../lib/context", () => ({ useSite: () => ({ site: { id: 1 } }) }));
 vi.mock("../lib/api", () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 
 describe("Ranking-Chancen", () => {
+  it("zeigt Audit-Nachprüfung samt Grenzen bei abweichenden Einstellungen", async () => {
+    vi.mocked(api.get).mockResolvedValue({ recommended: null, queue: [], ranking_opportunities: [],
+      prerequisites: [], hidden: [], counts: {}, method: { note: "Regelbasiert" }, active_work: [
+        { id: 5, title: "Audit prüfen", status: "planned", priority: 2, due_date: null,
+          audit_recheck: { baseline_crawl_id: 1, crawl_id: 2, baseline_count: 3, count: 0, same_config: false } },
+      ] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><PriorityCenter /></MemoryRouter></QueryClientProvider>);
+    const review = await screen.findByText(/3 Befunde in Crawl #1, 0 in Crawl #2/);
+    expect(review).toHaveTextContent("Crawl-Einstellungen unterscheiden sich");
+    expect(review).toHaveTextContent("kein Nachweis einer Behebung");
+    client.clear();
+  });
+
   it("zeigt den Regelvorschlag und ruft die KI nur auf Klick ab", async () => {
     const item = { id: "candidate123", key: "gsc-opportunity:test", fingerprint: "fingerprint123", kind: "content",
       title: "Suchchance prüfen: Küche", description: "Suchintention prüfen.", urgency: "week", impact: 1,

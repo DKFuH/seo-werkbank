@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 
 from app.db import session_scope
-from app.models import Alert, CroPageResult, CroRun, GscRow, Keyword, SeoWorkItem, Site, utcnow
+from app.models import Alert, Competitor, Crawl, CroPageResult, CroRun, GscRow, Issue, Keyword, SeoWorkItem, Site, utcnow
 from app.services.priority_center import candidate_fingerprint, collect_candidates, rank_candidates
 
 
@@ -41,6 +41,51 @@ def test_priority_center_separates_prerequisites_and_uses_explainable_order():
     assert result["recommended"]["key"] == "audit:server"
     assert [item["key"] for item in result["prerequisites"]] == ["setup:gsc"]
     assert result["method"]["uses_composite_score"] is False
+
+
+def test_audit_recheck_uses_later_own_crawl_without_closing_work(client, auth):
+    site_id = client.post("/api/sites", headers=auth, json={
+        "name": "Nachprüfung", "url": "https://recheck.example/",
+    }).json()["id"]
+    now = utcnow()
+    with session_scope() as db:
+        competitor = Competitor(site_id=site_id, name="Andere", url="https://other.example/", domain="other.example")
+        db.add(competitor)
+        db.flush()
+        baseline = Crawl(site_id=site_id, status="completed", start_url="https://recheck.example/",
+                         config={"max_urls": 100}, finished_at=now - timedelta(days=2))
+        db.add(baseline)
+        db.flush()
+        for _ in range(2):
+            db.add(Issue(crawl_id=baseline.id, url="https://recheck.example/", rule_id="http_4xx",
+                         severity="critical", category="availability"))
+        item = SeoWorkItem(site_id=site_id, kind="technical", status="planned", title="Prüfen",
+                           origin="audit", origin_key=f"audit:{baseline.id}:http_4xx", created_at=now - timedelta(days=1))
+        db.add(item)
+        followup = Crawl(site_id=site_id, status="completed", start_url="https://recheck.example/",
+                         config={"max_urls": 50}, started_at=now - timedelta(hours=2), finished_at=now - timedelta(hours=1))
+        db.add(followup)
+        db.flush()
+        db.add(Issue(crawl_id=followup.id, url="https://recheck.example/", rule_id="http_4xx",
+                     severity="critical", category="availability"))
+        db.add(Crawl(site_id=site_id, competitor_id=competitor.id, status="completed", start_url=competitor.url,
+                     started_at=now, finished_at=now))
+        baseline_id, followup_id = baseline.id, followup.id
+
+    response = client.get(f"/api/sites/{site_id}/priorities", headers=auth)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    work = next(row for row in result["active_work"] if row["title"] == "Prüfen")
+    assert work["audit_recheck"] == {"baseline_crawl_id": baseline_id, "crawl_id": followup_id,
+                                     "baseline_count": 2, "count": 1, "same_config": False}
+    assert any(row["key"] == f"audit:{followup_id}:http_4xx" for row in result["queue"])
+    with session_scope() as db:
+        assert db.scalar(select(SeoWorkItem.status).where(SeoWorkItem.site_id == site_id)) == "planned"
+        followup = db.get(Crawl, followup_id)
+        followup.started_at = now - timedelta(days=3)
+    result = client.get(f"/api/sites/{site_id}/priorities", headers=auth).json()
+    assert result["active_work"][0]["audit_recheck"] is None
+    client.delete(f"/api/sites/{site_id}", headers=auth)
 
 
 def test_candidate_fingerprint_changes_only_with_material_evidence():

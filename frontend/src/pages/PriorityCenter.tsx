@@ -18,7 +18,8 @@ type Candidate = {
   suggested_work?: { kind: string; title: string; notes: string } | null;
   ranking?: { query: string; position: number; impressions: number; clicks: number; start_date: string | null; end_date: string | null; source: string; crawl_found: boolean; audit_rule?: string | null; notes: string[] };
 };
-type Work = { id: number; title: string; kind: string; status: string; priority: number; due_date: string | null; priority_reason: string };
+type Work = { id: number; title: string; kind: string; status: string; priority: number; due_date: string | null; priority_reason: string;
+  audit_recheck?: { baseline_crawl_id: number; crawl_id: number; baseline_count: number; count: number; same_config: boolean } | null };
 type Result = {
   generated_at: string; recommended: Candidate | null; queue: Candidate[]; prerequisites: Candidate[];
   ranking_opportunities: Candidate[]; active_work: Work[]; hidden: Candidate[]; counts: Record<string, number>; method: { note: string };
@@ -164,7 +165,8 @@ export default function PriorityCenter() {
 
         {!!query.data.active_work.length && <Card title="In Arbeit" description="Bereits bestätigte oder manuell angelegte offene Maßnahmen."><ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {query.data.active_work.map((work) => <li key={work.id} className="flex flex-wrap items-center gap-3 py-2"><Badge tone={work.priority <= 2 ? "orange" : "gray"}>P{work.priority}</Badge>
-            <div className="min-w-0 flex-1"><Link to="/seo-work" className="font-medium text-brand-700 hover:underline dark:text-brand-300">{work.title}</Link><p className="text-xs text-slate-500">{titleCase(work.status)}{work.due_date ? ` · fällig ${fmtDate(work.due_date)}` : ""}</p></div>
+            <div className="min-w-0 flex-1"><Link to="/seo-work" className="font-medium text-brand-700 hover:underline dark:text-brand-300">{work.title}</Link><p className="text-xs text-slate-500">{titleCase(work.status)}{work.due_date ? ` · fällig ${fmtDate(work.due_date)}` : ""}</p>
+              {work.audit_recheck && <p className="text-xs text-slate-500">Audit-Regel: {work.audit_recheck.baseline_count} Befunde in Crawl #{work.audit_recheck.baseline_crawl_id}, {work.audit_recheck.count} in Crawl #{work.audit_recheck.crawl_id}. {work.audit_recheck.same_config ? "" : "Crawl-Einstellungen unterscheiden sich. "}Abdeckung und Regeln können abweichen; kein Nachweis einer Behebung.</p>}</div>
           </li>)}
         </ul></Card>}
 
