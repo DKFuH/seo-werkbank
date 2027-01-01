@@ -96,13 +96,17 @@ def test_audit_recheck_compares_original_urls_without_assuming_missing_are_fixed
     now = utcnow()
     with session_scope() as db:
         first = Crawl(site_id=site_id, status="completed", start_url=base, finished_at=now - timedelta(days=2))
+        middle = Crawl(site_id=site_id, status="completed", start_url=base,
+                       started_at=now - timedelta(hours=20), finished_at=now - timedelta(hours=19))
         later = Crawl(site_id=site_id, status="completed", start_url=base,
                       started_at=now - timedelta(hours=2), finished_at=now - timedelta(hours=1))
-        db.add_all([first, later])
+        db.add_all([first, middle, later])
         db.flush()
         item = SeoWorkItem(site_id=site_id, kind="technical", status="planned", title="Prüfen",
                            origin="audit", origin_key=f"audit:{first.id}:http_4xx", created_at=now - timedelta(days=1))
         db.add(item)
+        db.add(Page(crawl_id=middle.id, url=base + "reported", is_html=True, status_code=200,
+                    indexable=True, data={"truncated": False}))
         for suffix in ("reported", "absent", "missing", "blocked"):
             old_page = Page(crawl_id=first.id, url=base + suffix, is_html=True, status_code=200)
             db.add(old_page)
@@ -118,18 +122,28 @@ def test_audit_recheck_compares_original_urls_without_assuming_missing_are_fixed
                     db.add(Issue(crawl_id=later.id, page_id=page.id, url=page.url,
                                  rule_id="http_4xx", severity="critical", category="availability"))
         db.flush()
-        item_id = item.id
+        item_id, middle_id = item.id, middle.id
     result = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth)
     assert result.status_code == 200, result.text
     data = result.json()
     assert data["counts"] == {"reported": 1, "not_reported": 1, "unknown": 2}
+    assert data["intermediate_crawl_id"] == middle_id and data["reported_again"] == 1
     assert {row["url"].removeprefix(base): row["status"] for row in data["items"]} == {
         "reported": "reported", "absent": "not_reported", "missing": "unknown", "blocked": "unknown"}
+    assert next(row for row in data["items"] if row["url"] == base + "reported")["reported_again"] is True
     stranger = client.post("/api/auth/register", json={"email": "audit-recheck-other@example.com", "password": "correct horse battery"}).json()
     stranger_auth = {"Authorization": f"Bearer {stranger['access_token']}"}
     assert client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=stranger_auth).status_code == 404
     with session_scope() as db:
         assert db.get(SeoWorkItem, item_id).status == "planned"
+        middle_page = db.scalar(select(Page).where(Page.crawl_id == middle_id, Page.url == base + "reported"))
+        middle_page.data = {"truncated": True}
+    truncated_result = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth).json()
+    assert truncated_result["reported_again"] == 0
+    with session_scope() as db:
+        db.get(Crawl, middle_id).config = {"max_urls": 10}
+    changed = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth).json()
+    assert changed["intermediate_crawl_id"] is None and changed["reported_again"] == 0
     client.delete(f"/api/sites/{site_id}", headers=auth)
 
 

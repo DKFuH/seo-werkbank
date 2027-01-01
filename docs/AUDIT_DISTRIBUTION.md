@@ -31,3 +31,11 @@ Websiteweite Befunde sind ausgeschlossen. Fehlende, gesperrte oder fehlgeschlage
 Seiten gelten als unbekannt. Eine fehlende Meldung belegt keine Behebung: Regeln,
 Crawl-Einstellungen und Abdeckung können abweichen. Die Maßnahme bleibt unverändert.
 
+Falls ein weiterer abgeschlossener eigener Crawl nach Maßnahmenanlage und vor
+Beginn des aktuellen Crawls liegt und alle drei Einstellungen übereinstimmen,
+markiert der Vergleich ursprünglich betroffene URLs, für die die Regel im
+Zwischencrawl nicht und im aktuellen Crawl wieder gemeldet wurde. Dafür muss
+der Zwischencrawl eine erfolgreiche, indexierbare und nicht gekürzte HTML-Seite
+enthalten. Eine fehlende Meldung beweist nicht, dass die Regel ausgeführt wurde;
+Regelversionen werden nicht gespeichert. Der Hinweis ist keine gesicherte Regression.
+

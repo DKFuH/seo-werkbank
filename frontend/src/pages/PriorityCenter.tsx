@@ -31,8 +31,9 @@ const confidenceLabel: Record<string, string> = { measured: "gemessen", derived:
 const effortLabel: Record<string, string> = { small: "klein", medium: "mittel", large: "groß" };
 
 type AuditRecheck = { available: boolean; reason?: string; same_config?: boolean; sampled?: number; truncated?: boolean;
+  intermediate_crawl_id?: number | null; reported_again?: number;
   counts?: { reported: number; not_reported: number; unknown: number };
-  items?: { url: string; status: "reported" | "not_reported" | "unknown" }[] };
+  items?: { url: string; status: "reported" | "not_reported" | "unknown"; reported_again?: boolean }[] };
 
 function AuditRecheckDetails({ siteId, itemId }: { siteId: number; itemId: number }) {
   const q = useQuery<AuditRecheck>({ queryKey: ["audit-recheck", siteId, itemId], enabled: false,
@@ -42,8 +43,9 @@ function AuditRecheckDetails({ siteId, itemId }: { siteId: number; itemId: numbe
     {q.error && <ErrorBox error={q.error} />}
     {q.data && (q.data.available ? <div className="mt-2 text-xs text-slate-500">
       <p>Stichprobe: {q.data.sampled} URLs{q.data.truncated ? " (auf 500 begrenzt)" : ""}. Erneut gemeldet: {q.data.counts?.reported}; nicht erneut gemeldet: {q.data.counts?.not_reported}; nicht auswertbar: {q.data.counts?.unknown}.</p>
+      {q.data.intermediate_crawl_id && <p>Nach zwischenzeitlich fehlender Meldung in Crawl #{q.data.intermediate_crawl_id} wieder gemeldet: {q.data.reported_again}. Unterschiedliche Regelversionen können das Ergebnis beeinflussen.</p>}
       <p>{q.data.same_config ? "" : "Crawl-Einstellungen unterscheiden sich. "}Nicht erneut gemeldet bedeutet nicht automatisch behoben. Websiteweite Befunde sind hier nicht enthalten.</p>
-      <ul>{q.data.items?.map((row) => <li key={row.url}>{labels[row.status]}: <Url href={row.url} /></li>)}</ul>
+      <ul>{q.data.items?.map((row) => <li key={row.url}>{row.reported_again ? "Nach Zwischenprüfung wieder gemeldet" : labels[row.status]}: <Url href={row.url} /></li>)}</ul>
       {(q.data.sampled ?? 0) > 20 && <p>Erste 20 URLs angezeigt.</p>}
     </div> : <p className="mt-2 text-xs text-slate-500">{q.data.reason}</p>)}
   </div>;
