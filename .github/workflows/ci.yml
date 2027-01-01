@@ -391,6 +391,7 @@ jobs:
       SEO_DATA_DIR: "./demo-data" # job-level env cannot access runner.temp context
       SEO_SCHEDULER_ENABLED: "false"
       SEO_DEMO_URL: "http://127.0.0.1:8000"
+      SEO_ALLOW_PRIVATE_NETWORKS: "true" # isolated CI fixture only, never production
       SEO_DEMO_EMAIL: "demo@example.org"
       SEO_DEMO_PASSWORD: "ci-demo-password-only"
     steps:
@@ -431,6 +432,8 @@ jobs:
           with urllib.request.urlopen(req, timeout=10) as result:
               assert result.status == 201
           PY
+      - name: Check real crawler, audit and priority workflow in Chromium
+        run: python scripts/check_core_workflows.py
       - name: Record real screenshots and WebM
         run: python scripts/capture_demo.py
       - name: Attach real demo capture (never upload personal production content)
