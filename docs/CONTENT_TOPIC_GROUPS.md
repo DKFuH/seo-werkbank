@@ -28,5 +28,12 @@ Jaccard-Übereinstimmung von mindestens 80 % haben. Die Begriffe werden mit der
 vorhandenen DE/EN-Stoppwortliste gefiltert, aber nicht semantisch interpretiert.
 Gleiche Titel können unterschiedliche Inhalte haben; die Liste ist eine
 redaktionelle Prüfspur, keine Feststellung doppelter Inhalte oder Empfehlung zum Löschen.
+Der Themenarchitektur-Reiter zeigt zusätzlich die bereits vorhandenen manuellen
+oder importierten Research-Themenkarten und Fragen. Der Wortabgleich nutzt bis zu
+3.000 indexierbare Crawl-Seiten in URL-Reihenfolge und bis zu 300 Themenkarten;
+je Attribut werden maximal fünf Quellseiten gezeigt und weitere Treffer markiert.
+Ein fehlender Worttreffer belegt keine Inhaltslücke. Im Reiter sind die ersten
+20 Katalogeinträge sowie zehn Fragenthemen mit jeweils fünf Fragen sichtbar;
+die vollständigen Einträge werden im Research-Bereich gepflegt.
 Weitere Ausbaustufen in #143: dokumentierte Themenkataloge, semantische
 Zusammenhänge, Content-Konsolidierung, Briefings und sprachgerechte Lesbarkeit.

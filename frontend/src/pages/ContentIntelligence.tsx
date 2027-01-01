@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ExperimentCheckpoints } from "../components/ExperimentCheckpoints";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Stat, Textarea, Url } from "../components/ui";
 import { api } from "../lib/api";
@@ -132,6 +132,33 @@ function ContentTopics({ siteId }: { siteId: number }) {
         <p><Url href={pair.url} /> · {pair.title}</p><p><Url href={pair.other_url} /> · {pair.other_title}</p>
         <p className="text-xs text-slate-500">Gemeinsame Wörter: {pair.shared_terms.join(", ")} · Ähnlichkeit {fmt(pair.similarity * 100)} %</p>
       </li>)}</ul></section>}
+  </Card>;
+}
+
+function ResearchCatalog({ siteId }: { siteId: number }) {
+  type Topic = { topic_id: number; offer: string; attribute: string; source: string; heading_match_count: number;
+    heading_matches_truncated?: boolean; heading_matches: { url: string; title: string | null; h1: string | null }[] };
+  const topics = useQuery<{ crawl_id: number | null; items: Topic[]; sampled_pages: number; pages_truncated: boolean; topics_truncated: boolean }>({
+    queryKey: ["research-topic", siteId], queryFn: () => api.get(`/sites/${siteId}/research/topic-coverage`) });
+  const questions = useQuery<{ topics: { topic: string; questions: { id: number; question: string; source: string }[] }[] }>({
+    queryKey: ["research-questions", siteId], queryFn: () => api.get(`/sites/${siteId}/research/question-tree`) });
+  return <Card title="Manueller Themenkatalog und Fragen" description="Vorhandene Research-Einträge mit Crawl-Überschriften abgleichen.">
+    <p className="text-sm text-slate-500">Worttreffer sind keine bestätigte Themenabdeckung. Fehlende Treffer beweisen keine Inhaltslücke. <Link to="/research" className="text-brand-700 underline dark:text-brand-300">Themen und Fragen bearbeiten</Link></p>
+    {topics.isLoading && <Spinner label="Themenkatalog laden…" />}
+    {topics.error && <ErrorBox error={topics.error} />}
+    {topics.data && <><p className="mt-2 text-xs text-slate-500">{topics.data.crawl_id ? `Crawl #${topics.data.crawl_id}: ${topics.data.sampled_pages} Seiten geprüft.` : "Kein abgeschlossener Crawl."}{topics.data.pages_truncated ? " Erste 3.000 Seiten nach URL." : ""}{topics.data.topics_truncated ? " Erste 300 Themenkarten." : ""}</p>
+      {!topics.data.items.length && <p className="mt-2 text-sm text-slate-500">Noch keine Themenkarten vorhanden.</p>}
+      <ul className="mt-2 space-y-3 text-sm">{topics.data.items.slice(0, 20).map((topic, index) => <li key={`${topic.topic_id}-${index}`}>
+        <p><strong>{topic.offer}</strong> · {topic.attribute} · Quelle: {topic.source} · {topic.heading_matches_truncated ? "mindestens " : ""}{topic.heading_match_count} Worttreffer</p>
+        {topic.heading_matches.map((match, i) => <p className="text-xs text-slate-500" key={`${match.url}-${i}`}><Url href={match.url} /> · Title: {match.title || "–"} · H1: {match.h1 || "–"}</p>)}
+      </li>)}</ul>{topics.data.items.length > 20 && <p className="text-xs text-slate-500">Erste 20 Katalogeinträge angezeigt.</p>}</>}
+    {questions.error && <ErrorBox error={questions.error} />}
+    {!!questions.data?.topics.length && <section className="mt-4"><h3 className="font-medium">Manuell erfasste oder importierte Fragen</h3>
+      <p className="text-xs text-slate-500">Keine Live-Abfrage; Anzeige begrenzt auf zehn Themen mit je fünf Fragen.</p>
+      {questions.data.topics.slice(0, 10).map((group) => <div key={group.topic} className="mt-2 text-sm"><strong>{group.topic}</strong>
+        <ul>{group.questions.slice(0, 5).map((question) => <li key={question.id}>{question.question} · <span className="text-xs text-slate-500">{question.source}</span></li>)}</ul>
+      </div>)}
+    </section>}
   </Card>;
 }
 
@@ -517,7 +544,7 @@ export default function ContentIntelligence() {
         </div>
       )}
 
-      {tab === "topics" && site && <ContentTopics siteId={site.id} />}
+      {tab === "topics" && site && <><ContentTopics siteId={site.id} /><ResearchCatalog siteId={site.id} /></>}
       {tab !== "experiments" && tab !== "topics" && (
         <>
           {result.isLoading && (

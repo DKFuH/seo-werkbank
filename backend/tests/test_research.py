@@ -47,3 +47,30 @@ def test_list_hides_internal_record_kinds(client, auth, crawled):
         db.commit()
     items = client.get(f"/api/sites/{sid}/research", headers=auth).json()["items"]
     assert "link_transition" not in {i["kind"] for i in items}
+
+
+def test_topic_coverage_reports_bounded_evidence_and_crawl_sample(client, auth):
+    from app.db import session_scope
+    from app.models import Crawl, Page, utcnow
+
+    base = "https://research-catalog.example/"
+    sid = client.post("/api/sites", headers=auth, json={"name": "Themenkatalog", "url": base}).json()["id"]
+    path = f"/api/sites/{sid}/research"
+    assert client.post(path, headers=auth, json={"kind": "topic_map", "title": "Küche",
+        "payload": {"offer": "Küche", "attributes": ["kitchen storage"]}}).status_code == 201
+    before = client.get(path + "/topic-coverage", headers=auth).json()
+    assert before["crawl_id"] is None and before["sampled_pages"] == 0
+    with session_scope() as db:
+        crawl = Crawl(site_id=sid, start_url=base, status="completed", finished_at=utcnow())
+        db.add(crawl)
+        db.flush()
+        for i in range(6):
+            db.add(Page(crawl_id=crawl.id, url=f"{base}{i}", is_html=True, status_code=200,
+                        indexable=True, title="Kitchen storage", h1="Useful ideas"))
+    result = client.get(path + "/topic-coverage", headers=auth).json()
+    item = result["items"][0]
+    assert result["sampled_pages"] == 6 and result["pages_truncated"] is False
+    assert item["source"] == "manual" and item["heading_match_count"] == 5
+    assert item["heading_matches_truncated"] is True
+    assert [row["url"] for row in item["heading_matches"]] == [f"{base}{i}" for i in range(5)]
+    client.delete(f"/api/sites/{sid}", headers=auth)
