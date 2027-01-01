@@ -189,6 +189,25 @@ def test_host_probe_exports_only_selected_stack_and_valid_fields(monkeypatch, tm
     assert components["searxng"] == "unknown"
 
 
+def test_previous_update_is_preserved_only_for_same_revision(monkeypatch, tmp_path):
+    import json
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    from maintenance_status import previous_update
+
+    current, target = "a" * 40, "b" * 40
+    status = {"deployment": {"running_commit": current, "checked_at": datetime.now(UTC).isoformat(),
+                             "update_check": "ok", "available_commit": target}}
+    (tmp_path / "maintenance-status.json").write_text(json.dumps(status), encoding="utf-8")
+    assert previous_update(tmp_path, current)["update_available"] is True
+    assert previous_update(tmp_path, "c" * 40) == {}
+    status["deployment"]["checked_at"] = "invalid"
+    (tmp_path / "maintenance-status.json").write_text(json.dumps(status), encoding="utf-8")
+    assert previous_update(tmp_path, current) == {}
+
+
 def test_host_update_check_uses_observed_revision_and_allowlisted_metadata(monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
     import maintenance_status

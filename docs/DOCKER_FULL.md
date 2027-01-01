@@ -159,6 +159,13 @@ Die Seite bietet Statusprüfung, Update-Suche, Backup, Integritätsprüfung,
 App-Neustart und den aufgezeichneten Wiederherstellungsplan. Mit der Host-Option
 `--enable-updates` werden Installation und Wiederaufnahme von Updates freigegeben.
 
+Der laufende Host-Dienst prüft beim Start und danach etwa alle 24 Stunden den
+`main`-Commit des konfigurierten GitHub-Origin und vergleicht ihn mit dem
+laufenden App-Image. Das Ergebnis und der Prüfzeitpunkt stehen auf der
+Wartungsseite; ohne bekannten laufenden Commit bleibt die Verfügbarkeit offen.
+Die Prüfung benötigt Netzwerkzugang und findet nur statt, solange der Dienst läuft.
+Sie prüft Commits, keine veröffentlichten Versionsnummern. Sie installiert nichts.
+
 **Update installieren** prüft Git und den laufenden Stack, erstellt ein frisches
 Backup und prüft dessen Integrität und Zuordnung zum laufenden App-Image. Für
 die Installation brauchst du keine Backup-ID. Der Dienst sichert das bisherige

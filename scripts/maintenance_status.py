@@ -92,6 +92,28 @@ def observe_update(root: Path, running_commit: str | None) -> dict:
     }
 
 
+def previous_update(status_dir: Path, running_commit: str | None) -> dict:
+    """Keep the last check across ordinary refreshes only for the same running revision."""
+    if not running_commit:
+        return {}
+    try:
+        with (status_dir / "maintenance-status.json").open("rb") as stream:
+            old = json.loads(stream.read(65_537))
+        deployment = old["deployment"]
+        stamp = deployment["checked_at"]
+        parsed = datetime.fromisoformat(stamp)
+        target = _identifier(_COMMIT, deployment.get("available_commit"))
+        state = deployment["update_check"]
+        if (deployment.get("running_commit") != running_commit or parsed.tzinfo is None
+                or parsed > datetime.now(UTC) or state not in ("ok", "failed")
+                or (state == "ok") != bool(target)):
+            return {}
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+    return {"checked_at": stamp, "update_check": state, "available_commit": target,
+            "update_available": not target.startswith(running_commit) if target else None}
+
+
 def write_status(status_dir: Path, payload: dict) -> Path:
     status_dir.mkdir(parents=True, exist_ok=True)
     path = status_dir / "maintenance-status.json"
@@ -169,6 +191,8 @@ def main() -> int:
                 and deployment.get("running_image_id") == deployment.get("deployed_image_id")):
             current = deployment.get("deployed_commit")
         deployment.update(observe_update(root, current))
+    else:
+        deployment.update(previous_update(args.status_dir, deployment.get("running_commit")))
     backup = {"integrity": "unknown"}
     if args.backup_id:
         from backup_integrity import BackupError, backup_project, read_restore_test, verify_backup
