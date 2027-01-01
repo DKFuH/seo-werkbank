@@ -45,6 +45,13 @@ _REVIEW = {
 }
 
 
+def apply_page_type_override(hint: dict, page_type: str | None) -> dict:
+    if page_type is None or page_type not in PAGE_TYPE_LABELS:
+        return {**hint, "source": "crawl"}
+    return {**hint, "type": page_type, "label": PAGE_TYPE_LABELS[page_type], "source": "manual",
+            "reason": "Manuell für diese Projekt-URL festgelegt.", "review_hint": _REVIEW.get(page_type)}
+
+
 def _schema_types(data: dict) -> set[str]:
     """Collect only top-level/graph types, not nested offers or related products."""
     types: set[str] = set()

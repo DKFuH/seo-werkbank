@@ -12,5 +12,13 @@ Die Vorschläge sind keine verbindliche Suchintentions-Klassifikation.
 
 Der neue Hinweis ist additiv im Detail-Endpunkt `GET /crawls/{crawl_id}/pages/{page_id}`.
 Er verändert weder bestehende Audit-Scores noch Portfolio-Kohorten und deaktiviert
-keine technischen Regeln. Manuelle projektbezogene Overrides, gemeinsame Portfolio-
-Klassifizierung und kontextabhängige Regelauswertung bleiben Folgeschritte in #148.
+keine technischen Regeln. Im Seitenbericht kann der Typ für die exakte URL und das
+Projekt manuell festgelegt oder wieder auf den automatischen Vorschlag zurückgesetzt
+werden. Die aktuelle Zuordnung gilt auch beim Betrachten älterer und neuerer Crawls;
+sie ist keine historische Momentaufnahme. Automatische Signalbelege bleiben sichtbar.
+Der Intent-Abgleich verwendet die manuelle Zuordnung nur bei einer erfolgreichen,
+nicht gesperrten HTML-Beobachtung im neuesten eigenen Crawl. Wettbewerber-Seiten
+können nicht korrigiert werden. Für bestehende Installationen legt Migration 0025
+eine neue Tabelle an; alte Daten und Scores bleiben unverändert.
+Gemeinsame Portfolio-Klassifizierung und kontextabhängige Regelauswertung bleiben
+Folgeschritte in #148.

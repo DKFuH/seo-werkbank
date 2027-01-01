@@ -10,7 +10,7 @@ import LocalRankPanel from "../components/LocalRankPanel";
 import { useSite } from "../lib/context";
 import { fmtDate, fmtInt } from "../lib/format";
 
-type IntentPageReview = { status: string; page_type_label?: string | null; reason: string; crawl_date?: string | null };
+type IntentPageReview = { status: string; page_type_label?: string | null; reason: string; crawl_date?: string | null; page_type_source?: string | null };
 
 type Row = { id: number; keyword: string; label: string | null; target_url: string | null; measurement: string; priority: number;
   position: number | null; movement: number | null; bucket: string | null; impressions: number; clicks: number; ctr: number | null;
@@ -32,9 +32,10 @@ const path = (u: string | null) => { if (!u) return ""; try { return new URL(u).
 
 function IntentPageHint({ review }: { review?: IntentPageReview }) {
   if (!review) return null;
-  const title = [review.reason, review.crawl_date ? "Crawl: " + review.crawl_date.slice(0, 10) : ""].filter(Boolean).join(" · ");
-  if (review.status === "review") return <div className="mt-1"><Badge tone="amber" title={title}>Intent prüfen{review.page_type_label ? ": " + review.page_type_label : ""}</Badge></div>;
-  if (review.status === "plausible") return <div className="mt-1 text-xs text-slate-500" title={title}>{review.page_type_label} · plausibel</div>;
+  const manual = review.page_type_source === "manual" ? " · Seitentyp manuell" : "";
+  const title = [review.reason, review.crawl_date ? "Crawl: " + review.crawl_date.slice(0, 10) : ""].filter(Boolean).join(" · ") + manual;
+  if (review.status === "review") return <div className="mt-1"><Badge tone="amber" title={title}>Intent prüfen{review.page_type_label ? ": " + review.page_type_label : ""}{manual}</Badge></div>;
+  if (review.status === "plausible") return <div className="mt-1 text-xs text-slate-500" title={title}>{review.page_type_label} · plausibel{manual}</div>;
   if (review.status === "mixed") return <div className="mt-1 text-xs text-slate-500" title={title}>Gemischte Intention</div>;
   return <div className="mt-1 text-xs text-slate-500" title={title}>Intent-Abgleich offen</div>;
 }
