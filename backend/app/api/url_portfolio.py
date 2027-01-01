@@ -14,12 +14,16 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db, session_scope
 from ..jobs import JobContext, jobs
+from ..keywords.intent import normalize
 from ..models import Backlink, Crawl, GscRow, Page, SeoWorkItem, Site, UrlPortfolioRow, UrlPortfolioRun, User, utcnow
 from ..reports.exports import to_csv, to_xlsx
 from ..security.auth import current_user, get_site_for
+from ..services import query_intents
 from ..services.page_traffic import load_analytics
 from ..services.url_portfolio import build_url_portfolio
 from .deps import download, latest_crawl, page_params
+from .rank_gsc import _enrich_intent_page_review
+from .search_performance import _preferred_google_source
 
 router = APIRouter(tags=["url-portfolio"])
 Benchmark = Literal["site", "directory", "page_type"]
@@ -267,6 +271,41 @@ def export_rows(site_id: int, run_id: int, format: Literal["csv", "xlsx"] = "csv
         return download(to_xlsx({"URL-Portfolio": rows}), f"url-portfolio-{run.id}.xlsx",
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     return download(to_csv(rows), f"url-portfolio-{run.id}.csv", "text/csv; charset=utf-8")
+
+
+@router.get("/sites/{site_id}/url-portfolio/runs/{run_id}/rows/{row_id}/search-context")
+def row_search_context(site_id: int, run_id: int, row_id: int, user: User = Depends(current_user),
+                       db: Session = Depends(get_db)) -> dict:
+    run = _run_for(db, user, run_id)
+    if run.site_id != site_id:
+        raise HTTPException(404, "URL-Portfolio-Lauf nicht gefunden")
+    row = db.scalar(select(UrlPortfolioRow).where(UrlPortfolioRow.id == row_id, UrlPortfolioRow.run_id == run.id))
+    if row is None:
+        raise HTTPException(404, "URL-Ergebnis nicht gefunden")
+    site = get_site_for(db, user, site_id)
+    scope = (GscRow.site_id == site.id, GscRow.dataset == "query_page", GscRow.day.is_not(None),
+             GscRow.query.is_not(None), GscRow.query != "", GscRow.page.is_not(None),
+             GscRow.impressions > 0, _preferred_google_source())
+    end = db.scalar(select(func.max(GscRow.day)).where(*scope))
+    if end is None:
+        return {"has_data": False, "reason": "Keine datierten GSC-Suchanfrage-URL-Paare vorhanden."}
+    start = end - timedelta(days=min(27, end.toordinal() - 1))
+    impressions, clicks = func.sum(GscRow.impressions), func.sum(GscRow.clicks)
+    records = db.execute(select(GscRow.query, impressions, clicks).where(
+        *scope, GscRow.page == row.url, GscRow.day.between(start, end))
+        .group_by(GscRow.query).order_by(impressions.desc(), GscRow.query).limit(5)).all()
+    if not records:
+        return {"has_data": False, "reason": "Keine Suchanfragen für diese URL im aktuellen Datenzeitraum."}
+    stored = query_intents.observations(db, site.id)
+    items = []
+    for query, shown, clicked in records:
+        key = normalize(query)
+        items.append({"query": query, "best_url": row.url, "impressions": shown, "clicks": clicked,
+                      "search_intent": query_intents.effective(key, site, stored.get(key, {}))})
+    _enrich_intent_page_review(db, site.id, items, "all")
+    return {"has_data": True, "start_date": start.isoformat(), "end_date": end.isoformat(), "items": items,
+            "note": "Bis zu fünf gespeicherte GSC-Query-URL-Paare; API vor CSV pro Tag. "
+                    "Aktueller Datenzeitraum und letzter Crawl können vom Portfolio-Snapshot abweichen."}
 
 
 @router.post("/sites/{site_id}/url-portfolio/runs/{run_id}/rows/{row_id}/work")

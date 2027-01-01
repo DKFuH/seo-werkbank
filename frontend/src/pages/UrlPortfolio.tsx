@@ -30,6 +30,24 @@ const ageLabels: Record<string, string> = {
 };
 const pageTypeLabels: Record<string, string> = { article: "Artikel", product: "Produkt", listing: "Liste/Kategorie", utility: "Funktionsseite", page: "Seite" };
 
+type SearchContext = { has_data: boolean; reason?: string; start_date?: string; end_date?: string; note?: string;
+  items?: { query: string; impressions: number; clicks: number; search_intent: { intent: string; provider: string };
+    intent_page_review: { reason: string; page_type_label?: string | null; page_type_source?: string | null; crawl_date?: string | null } }[] };
+
+function RowSearchContext({ siteId, runId, rowId }: { siteId: number; runId: number; rowId: number }) {
+  const q = useQuery<SearchContext>({ queryKey: ["portfolio-search-context", siteId, runId, rowId], enabled: false,
+    queryFn: () => api.get(`/sites/${siteId}/url-portfolio/runs/${runId}/rows/${rowId}/search-context`) });
+  return <div className="mt-2"><Button size="sm" loading={q.isFetching} onClick={() => void q.refetch()}>Suchanfragen prüfen</Button>
+    {q.error && <ErrorBox error={q.error} />}
+    {q.data && (q.data.has_data ? <div className="mt-2 space-y-2 text-xs text-slate-500">
+      <p>{q.data.start_date} bis {q.data.end_date} · {q.data.note}</p>
+      {q.data.items?.map((item) => <p key={item.query}><strong>{item.query}</strong> · {fmtInt(item.impressions)} Impressionen · {fmtInt(item.clicks)} Klicks<br />
+        Intent: {item.search_intent.intent} ({item.search_intent.provider}) · Seitentyp: {item.intent_page_review.page_type_label ?? "unbekannt"}{item.intent_page_review.page_type_source === "manual" ? " (manuell)" : ""}<br />
+        {item.intent_page_review.reason}{item.intent_page_review.crawl_date ? ` · Crawl ${item.intent_page_review.crawl_date.slice(0, 10)}` : ""}</p>)}
+    </div> : <p className="mt-2 text-xs text-slate-500">{q.data.reason}</p>)}
+  </div>;
+}
+
 export default function UrlPortfolio() {
   const { site, crawlId } = useSite();
   const qc = useQueryClient();
@@ -106,7 +124,8 @@ export default function UrlPortfolio() {
     { key: "score", header: "Score", sortKey: "score", align: "right", render: (row) => row.score.total === null
       ? <div><span className="font-semibold">C {fmtNum(row.score.content, 1)}</span><div className="text-xs text-slate-500">ohne Analytics</div></div>
       : <div><span className="font-semibold">{row.score.total > 0 ? "+" : ""}{fmtNum(row.score.total, 1)}</span><div className="text-xs text-slate-500">{row.score.rating}</div></div> },
-    { key: "todo", header: "Prüf-To-do", sortKey: "todo_rule", render: (row) => <div className="max-w-[24rem] whitespace-normal"><div className="font-medium">{row.todo}</div><div className="text-xs text-slate-500">Regel {row.todo_rule} · {row.todo_code}</div></div> },
+    { key: "todo", header: "Prüf-To-do", sortKey: "todo_rule", render: (row) => <div className="max-w-[24rem] whitespace-normal"><div className="font-medium">{row.todo}</div><div className="text-xs text-slate-500">Regel {row.todo_rule} · {row.todo_code}</div>
+      {site && selected !== null && <RowSearchContext siteId={site.id} runId={selected} rowId={row.id} />}</div> },
     { key: "action", header: "Aktion", render: (row) => row.work_item_id
       ? <Link to="/seo-work" className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">Maßnahme #{row.work_item_id}<SquareArrowOutUpRight className="h-3 w-3" /></Link>
       : <Button size="sm" loading={work.isPending && work.variables?.id === row.id} onClick={() => {

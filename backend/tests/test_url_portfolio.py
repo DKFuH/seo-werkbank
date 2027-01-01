@@ -1,9 +1,12 @@
 """URL portfolio scoring and review workflow tests."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from app.crawler.parser import parse_html
+from app.db import session_scope
+from app.models import Crawl, GscRow, Page, UrlPortfolioRow, UrlPortfolioRun, utcnow
+from app.services.query_intents import save
 from app.services.url_portfolio import build_url_portfolio
 from tests.conftest import wait_for_job
 
@@ -68,6 +71,49 @@ def test_portfolio_uses_positive_site_medians_and_produces_review_actions():
     assert rows[2]["scores"]["site"]["total"] == -2.0
     assert rows[2]["todo_code"] == "review_delete"
     assert rows[3]["todo_code"] == "wait_new"
+
+
+def test_portfolio_search_context_is_scoped_and_deduplicates_sources(client, auth):
+    base = "https://portfolio-intent.example/"
+    site_id = client.post("/api/sites", headers=auth, json={"name": "Portfolio intent", "url": base}).json()["id"]
+    url = base + "blog/post"
+    with session_scope() as db:
+        crawl = Crawl(site_id=site_id, start_url=base, status="completed", finished_at=utcnow())
+        db.add(crawl)
+        db.flush()
+        db.add(Page(crawl_id=crawl.id, url=url, is_html=True, status_code=200, data={}))
+        run = UrlPortfolioRun(site_id=site_id, crawl_id=crawl.id, status="completed")
+        db.add(run)
+        db.flush()
+        result = UrlPortfolioRow(run_id=run.id, url=url, todo_code="review", todo="Prüfen", todo_rule=1)
+        db.add(result)
+        db.add_all([
+            GscRow(site_id=site_id, dataset="query_page", source="api", day=date(2026, 12, 21),
+                   query="produkt kaufen", page=url, impressions=30, clicks=3),
+            GscRow(site_id=site_id, dataset="query_page", source="csv", day=date(2026, 12, 21),
+                   query="produkt kaufen", page=url, impressions=99, clicks=9),
+            GscRow(site_id=site_id, dataset="query_page", source="csv", day=date(2026, 12, 20),
+                   query="produkt kaufen", page=url, impressions=10, clicks=1),
+        ])
+        save(db, site_id, "produkt kaufen", "manual", {"intent": "transactional", "secondary": []})
+        db.flush()
+        run_id, row_id = run.id, result.id
+    path = f"/api/sites/{site_id}/url-portfolio/runs/{run_id}/rows/{row_id}/search-context"
+    response = client.get(path, headers=auth)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["has_data"] and data["end_date"] == "2026-12-21"
+    item = data["items"][0]
+    assert item["impressions"] == 40 and item["clicks"] == 4
+    assert item["search_intent"]["provider"] == "manual"
+    assert item["intent_page_review"]["status"] == "review"
+    stranger = client.post("/api/auth/register", json={"email": "portfolio-intent-other@example.com", "password": "correct horse battery"}).json()
+    assert client.get(path, headers={"Authorization": f"Bearer {stranger['access_token']}"}).status_code == 404
+    assert client.get(path.replace(f"/rows/{row_id}/", f"/rows/{row_id + 100000}/"), headers=auth).status_code == 404
+    with session_scope() as db:
+        db.query(GscRow).filter(GscRow.site_id == site_id).delete()
+    assert client.get(path, headers=auth).json()["has_data"] is False
+    client.delete(f"/api/sites/{site_id}", headers=auth)
 
 
 def test_missing_backlink_coverage_never_recommends_deletion():
