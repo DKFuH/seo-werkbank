@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.db import session_scope
 from app.models import Alert, Competitor, Crawl, CroPageResult, CroRun, GscRow, Issue, Keyword, Page, SeoWorkItem, Site, utcnow
 from app.services.priority_center import candidate_fingerprint, collect_candidates, rank_candidates
+from app.services.query_intents import save
 
 
 def _candidate(key: str, **values):
@@ -236,6 +237,35 @@ def test_ranking_opportunities_use_paired_data_and_existing_workflow(client, aut
     assert first.status_code == second.status_code == 200
     assert first.json()["work_item_id"] == second.json()["work_item_id"]
     assert client.get(path, headers=auth).json()["ranking_opportunities"] == []
+
+
+def test_priority_intent_is_advisory_and_does_not_revive_snoozed_work(client, auth):
+    base = "https://priority-intent.example/"
+    sid = client.post("/api/sites", headers=auth, json={"name": "Priority intent", "url": base}).json()["id"]
+    url = base + "blog/post"
+    with session_scope() as db:
+        crawl = Crawl(site_id=sid, start_url=base, status="completed", finished_at=utcnow())
+        db.add(crawl)
+        db.flush()
+        db.add(Page(crawl_id=crawl.id, url=url, is_html=True, status_code=200, indexable=True, data={}))
+        db.add(GscRow(site_id=sid, dataset="query_page", source="api", day=date(2026, 12, 21),
+                      query="produkt kaufen", page=url, clicks=3, impressions=100, position=8))
+        save(db, sid, "produkt kaufen", "manual", {"intent": "transactional", "secondary": []})
+    path = f"/api/sites/{sid}/priorities"
+    candidate = client.get(path, headers=auth).json()["ranking_opportunities"][0]
+    assert candidate["search_intent"]["provider"] == "manual"
+    assert candidate["intent_page_review"]["status"] == "review"
+    decision = client.post(path + "/decisions", headers=auth, json={
+        "candidate_id": candidate["id"], "fingerprint": candidate["fingerprint"], "action": "snooze", "snooze_days": 7})
+    assert decision.status_code == 200
+    with session_scope() as db:
+        save(db, sid, "produkt kaufen", "manual", {"intent": "informational", "secondary": []})
+    result = client.get(path, headers=auth, params={"include_hidden": True}).json()
+    assert not result["ranking_opportunities"]
+    hidden = next(row for row in result["hidden"] if row["candidate_id"] == candidate["id"])
+    assert hidden["fingerprint"] == candidate["fingerprint"]
+    assert hidden["intent_page_review"]["status"] == "plausible"
+    client.delete(f"/api/sites/{sid}", headers=auth)
 
 
 def test_ranking_ai_is_explicit_and_handles_provider_failure(client, auth, monkeypatch):

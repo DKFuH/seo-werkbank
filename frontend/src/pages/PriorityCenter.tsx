@@ -16,6 +16,8 @@ type Candidate = {
   source: { label: string; href: string; observed_at: string | null }; evidence: Evidence[];
   action?: { label: string; href: string }; state?: string; snoozed_until?: string | null; reason?: string;
   suggested_work?: { kind: string; title: string; notes: string } | null;
+  search_intent?: { intent: string; provider: string };
+  intent_page_review?: { reason: string; page_type_label?: string | null; page_type_source?: string | null; crawl_date?: string | null };
   ranking?: { query: string; position: number; impressions: number; clicks: number; start_date: string | null; end_date: string | null; source: string; crawl_found: boolean; audit_rule?: string | null; notes: string[] };
 };
 type Work = { id: number; title: string; kind: string; status: string; priority: number; due_date: string | null; priority_reason: string; estimated_minutes?: number | null; dependency_notes?: string | null;
@@ -73,6 +75,7 @@ function CandidateCard({ item, primary, busy, onAccept, onDecision }: {
         {item.ranking && <div className="mt-2 text-sm text-slate-600 dark:text-slate-300">
           <p className="break-all">URL: {item.target_url}</p>
           <p>{item.ranking.start_date && item.ranking.end_date ? `${fmtDate(item.ranking.start_date)} – ${fmtDate(item.ranking.end_date)}` : "Zeitraum unbekannt"} · {item.ranking.source === "api" ? "Search Console API" : "CSV-Import"}</p>
+          {item.search_intent && item.intent_page_review && <p>Intent: {item.search_intent.intent} ({item.search_intent.provider}) · Seitentyp: {item.intent_page_review.page_type_label ?? "unbekannt"}{item.intent_page_review.page_type_source === "manual" ? " (manuell)" : ""}. {item.intent_page_review.reason}{item.intent_page_review.crawl_date ? ` · Crawl ${item.intent_page_review.crawl_date.slice(0, 10)}` : ""}</p>}
           {item.ranking.notes.map((note) => <p key={note}>{note}</p>)}
           {item.ranking.audit_rule && <Link to={`/audit/issues/${encodeURIComponent(item.ranking.audit_rule)}`} className="text-brand-700 underline dark:text-brand-300">Audit-Befund öffnen</Link>}
           {!item.ranking.crawl_found && <Link to="/crawler" className="text-brand-700 underline dark:text-brand-300">Crawl durchführen oder aktualisieren</Link>}

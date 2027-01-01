@@ -46,6 +46,8 @@ describe("Ranking-Chancen", () => {
       title: "Suchchance prüfen: Küche", description: "Suchintention prüfen.", urgency: "week", impact: 1,
       business_weight: 1, confidence: "derived", effort: "medium", target_url: "https://example.de/kueche",
       source: { label: "Content-Refresh", href: "/content-refresh", observed_at: null }, evidence: [],
+      search_intent: { intent: "transactional", provider: "manual" },
+      intent_page_review: { reason: "Bitte Inhalt prüfen.", page_type_label: "Artikel", page_type_source: "manual" },
       ranking: { query: "Küche", position: 8, impressions: 100, clicks: 2, start_date: null, end_date: null,
         source: "csv", crawl_found: false, notes: [] }, suggested_work: { kind: "content", title: "Prüfen", notes: "Prüfen" } };
     vi.mocked(api.get).mockResolvedValue({ recommended: item, queue: [item], ranking_opportunities: [item],
@@ -54,6 +56,7 @@ describe("Ranking-Chancen", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter><PriorityCenter /></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByText("Suchchance prüfen: Küche")).toBeInTheDocument();
+    expect(screen.getByText(/Seitentyp: Artikel \(manuell\)/)).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Mit KI erläutern" }));
     expect(await screen.findByText("Inhalt prüfen")).toBeInTheDocument();
