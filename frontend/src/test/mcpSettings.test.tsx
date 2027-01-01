@@ -33,3 +33,16 @@ it("creates a project token and displays its value only in the creation dialog",
   expect(screen.queryByDisplayValue(secret)).not.toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "Widerrufen" })).toBeVisible();
 });
+
+it("shows the requested CRO pages and source before approval", async () => {
+  vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path === "/mcp/action-requests") return [{ id: 33, action: "cro_check", site_name: "Werkbank", site_url: "https://example.org/",
+      token_name: "Desktop", expires_at: "2099-12-01T12:00:00Z", cro_source: "gsc", cro_urls: ["https://example.org/landing"] }];
+    return [];
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><McpSettings /></QueryClientProvider>);
+  expect(await screen.findByText(/CRO-Seitencheck starten/)).toBeInTheDocument();
+  expect(screen.getByText("https://example.org/landing")).toBeInTheDocument();
+  expect(screen.getByText(/Besuchsdatenquelle: gsc/)).toBeInTheDocument();
+});

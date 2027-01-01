@@ -17,5 +17,5 @@ Four workflows:
    licensing before public distribution. The feature **does not generate or
    host working interactive applications**.
 
-The new `/research-quality` dashboard reads records made in `/research`.
+The `/research-quality` dashboard shows content evidence, comparisons and asset briefs. Landing-page crawl signals and manual CRO observations appear together with the browser check under `/conversion-trust`. Both views read records made in `/research`.
 All requests enforce site ownership. No external publishing or link placement.

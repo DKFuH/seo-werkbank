@@ -21,6 +21,8 @@ from ..db import get_db
 from ..mcp_server import TOKEN_PREFIX, TOOLS, request_json, rest_scope
 from ..models import Backlink, Crawl, Job, McpToken, SeoWorkItem, Site, User, utcnow
 from ..security.auth import create_access_token, current_user, get_site_for, password_version
+from .cro import RunIn as CroRunIn
+from .cro import create_run as create_cro_run
 from .integrations import _save_backlink, backlink_verify
 from .intelligence_operations import CaptureIn, create_snapshot
 from .sites import start_crawl
@@ -46,7 +48,9 @@ class TokenRequest(BaseModel):
 class ActionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     site_id: int
-    action: Literal["crawl", "report_snapshot", "backlink_save", "backlink_verify", "measure_create", "measure_status", "measure_delete"]
+    action: Literal["crawl", "report_snapshot", "backlink_save", "backlink_verify", "measure_create", "measure_status", "measure_delete", "cro_check"]
+    cro_urls: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]] | None = Field(default=None, min_length=1, max_length=25)
+    cro_source: Literal["auto", "matomo", "ga4", "gsc"] | None = None
     backlink_id: Annotated[int, Field(gt=0, le=2_147_483_647)] | None = None
     backlink: BacklinkIn | None = None
 
@@ -56,6 +60,11 @@ class ActionRequest(BaseModel):
 
     @model_validator(mode="after")
     def check_payload(self):
+        if self.action == "cro_check":
+            if not self.cro_urls:
+                raise ValueError("CRO URLs are required.")
+        elif self.cro_urls is not None or self.cro_source is not None:
+            raise ValueError("CRO fields are only available for cro_check.")
         if (self.backlink is not None or self.backlink_id is not None) and self.action != "backlink_save":
             raise ValueError("Backlink fields are only available for backlink_save.")
         if self.action == "backlink_save" and self.backlink is None:
@@ -215,6 +224,8 @@ def request_action(body: ActionRequest, grant: tuple[McpToken, User, Site] = Dep
     if not token.allow_action_requests or token.action_grant_id is None:
         raise HTTPException(403, "Dieses MCP-Token darf keine Aktionen anfragen.")
     payload = {}
+    if body.action == "cro_check":
+        payload = {"cro_urls": list(dict.fromkeys(body.cro_urls)), "cro_source": body.cro_source or "auto"}
     if body.backlink is not None:
         payload = {"backlink": body.backlink.model_dump(mode="json"), "backlink_id": body.backlink_id}
         if body.backlink_id is not None:
@@ -268,7 +279,7 @@ def action_status(body: ActionStatusRequest, grant: tuple[McpToken, User, Site] 
     if status == "pending_approval" and job.created_at <= utcnow() - _REQUEST_TTL:
         status = "expired"
     result = {"id": job.id, "status": status, "action": job.result["action"],
-              **{key: job.result[key] for key in ("crawl_id", "report_id", "backlink_id", "verification_job_id", "work_item_id")
+              **{key: job.result[key] for key in ("crawl_id", "report_id", "backlink_id", "verification_job_id", "work_item_id", "cro_run_id", "cro_job_id")
                  if job.status == "completed" and key in job.result}}
     if "verification_job_id" in result:
         verification = db.scalar(select(Job).where(
@@ -293,7 +304,7 @@ def list_action_requests(user: User = Depends(current_user), db: Session = Depen
     ).order_by(Job.id.desc()).limit(30))
     return [{"id": job.id, "action": job.result["action"], "site_name": site.name, "site_url": site.url, "token_name": token.name,
              "expires_at": (job.created_at + _REQUEST_TTL).replace(tzinfo=UTC),
-             **{key: job.result[key] for key in ("backlink", "backlink_id", "measure", "work_item_id", "measure_current", "status") if key in job.result}}
+             **{key: job.result[key] for key in ("backlink", "backlink_id", "measure", "work_item_id", "measure_current", "status", "cro_urls", "cro_source") if key in job.result}}
             for job, site, token in rows]
 
 
@@ -328,6 +339,9 @@ async def decide_action_request(request_id: int, decision: Literal["approve", "r
         if job.result["action"] == "crawl":
             config = CrawlConfig(**(site.crawl_config or {}))
             result = {"crawl_id": start_crawl(db, site, user, config).id}
+        elif job.result["action"] == "cro_check":
+            started = await create_cro_run(site.id, CroRunIn(urls=job.result["cro_urls"], source=job.result["cro_source"]), user, db)
+            result = {"cro_run_id": started["id"], "cro_job_id": started["job_id"]}
         elif job.result["action"] == "report_snapshot":
             result = {"report_id": create_snapshot(site.id, CaptureIn(), user, db)["id"]}
         elif job.result["action"] == "backlink_save":

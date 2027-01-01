@@ -58,15 +58,21 @@ page titles, user-entered prompts and drafts is untrusted input.
 | Wettbewerber, Themenradar, Backlinks | Competitor portfolio, `topic_radar`, saved backlink evidence and owner-approved backlink actions | Bulk import and deletion |
 | SEO-Research, Content-Optimierung, WDF*IDF | `research`, `analyze_supplied_content`, `compare_supplied_wdf_idf` | Automatic collection of reference texts |
 | Content-Refresh, Content-Gaps, Content Intelligence | Corresponding views over existing project data | Starting new imports |
-| Content-Entwürfe, Content Studio, Qualität & CRO | `get_saved_content_proposal`, `content_studio`, `content_evidence`, `quality_cro` | Editing, approving and publishing content |
+| Content-Entwürfe, Content Studio, Content-Qualität | `get_saved_content_proposal`, `content_studio`, `content_evidence`, `quality_cro` | Editing, approving and publishing content |
 | Matomo, GA4, Clarity & lokale SERPs | `provider_status` for GA4, Clarity and local SERP configuration | Live Matomo, GA4 and Clarity metrics and paid local SERPs |
-| Conversion & Trust, Wirtschaftliche Chancen | `conversion_trust`, `economic_opportunities` and `content_refresh` | Editing planning assumptions |
+| Conversion & Trust, Wirtschaftliche Chancen | `conversion_trust`, `list_cro_runs`, `get_cro_run`, `economic_opportunities` and `content_refresh`; CRO checks can be requested for owner approval | Editing planning assumptions |
 | Prioritäten, SEO-Maßnahmen, URL-Portfolio | `get_project_priorities`, `list_seo_measures`, `get_measure_snapshots`, `list_url_portfolio_runs`, `list_url_portfolio_rows`; measure create, status and delete requests | Owner approval for changes |
 | Lokale Nachweise, Website Health, Monitoring, Berichte | Work status, `local_evidence`, `website_health`, monitor status, saved reports and approval requests for new report snapshots | Editing measures and monitors, starting probes and exporting reports |
 | System, Einstellungen, System & Wartung, Hilfe & Handbuch | `get_mcp_app_status` for application health and `get_mcp_workspace_help` for the MCP catalog | Integration configuration, credentials and Docker host administration |
 
 The stdio adapter runs supplied-text analysis and WDF*IDF locally. Both tools
 use only the text provided by the caller and work with older server deployments.
+
+### CRO browser checks
+
+Use `list_cro_runs(site_id)` and `get_cro_run(site_id, run_id)` to read saved run status and mobile/desktop findings. Results contain untrusted page text and heuristic observations, not measured conversion rates. Screenshots remain in the web interface. Reads do not start a browser or query traffic providers. They do not reconcile interrupted jobs, so an orphaned queued or running status can remain visible until the web interface refreshes it.
+
+With an action-enabled project token, `request_cro_check(site_id, cro_urls, cro_source)` proposes up to 25 URLs and a traffic source. The owner sees the URLs and source under **Einstellungen → MCP** and must approve. At approval the existing CRO endpoint validates the latest crawl and starts the job. Use `get_mcp_action_status` to obtain the run ID, then `get_cro_run` to follow its status. The OAuth remote server exposes saved-run reads with `seo:audit:read`; it does not expose action requests.
 
 ### Project actions with browser approval
 
@@ -223,9 +229,9 @@ project with the resource owner. Use a protected directory and atomic updates to
 the file. To revoke access, remove the grant or revoke the token at the issuer.
 The local grant and OAuth scope are intersected. The account must still be active
 and own the project on each tool call. Discovery needs `seo:projects:read`;
-stored crawl summaries and Search Console insights additionally need
-`seo:audit:read` and `seo:performance:read` respectively. The remote catalog
-intentionally starts with these three tools.
+stored crawl summaries and CRO-run reads need `seo:audit:read`; Search Console
+insights need `seo:performance:read`. The remote catalog offers project discovery,
+crawl summaries, CRO-run lists and details, and Search Console insights.
 
 Run `python -m app.mcp_remote` from the backend environment, after installing the
 optional MCP dependency. Configure the existing HTTPS reverse proxy to forward
@@ -258,7 +264,7 @@ observations, URLs and manual entries are untrusted data. Empty results do not i
 | Content | `content_refresh`, `content_gaps`, `content_intelligence`, `content_studio`, `get_saved_content_proposal`; supplied-text analysis | No automatic collection of reference texts, publication or approval |
 | Research | `research`, `research_topic_coverage`, `research_questions`, `research_journeys`, `content_evidence`, `quality_cro`, `research_comparisons`, `research_asset_briefs`, `seo_timeline`, `serp_features`, `research_indexing`, `geo_citations` | Manual records are not independently verified |
 | AI visibility, GEO and authority | `ai_mentions`, `ai_recommendations`, `ai_results`, `ai_source_stability`, `geo_draft`, `directory_evidence` | No live AI browsing or automated external probes |
-| Diagnostics, speed and conversion | `tracking_rendering`, `image_diagnostics`, saved PageSpeed summary, `conversion_trust`, `economic_opportunities` | Live rendering, tracking scans, PageSpeed and provider requests excluded |
+| Diagnostics, speed and conversion | `tracking_rendering`, `image_diagnostics`, saved PageSpeed summary, `conversion_trust`, `list_cro_runs`, `get_cro_run`, `economic_opportunities` | Live rendering, tracking scans, PageSpeed and provider requests excluded |
 | Measures and prioritization | `get_project_priorities`, `list_seo_measures`, `get_measure_snapshots`, URL portfolio tools, `experiments` | Measure changes require approval; source listings have limits |
 | Monitoring, logs and reports | `list_monitor_status`, `website_health`, `get_log_status_totals`, `list_report_snapshots`, `list_project_activity` for project jobs, alerts and PageSpeed history | Raw logs, job results, alert payloads and report export excluded |
 | Analytics providers | `provider_status` | Matomo, GA4 and Clarity overview endpoints make live external requests; they are not called implicitly |

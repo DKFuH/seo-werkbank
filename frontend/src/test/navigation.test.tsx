@@ -14,6 +14,7 @@ describe("Navigation", () => {
   it("finds pages by everyday words", () => {
     expect(searchNav(NAV, "ladezeit").map((item) => item.to)).toEqual(["/pagespeed"]);
     expect(searchNav(NAV, "404").map((item) => item.to)).toEqual(["/logs"]);
+    expect(searchNav(NAV, "cro").map((item) => item.to)).toEqual(["/conversion-trust"]);
   });
 
   it("opens the first hit with Enter", () => {
