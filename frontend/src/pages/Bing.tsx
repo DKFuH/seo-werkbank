@@ -225,6 +225,12 @@ export function BingIntelligence({ siteId }: { siteId: number }) {
     <Card title="Bing Content-Analyse" description="Stichprobe von bis zu fünf URLs mit echten Bing-Query-Daten und letztem Crawl.">
       <Button loading={analysis.isPending} onClick={() => analysis.mutate()}>Analyse starten</Button>
       {analysis.error && <ErrorBox error={analysis.error} />}
+      {!!analysis.data?.cannibalisation?.length && <div className="mt-3 space-y-3"><h3 className="font-medium">Bing-URL-Überschneidungen und Suchintention</h3>
+        <p className="text-xs text-slate-500">Begrenzte Bing-Wochenstichprobe; mehrere URLs belegen keine schädliche Kannibalisierung.</p>
+        {analysis.data.cannibalisation.map((item: any) => <div key={item.query} className="text-sm"><strong>{item.query}</strong> · Intent: {item.search_intent?.intent ?? "unbekannt"} ({item.search_intent?.provider ?? "–"})
+          {item.urls.map((entry: any) => <p key={entry.url} className="break-all text-xs text-slate-500">{entry.url} · {entry.impressions} Impressionen · {entry.clicks} Klicks · Seitentyp: {entry.intent_page_review?.page_type_label ?? "unbekannt"}{entry.intent_page_review?.page_type_source === "manual" ? " (manuell)" : ""}. {entry.intent_page_review?.reason}</p>)}
+        </div>)}
+      </div>}
       {analysis.data && <pre className="max-h-96 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(analysis.data, null, 2)}</pre>}
     </Card>
   </div>;
