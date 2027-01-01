@@ -857,7 +857,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** rel=nofollow bei internen Links entfernen, sofern es keinen besonderen Grund gibt.
-- **Implementierung:** [engine.py](../backend/app/crawler/engine.py#L268)
+- **Implementierung:** [engine.py](../backend/app/crawler/engine.py#L273)
 
 ## Ein interner dofollow-Eingangslink (`one_dofollow_inlink`)
 

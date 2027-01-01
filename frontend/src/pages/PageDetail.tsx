@@ -21,6 +21,7 @@ const AI_TASKS = [
 ] as const;
 
 const missing = (what = "missing") => <Badge tone="amber">{what}</Badge>;
+const placementLabel: Record<string, string> = { nav: "Navigation", footer: "Footer", header: "Header", aside: "Seitenleiste", body: "Inhalt", references: "Quellen", comment: "Kommentare", unknown: "Unbekannt" };
 
 function WithLength({ text, unit = "characters" }: { text: string | null | undefined; unit?: string }) {
   if (!text) return missing();
@@ -45,6 +46,7 @@ function LinkTable({ rows, base, kind }: { rows: any[]; base: string | undefined
   const columns: Column<any>[] = [
     { key: "url", header: kind === "in" ? "Verlinkende Seite" : "Ziel", render: (r) => <div className="max-w-[26rem] truncate"><Url href={r.url} label={shortUrl(r.url, base)} className="!break-normal" /></div> },
     { key: "anchor", header: "Ankertext", render: (r) => <div className="max-w-[16rem] truncate" title={r.anchor ?? undefined}>{r.anchor || <span className="text-slate-400">(leer)</span>}</div> },
+    { key: "placement", header: "Bereich", tooltip: "HTML-Struktur als Hinweis; ältere Crawls haben keine Bereichsdaten.", render: (r) => (r.placements?.length ? r.placements.map((p: string) => placementLabel[p] ?? p).join(", ") : "Nicht erfasst") },
     { key: "flags", header: "Typ", render: (r) => (
       <span className="inline-flex gap-1">
         {kind === "out" && <Badge tone={r.internal ? "blue" : "purple"}>{r.internal ? "internal" : "external"}</Badge>}
