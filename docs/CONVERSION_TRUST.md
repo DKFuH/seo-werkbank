@@ -46,3 +46,11 @@ private customer data, Form submission automation or conversion lift attribution
 UI: `/conversion-trust`; entry forms: `/research`
 API: `GET /api/sites/{site_id}/conversion-trust`, `/api/sites/{site_id}/cro/…` (see [API](API.md))
 All routes check ownership of the selected site.
+
+
+## Context, device focus, optional delayed states and comparable runs
+
+- For each selected URL, optionally set its intended search intent, or use existing locally mapped keywords and stored manual/built-in keyword intent. Unmapped, contradictory, secondary or unresolved intents are not failures. Only clear decision/purchase intent with exclusively informational recognized CTA destinations produces an intent mismatch review hint; this is intentionally conservative and not a measured visitor purpose. No external API or analytics is called for this mapping.
+- Default device focus is neutral. A run can prefer mobile or desktop; the latest completed project run orders findings for that device first, while findings confined to the other device remain available at lower urgency. This is a manual review preference, not inferred traffic or a business value score.
+- Optional dynamic observation waits 10 or 45 seconds after the initial screenshot and samples the visible CTAs; then scrolls once to 50% of the current scrollable document and samples after one second. A site with no scrollable content or redirect gets an unavailable state. This is a bounded sample, not the complete user journey or continuous timer detection. The first screenshot is unchanged. 25 pages at 45 seconds on two viewports may add ~38 minutes. No clicking, consent, typing or form submission; non-GET/HEAD requests are blocked by the CRO browser guard, and existing URL and tracker checks remain active. GET requests and renamed trackers can still have website-defined side effects.
+- Completed runs with the same rule revision compare matching URL, viewport and explicit issue/ok outcomes against the immediately preceding retained completed run. Missing/unknown checks, changed intent source or class, and dynamic states with differing wait settings are excluded. Results show only observed resolved/new findings, never conversion lift. Old runs remain readable but are not compared to the new rule revision.

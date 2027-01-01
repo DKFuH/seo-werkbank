@@ -18,7 +18,10 @@ from ..crawler.viewport_check import VIEWPORTS, ViewportChecker
 from ..db import session_scope
 from ..integrations.matomo import norm_url
 from ..jobs import JobContext, jobs
-from ..models import CroPageResult, CroRun, Page, Site, utcnow
+from ..models import CroPageResult, CroRun, Keyword, Page, QueryIntent, Site, utcnow
+from ..keywords.intent import normalize
+from .query_intents import effective
+from .cro_context import RULE_REVISION, INTENTS, intent_profile, intent_finding, dynamic_findings
 from .cro_rules import evaluate
 from .page_traffic import page_traffic
 
@@ -95,15 +98,45 @@ def _prune(site_id: int) -> None:
         shutil.rmtree(site_folder(site_id) / str(run_id), ignore_errors=True)
 
 
-async def _check_page(checker: ViewportChecker, url: str) -> tuple[dict, dict, dict[str, bytes], str | None]:
+def _page_intents(db: Session, site: Site, urls: list[str], manual: dict) -> dict:
+    # Only existing site-scoped keyword/URL mappings are consulted; no analytics,
+    # no Search Console fetch, no AI or paid provider. Exact URLs or trailing slash
+    # variants only, to avoid accidentally combining different landing pages.
+    variants = {u for url in urls for u in (url, url.rstrip("/"), url.rstrip("/") + "/")}
+    rows = db.scalars(select(Keyword).where(Keyword.site_id == site.id, Keyword.target_url.in_(variants))
+                     .order_by(Keyword.id).limit(5001)).all()
+    if len(rows) > 5000:
+        return {url: intent_profile([], manual.get(url)) for url in urls}
+    keys = sorted({normalize(row.keyword) for row in rows})
+    saved: dict = {}
+    for i in range(0, len(keys), 250):
+        for row in db.scalars(select(QueryIntent).where(QueryIntent.site_id == site.id,
+                            QueryIntent.query_key.in_(keys[i:i + 250]), QueryIntent.provider.in_(("manual", "builtin")))):
+            saved.setdefault(row.query_key, {})[row.provider] = row
+    grouped: dict[str, list[dict]] = {}
+    for row in rows:
+        key = normalize(row.keyword)
+        stored = saved.get(key, {})
+        if "manual" not in stored and row.intent in INTENTS:
+            inferred = {"intent": row.intent, "secondary": []}
+        else:
+            inferred = effective(key, site, stored)
+        grouped.setdefault(row.target_url.rstrip("/"), []).append(inferred)
+    return {url: intent_profile(grouped.get(url.rstrip("/"), []), manual.get(url)) for url in urls}
+
+
+async def _check_page(checker: ViewportChecker, url: str, profile: dict, wait: int = 0) -> tuple[dict, dict, dict[str, bytes], str | None]:
     findings, measurements, shots, errors = {}, {}, {}, {}
     for viewport in VIEWPORTS:
-        result = await checker.check(url, viewport)
+        result = await checker.check(url, viewport, dynamic_wait_seconds=wait) if wait else await checker.check(url, viewport)
         if result.error or result.measurements is None:
             errors[viewport] = result.error or "Seite konnte nicht geprüft werden"
             continue
         measurements[viewport] = result.measurements
         findings[viewport] = evaluate(result.measurements, viewport)
+        findings[viewport].append(intent_finding(profile, result.measurements))
+        if wait:
+            findings[viewport].extend(dynamic_findings(result.measurements.get("dynamic_states", {}), wait))
         if result.screenshot:
             shots[viewport] = result.screenshot
     if len(set(errors.values())) == 1 and len(errors) == len(VIEWPORTS):
@@ -133,6 +166,9 @@ async def _execute(run_id: int, owner_id: int, ctx: JobContext) -> dict:
             raise ValueError("Website nicht gefunden")
         run.status = "running"
         site_id, site_url, urls, source = site.id, site.url, run.config["urls"], run.config["source"]
+        focus = run.config.get("device_focus", "neutral")
+        wait = run.config.get("dynamic_wait_seconds", 0)
+        profiles = _page_intents(db, site, urls, run.config.get("page_intents", {}))
         pages = {p.url: (p.title, p.h1, (p.text or "")[:PAGE_TEXT_CHARS]) for p in db.scalars(
             select(Page).where(Page.crawl_id == run.crawl_id, Page.url.in_(urls)))}
     ctx.update(0.02, "Besucherdaten werden geladen", force=True)
@@ -154,7 +190,7 @@ async def _execute(run_id: int, owner_id: int, ctx: JobContext) -> dict:
             for index, url in enumerate(urls):
                 ctx.update(0.05 + 0.9 * index / len(urls), f"Seite {index + 1} von {len(urls)} wird geprüft", force=True)
                 if await robots_allowed(fetcher, url, robots):
-                    findings, measurements, shots, error = await _check_page(checker, url)
+                    findings, measurements, shots, error = await _check_page(checker, url, profiles[url], wait)
                 else:
                     findings, measurements, shots, error = {}, {}, {}, "Durch robots.txt gesperrt"
                 failed += error is not None
@@ -171,6 +207,7 @@ async def _execute(run_id: int, owner_id: int, ctx: JobContext) -> dict:
         await checker.close()
     _finish(run_id, "completed", summary={
         "pages": len(urls), "pages_with_errors": failed, "source": traffic.source, "metric": traffic.metric,
-        "days": traffic.days, "warnings": traffic.warnings})
+        "days": traffic.days, "warnings": traffic.warnings, "rule_revision": RULE_REVISION,
+        "device_focus": focus, "dynamic_wait_seconds": wait})
     _prune(site_id)
     return {"run_id": run_id, "pages": len(urls)}

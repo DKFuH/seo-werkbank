@@ -16,6 +16,7 @@ from ..jobs import JobContext, jobs
 from ..models import CroPageResult, CroRun, Page, User
 from ..security.auth import current_user, get_site_for
 from ..services import cro_runs
+from ..services.cro_context import compare_findings, RULE_REVISION
 from ..services.page_traffic import Traffic, TrafficSource
 from .deps import latest_crawl
 
@@ -43,6 +44,9 @@ async def _cached_traffic(owner_id: int, site_id: int, site_url: str, source: Tr
 class RunIn(BaseModel):
     urls: list[str] = Field(min_length=1, max_length=MAX_PAGES)
     source: TrafficSource = "auto"
+    device_focus: Literal["neutral", "mobile", "desktop"] = "neutral"
+    dynamic_wait_seconds: Literal[0, 10, 45] = 0
+    page_intents: dict[str, Literal["informational", "commercial", "transactional", "navigational", "unknown"]] = Field(default_factory=dict, max_length=MAX_PAGES)
 
 
 def _run_out(run: CroRun) -> dict:
@@ -95,7 +99,11 @@ async def create_run(site_id: int, body: RunIn, user: User = Depends(current_use
         raise HTTPException(422, f"Nur indexierbare Seiten des letzten Crawls sind prüfbar. Nicht gefunden: {missing[0][:200]}")
     if cro_runs.has_active_run(db, site.id):
         raise HTTPException(409, "Für diese Website läuft bereits ein Seitencheck.")
-    run = CroRun(site_id=site.id, crawl_id=crawl.id, status="queued", config={"urls": urls, "source": body.source})
+    if set(body.page_intents) - set(urls):
+        raise HTTPException(422, "Suchintentionen nur für ausgewählte Seiten angeben.")
+    run = CroRun(site_id=site.id, crawl_id=crawl.id, status="queued", config={
+        "urls": urls, "source": body.source, "device_focus": body.device_focus,
+        "dynamic_wait_seconds": body.dynamic_wait_seconds, "page_intents": body.page_intents})
     owner_id = user.id
 
     async def task(ctx: JobContext) -> dict:
@@ -132,8 +140,18 @@ def get_run(site_id: int, run_id: int, refresh: bool = True, user: User = Depend
         raise HTTPException(404, "Seitencheck nicht gefunden")
     rows = db.scalars(select(CroPageResult).where(CroPageResult.run_id == run.id)).all()
     rows = sorted(rows, key=lambda r: (r.visits is None, -(r.visits or 0), r.id))
-    return {**_run_out(run), "items": [
-        {"id": r.id, "url": r.url, "title": r.title, "visits": r.visits, "findings": r.findings, "error": r.error}
+    previous = None
+    if run.status == "completed" and (run.summary or {}).get("rule_revision") == RULE_REVISION:
+        previous = db.scalar(select(CroRun).where(CroRun.site_id == site.id, CroRun.id < run.id,
+                             CroRun.status == "completed").order_by(CroRun.id.desc()).limit(1))
+        if previous is not None and (previous.summary or {}).get("rule_revision") != RULE_REVISION:
+            previous = None
+    prior_rows = {r.url: r for r in db.scalars(select(CroPageResult).where(CroPageResult.run_id == previous.id))} if previous else {}
+    same_dynamic = previous is not None and (previous.summary or {}).get("dynamic_wait_seconds") == (run.summary or {}).get("dynamic_wait_seconds")
+    return {**_run_out(run), "comparison_run_id": previous.id if previous else None, "items": [
+        {"id": r.id, "url": r.url, "title": r.title, "visits": r.visits, "findings": r.findings, "error": r.error,
+         "comparison": compare_findings(prior_rows[r.url].findings, r.findings, same_dynamic=same_dynamic)
+                       if r.url in prior_rows and not r.error and not prior_rows[r.url].error else None}
         for r in rows]}
 
 
