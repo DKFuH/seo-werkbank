@@ -1,7 +1,7 @@
 """Read-only single-link simulation on one completed crawl graph."""
 from __future__ import annotations
 
-from .link_rank import pagerank
+from .analysis import pagerank
 
 MAX_SIMULATION_PAGES = 2_000
 MAX_SIMULATION_LINKS = 30_000
