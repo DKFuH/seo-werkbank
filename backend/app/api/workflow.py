@@ -40,6 +40,8 @@ class ItemIn(BaseModel):
     priority: int = Field(3, ge=1, le=4)
     due_date: date | None = None
     priority_reason: str = Field("", max_length=2000)
+    estimated_minutes: int | None = Field(None, ge=1, le=60000, strict=True)
+    dependency_notes: str | None = Field(None, max_length=2000)
 
     @model_validator(mode="after")
     def valid_state(self):
@@ -60,6 +62,8 @@ class ItemPatch(BaseModel):
     priority: int | None = Field(None, ge=1, le=4)
     due_date: date | None = None
     priority_reason: str | None = Field(None, max_length=2000)
+    estimated_minutes: int | None = Field(None, ge=1, le=60000, strict=True)
+    dependency_notes: str | None = Field(None, max_length=2000)
 
 
 class SnapshotIn(BaseModel):
@@ -80,6 +84,7 @@ def _item_out(item: SeoWorkItem) -> dict:
             "evidence_url": item.evidence_url, "notes": item.notes, "priority": item.priority,
             "due_date": item.due_date.isoformat() if item.due_date else None,
             "priority_reason": item.priority_reason, "origin": item.origin,
+            "estimated_minutes": item.estimated_minutes, "dependency_notes": item.dependency_notes,
             "created_at": item.created_at.isoformat(), "updated_at": item.updated_at.isoformat()}
 
 

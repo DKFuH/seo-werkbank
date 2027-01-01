@@ -18,6 +18,11 @@ automatisch.
 - Content-Vorgänge brauchen eine Ziel-URL.
 - Ein Status, der nicht zum Typ passt, wird mit `422` abgelehnt.
 - Content-Entwürfe mit getrennter Freigabe hängen an Content-Vorgängen (siehe [Content-Entwürfe](CONTENT_PROPOSALS.md)).
+- Unter „Aufwand und Abhängigkeiten“ können optional Minuten und Freitext zu
+  Voraussetzungen gespeichert werden. Die Angaben sind manuell, verändern
+  weder Status noch Reihenfolge automatisch und erzeugen keine verknüpften
+  Vorgänge. Leere Felder entfernen die jeweiligen Angaben. Migration 0027
+  ergänzt zwei optionale Felder; bestehende Einträge bleiben unverändert.
 
 ## GSC-Vergleichsmessungen (Snapshots)
 
