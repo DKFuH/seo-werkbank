@@ -121,7 +121,8 @@ def evaluate(m: dict[str, Any], viewport: Literal["mobile", "desktop"]) -> list[
                 measured.append({"label": c["label"], "width": width, "height": height})
         small = [c for c in measured if min(c["width"], c["height"]) < MIN_TOUCH_PX]
         compact = [c for c in measured if MIN_TOUCH_PX <= min(c["width"], c["height"]) < COMFORT_TOUCH_PX]
-        examples = lambda items: ", ".join(f'{c["label"]} ({c["width"]:g} × {c["height"]:g} CSS-Pixel)' for c in items[:3])
+        def examples(items):
+            return ", ".join(f'{c["label"]} ({c["width"]:g} × {c["height"]:g} CSS-Pixel)' for c in items[:3])
         detail = "Größenheuristik für sichtbare buttonartige Aktionen; Abstände, Ausnahmen und tatsächliche Trefferflächen werden nicht zertifiziert."
         add("cta_touch_target_small", bool(small) if measured else None,
             "Kleine mobile CTA-Touchfläche", "Gemessene CTA-Touchflächen mindestens 24 Pixel",
