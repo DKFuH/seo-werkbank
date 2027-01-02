@@ -78,7 +78,8 @@ def test_audit_recheck_uses_later_own_crawl_without_closing_work(client, auth):
     result = response.json()
     work = next(row for row in result["active_work"] if row["title"] == "Prüfen")
     assert work["audit_recheck"] == {"baseline_crawl_id": baseline_id, "crawl_id": followup_id,
-                                     "baseline_count": 2, "count": 1, "same_config": False}
+                                     "baseline_count": 2, "count": 1, "same_config": False,
+                                     "config_status": "different", "model_status": "unknown"}
     assert any(row["key"] == f"audit:{followup_id}:http_4xx" for row in result["queue"])
     with session_scope() as db:
         assert db.scalar(select(SeoWorkItem.status).where(SeoWorkItem.site_id == site_id)) == "planned"
@@ -96,11 +97,14 @@ def test_audit_recheck_compares_original_urls_without_assuming_missing_are_fixed
     base = "https://url-recheck.example/"
     now = utcnow()
     with session_scope() as db:
-        first = Crawl(site_id=site_id, status="completed", start_url=base, finished_at=now - timedelta(days=2))
+        first = Crawl(site_id=site_id, status="completed", start_url=base, finished_at=now - timedelta(days=2),
+                      config={"max_urls": 100}, stats={"score_version": 3})
         middle = Crawl(site_id=site_id, status="completed", start_url=base,
-                       started_at=now - timedelta(hours=20), finished_at=now - timedelta(hours=19))
+                       started_at=now - timedelta(hours=20), finished_at=now - timedelta(hours=19),
+                       config={"max_urls": 100}, stats={"score_version": 3})
         later = Crawl(site_id=site_id, status="completed", start_url=base,
-                      started_at=now - timedelta(hours=2), finished_at=now - timedelta(hours=1))
+                      started_at=now - timedelta(hours=2), finished_at=now - timedelta(hours=1),
+                      config={"max_urls": 100}, stats={"score_version": 3})
         db.add_all([first, middle, later])
         db.flush()
         item = SeoWorkItem(site_id=site_id, kind="technical", status="planned", title="Prüfen",
@@ -123,12 +127,13 @@ def test_audit_recheck_compares_original_urls_without_assuming_missing_are_fixed
                     db.add(Issue(crawl_id=later.id, page_id=page.id, url=page.url,
                                  rule_id="http_4xx", severity="critical", category="availability"))
         db.flush()
-        item_id, middle_id = item.id, middle.id
+        item_id, middle_id, first_id = item.id, middle.id, first.id
     result = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth)
     assert result.status_code == 200, result.text
     data = result.json()
     assert data["counts"] == {"reported": 1, "not_reported": 1, "unknown": 2}
     assert data["intermediate_crawl_id"] == middle_id and data["reported_again"] == 1
+    assert data["config_status"] == data["model_status"] == "same"
     assert {row["url"].removeprefix(base): row["status"] for row in data["items"]} == {
         "reported": "reported", "absent": "not_reported", "missing": "unknown", "blocked": "unknown"}
     assert next(row for row in data["items"] if row["url"] == base + "reported")["reported_again"] is True
@@ -142,9 +147,27 @@ def test_audit_recheck_compares_original_urls_without_assuming_missing_are_fixed
     truncated_result = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth).json()
     assert truncated_result["reported_again"] == 0
     with session_scope() as db:
+        middle_page = db.scalar(select(Page).where(Page.crawl_id == middle_id, Page.url == base + "reported"))
+        middle_page.data = {"truncated": False}
         db.get(Crawl, middle_id).config = {"max_urls": 10}
     changed = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth).json()
     assert changed["intermediate_crawl_id"] is None and changed["reported_again"] == 0
+    with session_scope() as db:
+        middle = db.get(Crawl, middle_id)
+        middle.config = {"max_urls": 100}
+        middle.stats = {"score_version": 2}
+        db.get(Crawl, first_id).config = {}
+    unknown = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth).json()
+    assert unknown["config_status"] == "unknown" and unknown["reported_again"] == 0
+    with session_scope() as db:
+        db.get(Crawl, first_id).config = {"max_urls": 100}
+    different_model = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth).json()
+    assert different_model["config_status"] == "same" and different_model["reported_again"] == 0
+    with session_scope() as db:
+        db.get(Crawl, first_id).stats = {}
+        db.get(Crawl, middle_id).stats = {"score_version": 3}
+    unknown_model = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth).json()
+    assert unknown_model["model_status"] == "unknown" and unknown_model["reported_again"] == 0
     client.delete(f"/api/sites/{site_id}", headers=auth)
 
 

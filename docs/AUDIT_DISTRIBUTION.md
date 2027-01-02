@@ -12,13 +12,15 @@ ohne Verzeichnis werden in / zusammengefasst.
 Eine Pfadhäufung ist ein Prüfhinweis, kein Nachweis eines gemeinsamen
 Templates oder einer Ursache. Die Detailansicht des vorhandenen Audits behält
 alle Befunde, die Prioritäten und Maßnahmen-IDs bleiben unverändert. Es werden
-keine Maßnahmen automatisch angelegt oder geschlossen. Aufwand, Abhängigkeiten
-und vergleichbare Nachprüfungen bleiben in #147 offen.
+keine Maßnahmen automatisch angelegt oder geschlossen. Aufwand und Abhängigkeiten
+können manuell dokumentiert werden; gesicherte Regelausführung bleibt in #147 offen.
 
 Bei einer offenen, aus einer Audit-Regel bestätigten Maßnahme zeigt „In Arbeit“
 die Befundzahl derselben Regel im Ursprungscrawl und im jüngsten abgeschlossenen
 eigenen Crawl, sofern dieser nach Erstellung der Maßnahme gestartet wurde.
-Unterschiedliche Einstellungen werden markiert. Gezählt werden alle Befunde
+Unterschiedliche oder fehlende Einstellungen und Bewertungsmodelle werden getrennt
+markiert. Leere oder fehlende Konfigurationen gelten als unbekannt, nicht als gleich.
+Gezählt werden alle Befunde
 der Regel, nicht dieselben URLs. Crawl-Abdeckung und Regelversion können sich
 ändern; ein Rückgang oder null Befunde belegt keine Behebung. Es werden keine
 Maßnahmen automatisch geschlossen. Wettbewerber-Crawls werden ausgeschlossen.
@@ -32,10 +34,12 @@ Seiten gelten als unbekannt. Eine fehlende Meldung belegt keine Behebung: Regeln
 Crawl-Einstellungen und Abdeckung können abweichen. Die Maßnahme bleibt unverändert.
 
 Falls ein weiterer abgeschlossener eigener Crawl nach Maßnahmenanlage und vor
-Beginn des aktuellen Crawls liegt und alle drei Einstellungen übereinstimmen,
+Beginn des aktuellen Crawls liegt und alle drei dokumentierten Einstellungen sowie
+Bewertungsmodell-Versionen übereinstimmen,
 markiert der Vergleich ursprünglich betroffene URLs, für die die Regel im
 Zwischencrawl nicht und im aktuellen Crawl wieder gemeldet wurde. Dafür muss
 der Zwischencrawl eine erfolgreiche, indexierbare und nicht gekürzte HTML-Seite
 enthalten. Eine fehlende Meldung beweist nicht, dass die Regel ausgeführt wurde;
-Regelversionen werden nicht gespeichert. Der Hinweis ist keine gesicherte Regression.
+Regelversionen werden nicht gespeichert; gleiche Bewertungsmodell-Versionen belegen
+keine unveränderte Regelausführung. Der Hinweis ist keine gesicherte Regression.
 
