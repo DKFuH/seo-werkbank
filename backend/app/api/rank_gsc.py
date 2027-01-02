@@ -85,7 +85,8 @@ def _track(db: Session, site_id: int, text: str, **fields) -> Keyword:
 
 
 
-def _enrich_intent_page_review(db: Session, site_id: int, rows: list[dict], device: str) -> None:
+def _enrich_intent_page_review(db: Session, site_id: int, rows: list[dict], device: str,
+                               *, source: str = "google_query_page_all_devices") -> None:
     """Only join exact observed URL pairs with the latest completed first-party crawl."""
     if device != "all":
         # best_urls uses query_page rows across all devices, not device-specific pairs.
@@ -113,7 +114,7 @@ def _enrich_intent_page_review(db: Session, site_id: int, rows: list[dict], devi
         row["intent_page_review"] = {**review, "crawl_date": crawl.finished_at.isoformat() if crawl and crawl.finished_at else None,
                                      "page_type_evidence": hint.get("evidence", []) if hint else [],
                                      "page_type_source": hint.get("source") if hint else None,
-                                     "source": "google_query_page_all_devices"}
+                                     "source": source}
 
 @router.get("/sites/{site_id}/rank-gsc/portfolio")
 def portfolio(site_id: int, days: int = 28, device: Device = "all", label: str | None = Query(None, max_length=40),

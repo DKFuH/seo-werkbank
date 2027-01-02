@@ -10,6 +10,8 @@ Sources: https://learn.microsoft.com/en-us/bingwebmaster/ and https://learn.micr
 - Explicit provider and retrieval timestamp; no invented or merged Google/Bing metrics.
 - Immutable provider snapshots (migration `0015`), tenant-scoped history, UI and read-only MCP access.
 - Bounded content analysis from real page-query observations. Incomplete weekly series cannot produce temporal signals.
+- On explicit Bing analysis, URL-overlap results include locally stored or built-in search intent and page-type review
+  for exact observed URLs. Bing weekly evidence remains separate from Google; the hint does not establish harmful overlap.
 - Mock transport, signature, normalization, migration, API tenant-boundary, persistence, MCP and frontend regression tests.
 - Provider error bodies are not exposed because they can echo credential-bearing URLs.
 - The shared Search Performance view compares stored Google observations with the latest saved Bing

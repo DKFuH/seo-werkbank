@@ -11,12 +11,14 @@ from sqlalchemy.orm import Session, undefer
 from ..db import get_db, session_scope
 from ..integrations import bing
 from ..jobs import JobContext, JobLimitError, jobs
+from ..keywords.intent import normalize
 from ..models import Crawl, Page, SearchProviderSnapshot, Site, User
 from ..security.auth import current_user, get_site_for
 from ..security.ssrf import UnsafeURLError
-from ..services import bing_history
+from ..services import bing_history, query_intents
 from ..services.bing_content import analyze_sample, normalize_page_queries
 from ..services.settings_store import get_setting
+from .rank_gsc import _enrich_intent_page_review
 
 BingOperation = Literal[
     "traffic", "queries", "pages", "query_pages", "url_info", "sitemaps",
@@ -125,6 +127,19 @@ async def bing_content_analysis(
                      "headings": (p.data or {}).get("headings") or [],
                      "text": p.text or "", "description": p.meta_description} for p in pages]
         result = analyze_sample(rows, metadata, weeks=weeks)
+        overlaps = result.get("cannibalisation") or []
+        if overlaps:
+            stored = query_intents.observations(db, site.id)
+            reviews = []
+            for overlap in overlaps:
+                key = normalize(overlap["query"])
+                overlap["search_intent"] = query_intents.effective(key, site, stored.get(key, {}))
+                for entry in overlap["urls"]:
+                    reviews.append({"best_url": entry["url"], "impressions": entry["impressions"],
+                                    "search_intent": overlap["search_intent"], "entry": entry})
+            _enrich_intent_page_review(db, site.id, reviews, "all", source="bing_page_queries_weekly")
+            for item in reviews:
+                item["entry"]["intent_page_review"] = item["intent_page_review"]
         return {**result, "sampled_pages": targets, "available_pages": len(totals),
                 "crawl_id": crawls[0].id}
     except (bing.BingError, ValueError, TypeError) as exc:
