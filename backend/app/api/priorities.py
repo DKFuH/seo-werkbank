@@ -10,9 +10,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
+from ..keywords.intent import normalize
 from ..models import Crawl, Issue, Page, PriorityDecision, SeoWorkItem, UrlPortfolioRow, User, utcnow
 from ..security.auth import current_user, get_site_for
+from ..services import query_intents
 from ..services.priority_center import active_work, candidate_fingerprint, collect_candidates, rank_candidates, suggested_due_date
+from .rank_gsc import _enrich_intent_page_review
 
 router = APIRouter(tags=["priority-center"])
 
@@ -110,6 +113,18 @@ def priorities(site_id: int, include_hidden: bool = Query(False), user: User = D
                db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
     ranked = rank_candidates(collect_candidates(db, site))
+    ranking = [item for item in ranked["queue"] if item.get("ranking")]
+    if ranking:
+        stored = query_intents.observations(db, site.id)
+        reviews = []
+        for item in ranking:
+            key = normalize(item["ranking"]["query"])
+            reviews.append({"best_url": item.get("target_url"), "impressions": item["ranking"]["impressions"],
+                            "search_intent": query_intents.effective(key, site, stored.get(key, {}))})
+        _enrich_intent_page_review(db, site.id, reviews, "all")
+        for item, review in zip(ranking, reviews, strict=True):
+            item["search_intent"] = review["search_intent"]
+            item["intent_page_review"] = review["intent_page_review"]
     decisions = {(row.candidate_id, row.fingerprint): row for row in db.scalars(select(PriorityDecision).where(
         PriorityDecision.site_id == site.id))}
     now = utcnow()
