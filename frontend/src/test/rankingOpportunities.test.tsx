@@ -12,7 +12,7 @@ vi.mock("../lib/api", () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 describe("Ranking-Chancen", () => {
   it("lädt URL-Nachprüfung erst auf Klick und zeigt unbekannte Seiten", async () => {
     vi.mocked(api.get).mockImplementation(async (path: string) => path.includes("audit-recheck/5")
-      ? { available: true, sampled: 2, truncated: false, same_config: true,
+      ? { available: true, sampled: 2, truncated: false, same_config: false, config_status: "unknown", model_status: "different",
           counts: { reported: 0, not_reported: 1, unknown: 1 },
           items: [{ url: "https://example.de/weg", status: "unknown" }] }
       : { recommended: null, queue: [], ranking_opportunities: [], prerequisites: [], hidden: [], counts: {},
@@ -23,6 +23,7 @@ describe("Ranking-Chancen", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Ursprüngliche URLs nachprüfen" }));
     expect(await screen.findByText(/nicht auswertbar: 1/i)).toBeInTheDocument();
     expect(screen.getByText(/Nicht erneut gemeldet bedeutet nicht automatisch behoben/)).toBeInTheDocument();
+    expect(screen.getByText(/Crawl-Einstellungen sind nicht sicher vergleichbar/)).toHaveTextContent("Bewertungsmodelle unterscheiden sich");
     expect(api.get).toHaveBeenCalledWith("/sites/1/priorities/audit-recheck/5");
     client.clear();
   });
@@ -31,12 +32,13 @@ describe("Ranking-Chancen", () => {
     vi.mocked(api.get).mockResolvedValue({ recommended: null, queue: [], ranking_opportunities: [],
       prerequisites: [], hidden: [], counts: {}, method: { note: "Regelbasiert" }, active_work: [
         { id: 5, title: "Audit prüfen", status: "planned", priority: 2, due_date: null,
-          audit_recheck: { baseline_crawl_id: 1, crawl_id: 2, baseline_count: 3, count: 0, same_config: false } },
+          audit_recheck: { baseline_crawl_id: 1, crawl_id: 2, baseline_count: 3, count: 0, same_config: false, config_status: "different", model_status: "unknown" } },
       ] });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter><PriorityCenter /></MemoryRouter></QueryClientProvider>);
     const review = await screen.findByText(/3 Befunde in Crawl #1, 0 in Crawl #2/);
     expect(review).toHaveTextContent("Crawl-Einstellungen unterscheiden sich");
+    expect(review).toHaveTextContent("Bewertungsmodell unbekannt");
     expect(review).toHaveTextContent("kein Nachweis einer Behebung");
     client.clear();
   });

@@ -372,6 +372,16 @@ def collect_candidates(db: Session, site: Site) -> list[dict[str, Any]]:
     return (candidates[:65] + ranking)[:80] + _cro_candidates(db, site)
 
 
+def audit_comparability(a: Crawl, b: Crawl) -> dict:
+    configs = (a.config, b.config)
+    config_status = ("unknown" if any(not isinstance(c, dict) or not c for c in configs) else
+                     "same" if configs[0] == configs[1] else "different")
+    versions = ((a.stats or {}).get("score_version"), (b.stats or {}).get("score_version"))
+    model_status = ("unknown" if any(type(v) is not int or v < 1 for v in versions) else
+                    "same" if versions[0] == versions[1] else "different")
+    return {"same_config": config_status == "same", "config_status": config_status, "model_status": model_status}
+
+
 def active_work(db: Session, site_id: int) -> list[dict[str, Any]]:
     done = ("published", "measured", "received", "verified", "lost", "completed", "actioned", "dismissed")
     rows = list(db.scalars(select(SeoWorkItem).where(SeoWorkItem.site_id == site_id,
@@ -402,7 +412,7 @@ def active_work(db: Session, site_id: int) -> list[dict[str, Any]]:
         rule = origin[1]
         return {"baseline_crawl_id": baseline.id, "crawl_id": latest.id,
                 "baseline_count": counts.get((baseline.id, rule), 0), "count": counts.get((latest.id, rule), 0),
-                "same_config": baseline.config == latest.config}
+                **audit_comparability(baseline, latest)}
 
     return [{"id": row.id, "title": row.title, "kind": row.kind, "status": row.status,
              "priority": row.priority, "due_date": row.due_date.isoformat() if row.due_date else None,

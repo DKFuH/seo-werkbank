@@ -20,8 +20,9 @@ type Candidate = {
   intent_page_review?: { reason: string; page_type_label?: string | null; page_type_source?: string | null; crawl_date?: string | null };
   ranking?: { query: string; position: number; impressions: number; clicks: number; start_date: string | null; end_date: string | null; source: string; crawl_found: boolean; audit_rule?: string | null; notes: string[] };
 };
+type Comparability = { same_config?: boolean; config_status?: "same" | "different" | "unknown"; model_status?: "same" | "different" | "unknown" };
 type Work = { id: number; title: string; kind: string; status: string; priority: number; due_date: string | null; priority_reason: string; estimated_minutes?: number | null; dependency_notes?: string | null;
-  audit_recheck?: { baseline_crawl_id: number; crawl_id: number; baseline_count: number; count: number; same_config: boolean } | null };
+  audit_recheck?: { baseline_crawl_id: number; crawl_id: number; baseline_count: number; count: number } & Comparability | null };
 type Result = {
   generated_at: string; recommended: Candidate | null; queue: Candidate[]; prerequisites: Candidate[];
   ranking_opportunities: Candidate[]; active_work: Work[]; hidden: Candidate[]; counts: Record<string, number>; method: { note: string };
@@ -32,10 +33,18 @@ const urgencyTone: Record<Urgency, string> = { now: "red", high: "orange", week:
 const confidenceLabel: Record<string, string> = { measured: "gemessen", derived: "abgeleitet", manual: "manuell", missing: "fehlt" };
 const effortLabel: Record<string, string> = { small: "klein", medium: "mittel", large: "groß" };
 
-type AuditRecheck = { available: boolean; reason?: string; same_config?: boolean; sampled?: number; truncated?: boolean;
+type AuditRecheck = Comparability & { available: boolean; reason?: string; sampled?: number; truncated?: boolean;
   intermediate_crawl_id?: number | null; reported_again?: number;
   counts?: { reported: number; not_reported: number; unknown: number };
   items?: { url: string; status: "reported" | "not_reported" | "unknown"; reported_again?: boolean }[] };
+
+function comparisonNote(data: Comparability): string {
+  const config = data.config_status === "different" ? "Crawl-Einstellungen unterscheiden sich. " :
+    data.config_status === "unknown" || (!data.config_status && !data.same_config) ? "Crawl-Einstellungen sind nicht sicher vergleichbar. " : "";
+  const model = data.model_status === "different" ? "Bewertungsmodelle unterscheiden sich. " :
+    data.model_status === "unknown" ? "Bewertungsmodell unbekannt. " : "";
+  return config + model;
+}
 
 function AuditRecheckDetails({ siteId, itemId }: { siteId: number; itemId: number }) {
   const q = useQuery<AuditRecheck>({ queryKey: ["audit-recheck", siteId, itemId], enabled: false,
@@ -46,7 +55,7 @@ function AuditRecheckDetails({ siteId, itemId }: { siteId: number; itemId: numbe
     {q.data && (q.data.available ? <div className="mt-2 text-xs text-slate-500">
       <p>Stichprobe: {q.data.sampled} URLs{q.data.truncated ? " (auf 500 begrenzt)" : ""}. Erneut gemeldet: {q.data.counts?.reported}; nicht erneut gemeldet: {q.data.counts?.not_reported}; nicht auswertbar: {q.data.counts?.unknown}.</p>
       {q.data.intermediate_crawl_id && <p>Nach zwischenzeitlich fehlender Meldung in Crawl #{q.data.intermediate_crawl_id} wieder gemeldet: {q.data.reported_again}. Unterschiedliche Regelversionen können das Ergebnis beeinflussen.</p>}
-      <p>{q.data.same_config ? "" : "Crawl-Einstellungen unterscheiden sich. "}Nicht erneut gemeldet bedeutet nicht automatisch behoben. Websiteweite Befunde sind hier nicht enthalten.</p>
+      <p>{comparisonNote(q.data)}Nicht erneut gemeldet bedeutet nicht automatisch behoben. Websiteweite Befunde sind hier nicht enthalten.</p>
       <ul>{q.data.items?.map((row) => <li key={row.url}>{row.reported_again ? "Nach Zwischenprüfung wieder gemeldet" : labels[row.status]}: <Url href={row.url} /></li>)}</ul>
       {(q.data.sampled ?? 0) > 20 && <p>Erste 20 URLs angezeigt.</p>}
     </div> : <p className="mt-2 text-xs text-slate-500">{q.data.reason}</p>)}
@@ -191,7 +200,7 @@ export default function PriorityCenter() {
           {query.data.active_work.map((work) => <li key={work.id} className="flex flex-wrap items-center gap-3 py-2"><Badge tone={work.priority <= 2 ? "orange" : "gray"}>P{work.priority}</Badge>
             <div className="min-w-0 flex-1"><Link to="/seo-work" className="font-medium text-brand-700 hover:underline dark:text-brand-300">{work.title}</Link><p className="text-xs text-slate-500">{titleCase(work.status)}{work.due_date ? ` · fällig ${fmtDate(work.due_date)}` : ""}</p>
               {(work.estimated_minutes || work.dependency_notes) && <p className="text-xs text-slate-500">{work.estimated_minutes ? `Aufwand: ${work.estimated_minutes} Min.` : ""}{work.estimated_minutes && work.dependency_notes ? " · " : ""}{work.dependency_notes ? `Abhängigkeiten: ${work.dependency_notes}` : ""}</p>}
-              {work.audit_recheck && <><p className="text-xs text-slate-500">Audit-Regel: {work.audit_recheck.baseline_count} Befunde in Crawl #{work.audit_recheck.baseline_crawl_id}, {work.audit_recheck.count} in Crawl #{work.audit_recheck.crawl_id}. {work.audit_recheck.same_config ? "" : "Crawl-Einstellungen unterscheiden sich. "}Abdeckung und Regeln können abweichen; kein Nachweis einer Behebung.</p>
+              {work.audit_recheck && <><p className="text-xs text-slate-500">Audit-Regel: {work.audit_recheck.baseline_count} Befunde in Crawl #{work.audit_recheck.baseline_crawl_id}, {work.audit_recheck.count} in Crawl #{work.audit_recheck.crawl_id}. {comparisonNote(work.audit_recheck)}Abdeckung und Regeln können abweichen; kein Nachweis einer Behebung.</p>
                 <AuditRecheckDetails siteId={site!.id} itemId={work.id} /></>}</div>
           </li>)}
         </ul></Card>}

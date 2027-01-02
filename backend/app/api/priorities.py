@@ -14,7 +14,14 @@ from ..keywords.intent import normalize
 from ..models import Crawl, Issue, Page, PriorityDecision, SeoWorkItem, UrlPortfolioRow, User, utcnow
 from ..security.auth import current_user, get_site_for
 from ..services import query_intents
-from ..services.priority_center import active_work, candidate_fingerprint, collect_candidates, rank_candidates, suggested_due_date
+from ..services.priority_center import (
+    active_work,
+    audit_comparability,
+    candidate_fingerprint,
+    collect_candidates,
+    rank_candidates,
+    suggested_due_date,
+)
 from .rank_gsc import _enrich_intent_page_review
 
 router = APIRouter(tags=["priority-center"])
@@ -48,8 +55,12 @@ def audit_recheck(site_id: int, item_id: int, user: User = Depends(current_user)
         Crawl.site_id == site.id, Crawl.competitor_id.is_(None), Crawl.status == "completed",
         Crawl.id != latest.id, Crawl.started_at > item.created_at, Crawl.finished_at <= latest.started_at,
     ).order_by(Crawl.finished_at.desc(), Crawl.id.desc()).limit(1))
-    if intermediate and not (baseline.config == intermediate.config == latest.config):
-        intermediate = None
+    comparison = audit_comparability(baseline, latest)
+    if intermediate:
+        middle_comparison = audit_comparability(baseline, intermediate)
+        if (comparison["config_status"] != "same" or comparison["model_status"] != "same"
+                or middle_comparison["config_status"] != "same" or middle_comparison["model_status"] != "same"):
+            intermediate = None
     intermediate_observed: set[str] = set()
     intermediate_flagged: set[str] = set()
     for start in range(0, len(urls), 200):
@@ -72,7 +83,7 @@ def audit_recheck(site_id: int, item_id: int, user: User = Depends(current_user)
              for url in urls]
     return {"available": True, "baseline_crawl_id": baseline.id, "crawl_id": latest.id,
             "intermediate_crawl_id": intermediate.id if intermediate else None,
-            "same_config": baseline.config == latest.config, "sampled": len(items), "truncated": truncated,
+            **comparison, "sampled": len(items), "truncated": truncated,
             "reported_again": sum(item["reported_again"] for item in items),
             "counts": {status: sum(item["status"] == status for item in items)
                        for status in ("reported", "not_reported", "unknown")}, "items": items[:20]}
