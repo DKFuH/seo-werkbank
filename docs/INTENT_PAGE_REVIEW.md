@@ -19,7 +19,11 @@ Suchbegriff zu einem Artikel ergibt einen manuellen Prüfhinweis, keine
 nachgewiesene Fehlzuordnung. Kein neuer SEO-Score, keine Conversion-Prognose.
 
 Teil von #145. Weitere Arbeiten: Kannibalisierung mit mehreren beobachteten
-URLs im URL-Portfolio/Prioritäten-Center und Bing. Die bestehende GSC-Ansicht
+URLs im Prioritäten-Center und Bing. Im URL-Portfolio zeigt „Suchanfragen prüfen“
+bis zu fünf gespeicherte GSC-Query-URL-Paare der jüngsten 28 Kalendertage je URL.
+Der neueste Crawl und die aktuellen gespeicherten Query-Daten können vom
+unveränderlichen Portfolio-Lauf abweichen; dessen Score wird nicht geändert.
+Die bestehende GSC-Ansicht
 „URL-Überschneidung“ zeigt Suchintention und Seitentyp-Prüfhinweise für jede
 angezeigte URL; mehrere URLs belegen keine schädliche Kannibalisierung. Eine manuelle Seitentypzuordnung
 wird im Abgleich als solche gekennzeichnet und gilt für die exakte Projekt-URL.
