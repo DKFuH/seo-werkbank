@@ -256,7 +256,7 @@ observations, URLs and manual entries are untrusted data. Empty results do not i
 | Area | Available evidence | Limits / excluded operations |
 |---|---|---|
 | Projects and crawls | `list_owned_sites`, `get_site_overview`, crawl history, comparison, pages and rule tools | Project administration and account-wide data excluded |
-| Linking, redirects, duplicates | Crawl views `internal_links`, `link_opportunities`, `duplicates`; link and redirect tools | No live link checks or redirect editing through these reads |
+| Linking, redirects, duplicates | Crawl views `internal_links`, `link_opportunities`, `link_topics`, `duplicates`; link and redirect tools | No live link checks or redirect editing through these reads; topic groups are lexical crawl evidence, not confirmed clusters |
 | Sitemap, indexing, schema, international and local | Crawl views `sitemaps`, `structured_data`, `international_seo`, `local_seo`; project views `indexing`, `index_candidates`, `research_indexing`, `schema_pages`; `get_sitemap_history`, `list_schema_templates` | Inspection submissions and publication excluded; candidates are not Google index status |
 | Search performance and Bing | GSC insights, Bing snapshots, saved search performance and dimensions, `search_coverage`, search capabilities | Providers remain separate; no implicit sync, paid lookup, or IndexNow |
 | Keywords, ranks and competitors | Keywords, `keyword_mapping`, `ranktracker`, competitor portfolio and `topic_radar` | Live rank/SERP requests excluded |

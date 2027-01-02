@@ -13,7 +13,7 @@ import { useSite } from "../lib/context";
 import { fmtInt, fmtNum, shortUrl } from "../lib/format";
 import { createSimulation, prTemperature, type Simulation, TEMPERATURE_STOPS } from "../lib/forceLayout";
 
-type TabId = "overview" | "top" | "weak" | "orphans" | "anchors" | "opportunities" | "pagination" | "graph";
+type TabId = "overview" | "top" | "weak" | "orphans" | "anchors" | "opportunities" | "topics" | "pagination" | "graph";
 
 const INLINK_ORDER = ["0", "1", "2-5", "6-20", "21+"];
 const tooltipStyle = { background: "#0f172a", border: "none", borderRadius: 8, color: "#f8fafc", fontSize: 12 } as const;
@@ -549,6 +549,24 @@ function ContextualLinkOpportunities({ crawlId, base }: { crawlId: number; base?
   </div>;
 }
 
+function LinkTopics({ crawlId, base }: { crawlId: number; base?: string }) {
+  const q = useQuery({ queryKey: ["link-topic-groups", crawlId], queryFn: () => api.get(`/crawls/${crawlId}/link-topic-groups`) });
+  if (q.isLoading) return <Spinner label="Themenkandidaten werden geprüft…" />;
+  if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
+  const d = q.data;
+  return <div className="space-y-4">
+    <p className="text-sm text-slate-500">{d.method} Untersucht: {fmtInt(d.analyzed_pages)} von {fmtInt(d.eligible_rows)} Seiten{d.truncated ? " (begrenzt)" : ""}; {fmtInt(d.total_groups)} Gruppen, höchstens 20 angezeigt.</p>
+    {!d.groups.length && <EmptyState title="Keine Themenkandidaten" description="Im Crawl wurden keine passenden wiederkehrenden Wortpaare gefunden." />}
+    {d.groups.map((group: any) => <div key={group.term} className="rounded border border-slate-200 p-3 dark:border-slate-700">
+      <h3 className="font-medium">{group.term} <span className="text-xs text-slate-500">({fmtInt(group.observed_pages)} Seiten; bis zu 10 Beispiele)</span></h3>
+      <p className="text-sm">Mögliche zentrale Seite: <Url href={group.candidate_url} label={shortUrl(group.candidate_url, base)} /></p>
+      <ul className="mt-2 space-y-1 text-sm">{group.examples.filter((p: any) => p.link_to_candidate !== null).map((p: any) => <li key={p.url}>
+        <Url href={p.url} label={shortUrl(p.url, base)} /> · {p.link_to_candidate ? "Link erfasst" : "Kein Link erfasst"}
+      </li>)}</ul>
+    </div>)}
+  </div>;
+}
+
 /* ------------------------------------------------------------------ page */
 export default function InternalLinks() {
   const { site, crawlId } = useSite();
@@ -608,6 +626,7 @@ export default function InternalLinks() {
         { id: "orphans", label: "Verwaist", count: (d.orphans ?? []).length },
         { id: "anchors", label: "Ankertexte", count: anchors.length },
         { id: "opportunities", label: "Linkchancen" },
+        { id: "topics", label: "Themenkandidaten" },
         { id: "pagination", label: "Paginierung" },
         { id: "graph", label: "Linkgraph" },
       ]} />
@@ -654,6 +673,7 @@ export default function InternalLinks() {
           <ContextualLinkOpportunities crawlId={crawlId} base={base} />
         </Card>
       )}
+      {tab === "topics" && <Card title="Themenkandidaten und interne Links"><LinkTopics crawlId={crawlId} base={base} /></Card>}
       {tab === "pagination" && site && <PaginationPanel siteId={site.id} />}
       {tab === "graph" && (
         <Card title="Linkgraph" description="Interaktives Netz der internen Verlinkung: Farbe zeigt den internen PageRank als Temperatur (blau = schwach, rot = stark). Alternativ radial nach Crawltiefe.">
