@@ -20,8 +20,10 @@ Der Intent-Abgleich verwendet die manuelle Zuordnung nur bei einer erfolgreichen
 nicht gesperrten HTML-Beobachtung im neuesten eigenen Crawl. Wettbewerber-Seiten
 können nicht korrigiert werden. Für bestehende Installationen legt Migration 0025
 eine neue Tabelle an; alte Daten und Scores bleiben unverändert.
-Für die bestehende Regel „Wenig Inhalt“ zeigt der Seitenbericht eine je nach
-Seitentyp formulierte Prüffrage. Bei unbekanntem Typ bleibt die Relevanz offen.
+Für die bestehenden Regeln „Wenig Inhalt“ und „Keine strukturierten Daten“ zeigt
+der Seitenbericht je nach Seitentyp formulierte Prüffragen. Schema-Beispiele
+müssen zum sichtbaren Inhalt passen und garantieren keine Rich Results. Bei
+unbekanntem Typ bleibt die passende Einordnung offen.
 Es wird kein Befund abgeschaltet und kein Score neu berechnet. Andere Regeln und
 eine gemeinsame Portfolio-Klassifizierung bleiben Folgeschritte in #148.
 

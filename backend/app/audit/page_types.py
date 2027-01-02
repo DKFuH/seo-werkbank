@@ -54,6 +54,22 @@ def apply_page_type_override(hint: dict, page_type: str | None) -> dict:
 
 def rule_context(rule_id: str, page_type: str) -> str | None:
     """Offer a review question, never disable findings or alter their score."""
+    if rule_id == "schema_none":
+        examples = {
+            "article": "Article für einen redaktionellen Beitrag",
+            "product": "Product für ein tatsächlich beschriebenes Produkt",
+            "listing": "CollectionPage für eine Übersicht",
+            "service": "Service für eine tatsächlich beschriebene Leistung",
+            "location": "LocalBusiness für einen tatsächlich beschriebenen Standort",
+            "home": "WebSite oder Organization für die Website beziehungsweise Organisation",
+            "landing": "WebPage für die Seite und gegebenenfalls ihren konkreten Inhalt",
+            "utility": "WebPage für die Funktionsseite",
+        }
+        example = examples.get(page_type)
+        if example:
+            return (f"Prüfen, ob {example} zum sichtbaren Inhalt passt. "
+                    "Strukturierte Daten sind keine Garantie für Rich Results.")
+        return "Seitentyp unklar: Passende strukturierte Daten anhand des sichtbaren Inhalts manuell prüfen."
     if rule_id != "thin_content":
         return None
     if page_type == "article":
