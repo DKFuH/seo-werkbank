@@ -35,8 +35,9 @@ const effortLabel: Record<string, string> = { small: "klein", medium: "mittel", 
 
 type AuditRecheck = Comparability & { available: boolean; reason?: string; sampled?: number; truncated?: boolean;
   intermediate_crawl_id?: number | null; reported_again?: number;
+  evidence_field?: "title" | "meta_description" | "h1" | null;
   counts?: { reported: number; not_reported: number; unknown: number };
-  items?: { url: string; status: "reported" | "not_reported" | "unknown"; reported_again?: boolean }[] };
+  items?: { url: string; status: "reported" | "not_reported" | "unknown"; reported_again?: boolean; direct_observation?: "present" | "absent" | "unknown" | null }[] };
 
 function comparisonNote(data: Comparability): string {
   const config = data.config_status === "different" ? "Crawl-Einstellungen unterscheiden sich. " :
@@ -50,13 +51,17 @@ function AuditRecheckDetails({ siteId, itemId }: { siteId: number; itemId: numbe
   const q = useQuery<AuditRecheck>({ queryKey: ["audit-recheck", siteId, itemId], enabled: false,
     queryFn: () => api.get(`/sites/${siteId}/priorities/audit-recheck/${itemId}`) });
   const labels = { reported: "Erneut gemeldet", not_reported: "Nicht erneut gemeldet", unknown: "Nicht auswertbar" };
+  const fields = { title: "Title", meta_description: "Meta-Description", h1: "H1" };
+  const observations = { present: "nicht leer erfasst", absent: "kein Wert erfasst", unknown: "nicht sicher auswertbar" };
   return <div className="mt-2"><Button size="sm" loading={q.isFetching} onClick={() => void q.refetch()}>Ursprüngliche URLs nachprüfen</Button>
     {q.error && <ErrorBox error={q.error} />}
     {q.data && (q.data.available ? <div className="mt-2 text-xs text-slate-500">
       <p>Stichprobe: {q.data.sampled} URLs{q.data.truncated ? " (auf 500 begrenzt)" : ""}. Erneut gemeldet: {q.data.counts?.reported}; nicht erneut gemeldet: {q.data.counts?.not_reported}; nicht auswertbar: {q.data.counts?.unknown}.</p>
       {q.data.intermediate_crawl_id && <p>Nach zwischenzeitlich fehlender Meldung in Crawl #{q.data.intermediate_crawl_id} wieder gemeldet: {q.data.reported_again}. Unterschiedliche Regelversionen können das Ergebnis beeinflussen.</p>}
       <p>{comparisonNote(q.data)}Nicht erneut gemeldet bedeutet nicht automatisch behoben. Websiteweite Befunde sind hier nicht enthalten.</p>
-      <ul>{q.data.items?.map((row) => <li key={row.url}>{row.reported_again ? "Nach Zwischenprüfung wieder gemeldet" : labels[row.status]}: <Url href={row.url} /></li>)}</ul>
+      <ul>{q.data.items?.map((row) => <li key={row.url}>{row.reported_again ? "Nach Zwischenprüfung wieder gemeldet" : labels[row.status]}: <Url href={row.url} />
+        {q.data?.evidence_field && row.direct_observation && <> · {fields[q.data.evidence_field]}: {observations[row.direct_observation]}</>}</li>)}</ul>
+      {q.data.evidence_field && <p>Direktbeleg nur aus erfolgreichem, indexierbarem und ungekürztem HTML; er bestätigt keine Regelausführung oder Behebung.</p>}
       {(q.data.sampled ?? 0) > 20 && <p>Erste 20 URLs angezeigt.</p>}
     </div> : <p className="mt-2 text-xs text-slate-500">{q.data.reason}</p>)}
   </div>;

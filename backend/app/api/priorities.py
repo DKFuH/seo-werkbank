@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -63,6 +63,8 @@ def audit_recheck(site_id: int, item_id: int, user: User = Depends(current_user)
             intermediate = None
     intermediate_observed: set[str] = set()
     intermediate_flagged: set[str] = set()
+    evidence_field = {"title_missing": "title", "description_missing": "meta_description", "h1_missing": "h1"}.get(rule)
+    evidence: dict[str, str] = {}
     for start in range(0, len(urls), 200):
         chunk = urls[start:start + 200]
         observed.update(db.scalars(select(Page.url).where(Page.crawl_id == latest.id, Page.url.in_(chunk),
@@ -70,6 +72,19 @@ def audit_recheck(site_id: int, item_id: int, user: User = Depends(current_user)
                         Page.blocked_by_robots.is_(False))))
         flagged.update(db.scalars(select(Issue.url).where(Issue.crawl_id == latest.id, Issue.rule_id == rule,
                        Issue.page_id.is_not(None), Issue.url.in_(chunk))))
+        if evidence_field:
+            value = getattr(Page, evidence_field)
+            rows = db.execute(select(Page.url, Page.is_html, Page.status_code, Page.error, Page.blocked_by_robots,
+                                     Page.indexable, Page.data["truncated"].as_boolean(),
+                                     (func.length(func.trim(func.coalesce(value, ""))) > 0))
+                              .where(Page.crawl_id == latest.id, Page.url.in_(chunk)).limit(1001)).all()
+            # A duplicate URL or oversized result cannot establish an unambiguous observation.
+            if len(rows) <= 1000:
+                for url, html, status, error, blocked, indexable, body_truncated, present in rows:
+                    state = "present" if present else "absent"
+                    if not (html and status == 200 and error is None and not blocked and indexable and body_truncated is False):
+                        state = "unknown"
+                    evidence[url] = state if url not in evidence else "unknown"
         if intermediate:
             intermediate_observed.update(db.scalars(select(Page.url).where(
                 Page.crawl_id == intermediate.id, Page.url.in_(chunk), Page.is_html.is_(True),
@@ -79,11 +94,12 @@ def audit_recheck(site_id: int, item_id: int, user: User = Depends(current_user)
                 Issue.crawl_id == intermediate.id, Issue.rule_id == rule,
                 Issue.page_id.is_not(None), Issue.url.in_(chunk))))
     items = [{"url": url, "status": "reported" if url in flagged else "not_reported" if url in observed else "unknown",
+              "direct_observation": evidence.get(url, "unknown") if evidence_field else None,
               "reported_again": url in flagged and url in intermediate_observed and url not in intermediate_flagged}
              for url in urls]
     return {"available": True, "baseline_crawl_id": baseline.id, "crawl_id": latest.id,
             "intermediate_crawl_id": intermediate.id if intermediate else None,
-            **comparison, "sampled": len(items), "truncated": truncated,
+            **comparison, "evidence_field": evidence_field, "sampled": len(items), "truncated": truncated,
             "reported_again": sum(item["reported_again"] for item in items),
             "counts": {status: sum(item["status"] == status for item in items)
                        for status in ("reported", "not_reported", "unknown")}, "items": items[:20]}
