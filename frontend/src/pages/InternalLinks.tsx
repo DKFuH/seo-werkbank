@@ -37,7 +37,7 @@ function DistributionChart({ data, color, xLabel }: { data: { name: string; page
   );
 }
 
-function PagesTable({ rows, crawlId, base, empty }: { rows: any[]; crawlId: number; base?: string; empty: { title: string; description: string } }) {
+function PagesTable({ rows, crawlId, base, empty, placements = false }: { rows: any[]; crawlId: number; base?: string; empty: { title: string; description: string }; placements?: boolean }) {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const perPage = 25;
@@ -54,6 +54,10 @@ function PagesTable({ rows, crawlId, base, empty }: { rows: any[]; crawlId: numb
     { key: "status", header: "Status", render: (r) => <StatusCode code={r.status_code} error={r.error} /> },
     { key: "pagerank", header: "PageRank", align: "right", tooltip: "Interner PageRank; Durchschnittsseite = 1,0", render: (r) => fmtNum(r.pagerank, 2) },
     { key: "inlinks", header: "Eingehend", align: "right", render: (r) => fmtInt(r.inlinks) },
+    ...(placements ? [{ key: "placements", header: "Linkbereiche", render: (r: any) => {
+      const p = r.inlink_placements;
+      return p ? <span className="text-xs">Inhalt {p.body} · Quellen {p.references} · Navigation {p.nav} · Header {p.header} · Footer {p.footer} · Seitenleiste {p.aside} · Kommentar {p.comment} · nicht erfasst {p.not_recorded} · unbekannt {p.unknown}</span> : "–";
+    } }] : []),
     { key: "depth", header: "Tiefe", align: "right", tooltip: "Klicks ab der Start-URL", render: (r) => (r.depth === null || r.depth === undefined ? "–" : r.depth) },
     { key: "indexable", header: "Indexierbar", render: (r) => (r.indexable ? <Badge tone="green">ja</Badge> : <Badge tone="amber" title={r.indexability_reason ?? undefined}>nein</Badge>) },
   ];
@@ -628,7 +632,8 @@ export default function InternalLinks() {
       )}
       {tab === "weak" && (
         <Card padded={false} title="Schwach verlinkte indexierbare Seiten" description="Indexierbare Seiten mit den wenigsten internen Links. Die wichtigen von verwandten, starken Seiten aus verlinken.">
-          <PagesTable rows={d.weak_pages ?? []} crawlId={crawlId} base={base} empty={{ title: "Keine schwachen Seiten", description: "Keine indexierbaren Seiten gefunden." }} />
+          <p className="mb-3 text-sm text-slate-500">Linkbereiche zählen Quellseiten je Bereich; eine Quellseite kann mehrfach erscheinen. Stichprobe: {fmtInt(d.placement_sample?.link_rows ?? 0)} Linkeinträge{d.placement_sample?.truncated ? " (begrenzt)" : ""}. Alte Crawls sind möglicherweise nicht erfasst.</p>
+          <PagesTable rows={d.weak_pages ?? []} crawlId={crawlId} base={base} placements empty={{ title: "Keine schwachen Seiten", description: "Keine indexierbaren Seiten gefunden." }} />
         </Card>
       )}
       {tab === "orphans" && (
