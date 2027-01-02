@@ -287,11 +287,16 @@ def test_extended_read_views_are_project_scoped(client, auth, crawled):
         assert client.post(path, headers=headers, json={"site_id": site + 10000, "view": view}).status_code == 404
     assert client.post("/api/mcp/read/list_schema_templates", headers=headers, json={"site_id": site}).json()["items"] == []
     assert client.post("/api/mcp/read/list_schema_templates", headers=headers, json={"site_id": site + 10000}).status_code == 404
-    for view in ("duplicates", "link_opportunities"):
+    for view in ("duplicates", "link_opportunities", "link_topics"):
         response = client.post("/api/mcp/read/get_crawl_module", headers=headers,
                                json={"crawl_id": crawled["crawl_id"], "view": view, "limit": 2})
         assert response.status_code == 200, (view, response.text)
         assert response.json()["data"]
+        if view == "link_topics":
+            assert response.json()["data"]["crawl_id"] == crawled["crawl_id"]
+            assert "truncated" in response.json()["data"]
+            assert client.post("/api/mcp/read/get_crawl_module", headers=headers,
+                               json={"crawl_id": crawled["crawl_id"] + 100000, "view": view}).status_code == 404
 
 
 def test_project_activity_is_scoped_and_excludes_sensitive_payloads(client, auth, crawled):

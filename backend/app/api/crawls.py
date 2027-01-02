@@ -414,6 +414,37 @@ def link_simulation(crawl_id: int, source_url: str = Query(..., max_length=2048)
         raise HTTPException(422, str(exc)) from exc
 
 
+@router.get("/crawls/{crawl_id}/link-topic-groups")
+def link_topic_groups(crawl_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Show observed links from heading-based topic examples to their candidate hub."""
+    from ..services.topic_groups import MAX_TOPIC_PAGES, topic_groups
+
+    crawl = get_crawl_for(db, user, crawl_id)
+    if crawl.status != "completed":
+        raise HTTPException(409, "Themenauswertung benötigt einen abgeschlossenen Crawl.")
+    conditions = (Page.crawl_id == crawl.id, Page.indexable.is_(True), Page.is_html.is_(True), Page.status_code == 200)
+    total = db.scalar(select(func.count()).select_from(Page).where(*conditions)) or 0
+    cols = (Page.url, Page.title, Page.h1, Page.inlinks, Page.pagerank)
+    pages = [dict(row._mapping) for row in db.execute(select(*cols).where(*conditions)
+             .order_by(Page.url, Page.id).limit(MAX_TOPIC_PAGES))]
+    result = topic_groups(pages, 20)
+    groups = result["groups"]
+    sources = {p["url"] for group in groups for p in group["examples"]}
+    targets = {group["candidate_url"] for group in groups}
+    links = set(db.execute(select(Link.source_url, Link.target_url).where(
+        Link.crawl_id == crawl.id, Link.is_internal.is_(True), Link.source_url.in_(sources),
+        Link.target_url.in_(targets)).distinct()).all()) if sources and targets else set()
+    for group in groups:
+        for example in group["examples"]:
+            example["link_to_candidate"] = None if example["url"] == group["candidate_url"] else (
+                example["url"], group["candidate_url"]) in links
+    return {"crawl_id": crawl.id, "eligible_rows": total, "analyzed_pages": result["analyzed_pages"],
+            "truncated": total > MAX_TOPIC_PAGES, "total_groups": result["total_groups"], "groups": groups,
+            "method": "Wortpaare aus Title und H1 liefern Themenkandidaten, keine bestätigten Cluster. "
+                      "Pro Gruppe werden bis zu zehn Beispielseiten und ihre erfassten Links zur vorgeschlagenen "
+                      "zentralen Seite gezeigt. Ein fehlender Crawl-Link beweist keine tatsächliche Linklücke."}
+
+
 @router.get("/crawls/{crawl_id}/graph")
 def link_graph(crawl_id: int, limit: int = 150, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     crawl = get_crawl_for(db, user, crawl_id)
