@@ -325,7 +325,7 @@ def internal_links(crawl_id: int, user: User = Depends(current_user), db: Sessio
     crawl = get_crawl_for(db, user, crawl_id)
     base = select(Page).where(Page.crawl_id == crawl.id, Page.is_html.is_(True), Page.status_code == 200)
     top = db.scalars(base.order_by(Page.pagerank.desc()).limit(50)).all()
-    weak = db.scalars(base.where(Page.indexable.is_(True)).order_by(Page.inlinks.asc(), Page.pagerank.asc()).limit(50)).all()
+    weak = db.scalars(base.where(Page.indexable.is_(True)).order_by(Page.inlinks.asc(), Page.pagerank.asc(), Page.id.asc()).limit(50)).all()
     orphans = db.scalars(select(Page).join(Issue, Issue.page_id == Page.id).where(Issue.crawl_id == crawl.id, Issue.rule_id == "orphan_page").limit(500)).all()
     bucket = case((Page.inlinks == 0, "0"), (Page.inlinks == 1, "1"), (Page.inlinks <= 5, "2-5"), (Page.inlinks <= 20, "6-20"), else_="21+")
     dist = db.execute(select(bucket, func.count()).where(Page.crawl_id == crawl.id, Page.is_html.is_(True), Page.status_code == 200).group_by(bucket)).all()
@@ -333,8 +333,21 @@ def internal_links(crawl_id: int, user: User = Depends(current_user), db: Sessio
                          .where(Link.crawl_id == crawl.id, Link.is_internal.is_(True), Link.anchor.isnot(None))
                          .group_by(Link.anchor).order_by(func.count().desc()).limit(100)).all()
     generic = {"click here", "here", "read more", "learn more", "more", "link", "this", "details", "view", "continue", "see more", "view more"}
+    # Bounded sample: count source pages once per observed placement, not link rows.
+    placement_limit = 10_000
+    placement_rows = db.execute(select(Link.target_url, Link.source_page_id, Link.placements).where(
+        Link.crawl_id == crawl.id, Link.is_internal.is_(True), Link.target_url.in_([p.url for p in weak]))
+        .order_by(Link.id).limit(placement_limit + 1)).all()
+    categories = ("body", "references", "nav", "header", "footer", "aside", "comment", "unknown", "not_recorded")
+    by_target = {p.url: {category: set() for category in categories} for p in weak}
+    for target, source, placements in placement_rows[:placement_limit]:
+        for category in set(placements or ["not_recorded"]):
+            by_target[target][category if category in categories else "unknown"].add(source)
+    weak_rows = [{**page_row(p), "inlink_placements": {key: len(sources) for key, sources in by_target[p.url].items()}}
+                 for p in weak]
     return {
-        "top_pages": [page_row(p) for p in top], "weak_pages": [page_row(p) for p in weak], "orphans": [page_row(p) for p in orphans],
+        "top_pages": [page_row(p) for p in top], "weak_pages": weak_rows, "orphans": [page_row(p) for p in orphans],
+        "placement_sample": {"link_rows": min(len(placement_rows), placement_limit), "truncated": len(placement_rows) > placement_limit},
         "inlink_distribution": {k: v for k, v in dist},
         "depth_distribution": (crawl.stats or {}).get("depth_distribution", {}),
         "anchors": [{"anchor": a, "links": c, "targets": t, "generic": a.lower() in generic, "ambiguous": t > 3 and a.lower() not in generic} for a, c, t in anchors],
