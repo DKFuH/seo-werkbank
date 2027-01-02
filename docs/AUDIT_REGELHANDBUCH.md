@@ -245,15 +245,15 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Crawler-spezifische Sperren und noai entfernen, wenn die Seite in KI-Antworten erscheinen soll.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L793)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L794)
 
 ## KI-Such-Crawler in robots.txt gesperrt (`geo_ai_search_blocked`)
 
-- **Prüfung und Auslöser:** robots.txt sperrt mindestens einen Such-Crawler von ChatGPT, Claude, Perplexity, Google oder Bing. Die Website kann dort nicht als Quelle erscheinen.
+- **Prüfung und Auslöser:** robots.txt schränkt mindestens einen erfassten Such-Crawler ein, darunter Googlebot, Bingbot oder BraveSearchBot. Das kann den Abruf begrenzen; eine tatsächliche Indexierung oder Zitation wird nicht geprüft.
 - **Bereich:** geo; websiteweit; Schweregrad: high.
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
-- **Vorgehen:** Die genannten Crawler in robots.txt für die Website freigeben.
+- **Vorgehen:** Für jeden betroffenen Dienst prüfen, ob der eingeschränkte Abruf beabsichtigt ist.
 - **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L571)
 
 ## Nutzer-Abrufe der KI-Dienste gesperrt (`geo_ai_user_blocked`)
@@ -272,7 +272,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Denselben Markennamen in Title, og:site_name und Organization-Schema verwenden.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L817)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L818)
 
 ## Cloudflare sperrt KI-Crawler in robots.txt (`geo_cloudflare_ai_block`)
 
@@ -283,13 +283,13 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Vorgehen:** In Cloudflare unter Security → Bots bzw. AI Crawl Control prüfen, welche Crawler gesperrt sein sollen.
 - **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L575)
 
-## Content-Signal schließt KI-Suche oder KI-Antworten aus (`geo_content_signal_restrictive`)
+## Content-Signal weist auf eine Nutzungseinschränkung hin (`geo_content_signal_restrictive`)
 
-- **Prüfung und Auslöser:** Eine Content-Signal-Zeile in robots.txt setzt search=no oder ai-input=no für alle oder für KI-Crawler. Das signalisiert, die Inhalte nicht für Suchergebnisse bzw. KI-Antworten zu verwenden. ai-train=no allein wird nicht gemeldet.
+- **Prüfung und Auslöser:** Eine Content-Signal-Zeile setzt search=no oder ai-input=no für alle oder für erfasste KI-Crawler. Interpretation und Vorrang unterscheiden sich je Anbieter; die tatsächliche Wirkung wird nicht geprüft. ai-train=no allein wird nicht gemeldet.
 - **Bereich:** geo; websiteweit; Schweregrad: medium.
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
-- **Vorgehen:** search=yes und ai-input=yes setzen, wenn die Website in KI-Antworten erscheinen soll; ai-train=no kann bleiben.
+- **Vorgehen:** Prüfen, ob die erklärten Nutzungswünsche für die jeweiligen Dienste beabsichtigt sind.
 - **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L577)
 
 ## Widersprüchliche Datumsangaben (`geo_date_inconsistent`)
@@ -299,7 +299,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** datePublished, dateModified und das sichtbare Datum aufeinander abstimmen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L813)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L814)
 
 ## Startseite ohne Organisation/Person in strukturierten Daten (`geo_entity_missing`)
 
@@ -308,7 +308,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Organization bzw. LocalBusiness mit Name, Adresse, Logo und sameAs-Profilen auszeichnen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L788)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L789)
 
 ## Mögliche versteckte Anweisungen an KI-Systeme (`geo_hidden_instructions`)
 
@@ -317,7 +317,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Fundstellen prüfen und entfernen; bei unbekannter Herkunft die Website auf Schadcode untersuchen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L805)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L806)
 
 ## llms.txt unvollständig (`geo_llms_incomplete`)
 
@@ -344,7 +344,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Lange Absätze teilen; jeder Absatz sollte für sich verständlich sein.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L773)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L774)
 
 ## Keine direkte Antwort am Anfang (`geo_no_answer_first`)
 
@@ -353,7 +353,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Den ersten Absatz als eigenständige Antwort in etwa 40–60 Wörtern formulieren.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L764)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L765)
 
 ## Artikel ohne Autor (`geo_no_author`)
 
@@ -362,7 +362,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Autor mit Name und möglichst Profilseite angeben.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L786)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L787)
 
 ## Artikel ohne Datum (`geo_no_date`)
 
@@ -371,7 +371,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** dateModified und datePublished im Schema angeben und sichtbar auf der Seite zeigen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L782)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L783)
 
 ## Längerer Text ohne Listen oder Tabellen (`geo_no_lists_tables`)
 
@@ -380,7 +380,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Schritte, Vergleiche und Kennzahlen als Liste oder Tabelle aufbereiten.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L768)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L769)
 
 ## Längerer Text ohne Frage-Überschriften (`geo_no_question_headings`)
 
@@ -389,7 +389,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Einige Zwischenüberschriften als echte Nutzerfragen formulieren und direkt darunter beantworten.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L766)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L767)
 
 ## Längerer Text ohne externe Quellen (`geo_no_sources`)
 
@@ -398,7 +398,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Aussagen mit Herstellerangaben, Normen oder Studien belegen und verlinken.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L770)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L771)
 
 ## Strukturierte Daten nicht sichtbar (`geo_schema_not_visible`)
 
@@ -407,7 +407,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Die Werte sichtbar auf der Seite zeigen oder aus dem Markup entfernen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L808)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L809)
 
 ## Textauszüge für Suche und KI eingeschränkt (`geo_snippet_limited`)
 
@@ -416,7 +416,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Fundstellen und beabsichtigte Snippet-Grenzen prüfen. Gewollt geschützte Nebeninhalte beibehalten.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L797)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L798)
 
 ## Artikel seit über 18 Monaten nicht aktualisiert (`geo_stale`)
 
@@ -425,7 +425,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Inhalt prüfen, aktualisieren und dateModified anpassen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L784)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L785)
 
 ## Zeichenkodierung nicht angegeben (`charset_missing`)
 
@@ -623,7 +623,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Technisches Problem (kontextabhängig); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing, brave.
 - **Grenzen:** Technischer Befund: Zweck und beabsichtigte Indexierung berücksichtigen; eine Meldung ist kein automatischer Richtlinienverstoß.
 - **Vorgehen:** noindex entfernen, wenn die Seite in der Suche erscheinen soll.
-- **Implementierung:** [page_checks.py](../backend/app/audit/page_checks.py#L31), [analysis.py](../backend/app/audit/analysis.py#L435), [geo.py](../backend/app/audit/geo.py#L143)
+- **Implementierung:** [page_checks.py](../backend/app/audit/page_checks.py#L31), [analysis.py](../backend/app/audit/analysis.py#L435), [geo.py](../backend/app/audit/geo.py#L144)
 
 ## Seite mit nofollow-Direktive (`page_nofollow`)
 
