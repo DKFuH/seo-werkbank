@@ -29,6 +29,8 @@ from app.maintenance_protocol import (
 
 DEFAULT_ACTIONS = ("refresh", "check_update", "backup", "verify_backup", "restart_app", "rollback_plan")
 UPDATE_ACTIONS = ("update_auto", "update", "resume_update")
+UPDATE_CHECK_INTERVAL = 24 * 60 * 60
+UPDATE_CHECK_TIMEOUT = 120
 
 
 class Worker:
@@ -95,7 +97,7 @@ class Worker:
         finally:
             self.reconcile_proxy()
 
-    def refresh(self, *, check_update: bool = False, backup_id: str | None = None) -> None:
+    def refresh_command(self, *, check_update: bool = False, backup_id: str | None = None) -> list[str]:
         args = [sys.executable, str(ROOT / "scripts" / "maintenance_status.py"), "--inspect-compose",
                 "--status-dir", str(self.control.parent), "--project-name", self.args.project_name]
         for path in self.args.compose_file:
@@ -111,6 +113,10 @@ class Worker:
             args.extend(("--backup-dir", str(self.backups), "--backup-id", backup_id))
         if check_update:
             args.append("--check-update")
+        return args
+
+    def refresh(self, *, check_update: bool = False, backup_id: str | None = None) -> None:
+        args = self.refresh_command(check_update=check_update, backup_id=backup_id)
         subprocess.run(args, cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if check_update:
             status = read_status_for_check(self.control.with_name("maintenance-status.json"))
@@ -239,8 +245,24 @@ def main() -> int:
             worker = Worker(args)
             worker.publish()
             next_probe = 0.0
+            next_update_check = 0.0
+            update_process = None
+            update_started = 0.0
             try:
                 while not stopping:
+                    now = time.monotonic()
+                    if update_process is not None:
+                        if update_process.poll() is None and now - update_started >= UPDATE_CHECK_TIMEOUT:
+                            with suppress(OSError):
+                                update_process.kill()
+                        if update_process.poll() is not None:
+                            update_process.wait()
+                            update_process = None
+                            next_update_check = now + UPDATE_CHECK_INTERVAL
+                        else:
+                            worker.publish()
+                            time.sleep(2)
+                            continue
                     if time.monotonic() >= next_probe:
                         with suppress(DeploymentError):
                             if worker.proxy_page is not None and worker.proxy_page.is_file():
@@ -250,9 +272,21 @@ def main() -> int:
                     reload_worker = worker.step()
                     if reload_worker:
                         break
+                    if time.monotonic() >= next_update_check and not worker.request.exists():
+                        try:
+                            update_process = subprocess.Popen(worker.refresh_command(check_update=True), cwd=ROOT,
+                                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            update_started = time.monotonic()
+                        except (OSError, ValueError):
+                            print("Automatic update check could not start.", file=sys.stderr, flush=True)
+                            next_update_check = time.monotonic() + UPDATE_CHECK_INTERVAL
                     worker.publish()
                     time.sleep(2)
             finally:
+                if update_process is not None:
+                    with suppress(OSError):
+                        update_process.kill()
+                    update_process.wait()
                 worker.publish(online=False)
         if reload_worker and not stopping:
             os.execv(sys.executable, [sys.executable, *sys.argv])

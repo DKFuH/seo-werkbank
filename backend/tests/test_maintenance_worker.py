@@ -28,6 +28,33 @@ def _request(worker, action, **changes):
     return payload
 
 
+def test_automatic_check_runs_in_background_without_installing(worker, monkeypatch):
+    module, instance, args = worker
+    launches = []
+    ticks = iter([0, 0, 0, 0, 2, 2, 2, 2, 86403, 86403, 86403, 86403])
+    monkeypatch.setattr(module, "Worker", lambda args: instance)
+    monkeypatch.setattr(module.time, "monotonic", lambda: next(ticks, 86403))
+    monkeypatch.setattr(module, "signal", Namespace(signal=lambda *args: None, SIGTERM=15))
+    monkeypatch.setattr(instance, "step", lambda: False)
+    monkeypatch.setattr(instance, "refresh_command", lambda **kw: ["check-update"] if kw.get("check_update") else [])
+
+    class Process:
+        def poll(self):
+            return 0
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(module.subprocess, "Popen", lambda command, **kw: launches.append(command) or Process())
+    monkeypatch.setattr(module.time, "sleep", lambda seconds: (_ for _ in ()).throw(KeyboardInterrupt()) if len(launches) == 2 else None)
+    monkeypatch.setattr(module.sys, "argv", ["maintenance_worker.py", "--backup-dir", str(args.backup_dir)])
+    assert module.main() == 0
+    assert launches == [["check-update"], ["check-update"]]
+
+
 def test_worker_revalidates_action_and_recovers_interrupted_request(worker, monkeypatch):
     module, instance, args = worker
     calls = []
