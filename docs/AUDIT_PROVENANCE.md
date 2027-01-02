@@ -36,6 +36,9 @@ konservativer Metadaten-Schritt, **keine offizielle Google-Zertifizierung**.
   getrennt. Brave dokumentiert bei fehlender BraveSearchBot-Gruppe den Rückgriff
   auf Googlebot-Regeln: [Brave Search Crawler](https://search.brave.com/help/brave-search-crawler).
   Die Prüfung wertet nicht sämtliche dort beschriebenen KI-Nutzungspräferenzen aus.
+  Ab Bewertungsmodell 3 wird `Content-Usage` als bekannte Anweisung erfasst;
+  der GEO-Check zeigt Rohbelege ohne die Umsetzung oder Geltung zu bewerten.
+  Insbesondere werden Pfadpriorität und anbieterspezifischer Vorrang nicht berechnet.
   [Microsofts angekündigte Einstellungen](https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/)
   unterscheiden Training und Grounding; sie sind nicht mit Crawling gleichzusetzen
   und werden laut Microsoft ab 1. Februar 2027 beim Crawling berücksichtigt.

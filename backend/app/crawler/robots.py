@@ -23,6 +23,7 @@ class RobotsRules:
         self.present = bool(text.strip()) and status == 200
         # Content-Signal lines (contentsignals.org, used by Cloudflare): [(agents of the group, {key: value})]
         self.content_signals: list[tuple[list[str], dict[str, str]]] = []
+        self.content_usage: list[dict] = []
         # Agents fully disallowed inside a "# BEGIN Cloudflare Managed content" section (added by Cloudflare's
         # AI crawl control, often without the site owner editing robots.txt). None = no managed section.
         self.cloudflare_managed_blocks: list[str] | None = None
@@ -94,6 +95,11 @@ class RobotsRules:
                             signals[k] = v
                 if signals:
                     self.content_signals.append((list(group.agents) if group else ["*"], signals))
+            elif key == "content-usage":
+                if group is None:
+                    self.errors.append(f"Zeile {n}: Content-Usage steht vor jeder User-agent-Zeile")
+                else:
+                    self.content_usage.append({"agents": list(group.agents), "value": value[:500], "truncated": len(value) > 500})
             elif key not in ("host", "clean-param", "request-rate", "visit-time", "noindex"):
                 self.errors.append(f"Zeile {n}: unbekannte Anweisung '{key}'")
 

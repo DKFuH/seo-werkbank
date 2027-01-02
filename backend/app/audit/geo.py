@@ -170,6 +170,15 @@ def analyse_geo(page_url: str, html: bytes, parsed, *, robots_text: str = "", ro
                              "; ".join(signal_issues or signal_info) or "Cloudflare-Abschnitt ohne KI-Sperren",
                              "Cloudflare: unter Security → Bots bzw. AI Crawl Control prüfen, ob die Sperren gewollt sind. "
                              "Content-Signal search=no oder ai-input=no hält die Seite aus KI-Antworten heraus.", 4))
+    if robots_signals["content_usage"]:
+        usage = robots_signals["content_usage"]
+        check = _check("content_usage", "Zugang", "Content-Usage in robots.txt", "info",
+                       "; ".join(f"{', '.join(item['agents'])}: {item['value']}" + ("…" if item['truncated'] else "") for item in usage[:3])
+                       + (" · weitere Zeilen vorhanden" if len(usage) > 3 or robots_signals["content_usage_truncated"] else ""),
+                       "Rohangaben prüfen: Geltungsbereich, Vorrang und Umsetzung unterscheiden sich je Anbieter. "
+                       "Crawling, Training und Nutzung in KI-Antworten sind getrennte Entscheidungen.", 0)
+        check["evidence"] = usage
+        checks.append(check)
     meta_ai = ai_meta(_doc(html), headers.get("x-robots-tag", ""), parsed.meta_robots or "")
     meta_issues = ai_meta_problems(meta_ai)
     checks.append(_check("ai_meta", "Zugang", "Keine KI-Sperren per Meta-Tag oder Header",
@@ -641,7 +650,7 @@ _AI_AGENTS = {ua.lower() for ua, _, _ in AI_CRAWLERS}
 def robots_ai_signals(rules: RobotsRules | None) -> dict:
     """Cloudflare-managed AI blocks and Content-Signal directives that apply to everyone or to AI crawlers."""
     if rules is None:
-        return {"cloudflare_blocks": None, "content_signals": [], "restrictive": []}
+        return {"cloudflare_blocks": None, "content_signals": [], "restrictive": [], "content_usage": [], "content_usage_truncated": False}
     signals, restrictive = [], []
     for agents, values in rules.content_signals:
         relevant = [a for a in agents if a == "*" or a in _AI_AGENTS]
@@ -653,7 +662,8 @@ def robots_ai_signals(rules: RobotsRules | None) -> dict:
                 restrictive.append(f"{key}=no ({label}) für {', '.join(relevant)}")
     cf = rules.cloudflare_managed_blocks
     return {"cloudflare_blocks": [a for a in cf if a in _AI_AGENTS] if cf is not None else None,
-            "cloudflare_managed": cf is not None, "content_signals": signals, "restrictive": restrictive}
+            "cloudflare_managed": cf is not None, "content_signals": signals, "restrictive": restrictive,
+            "content_usage": rules.content_usage[:20], "content_usage_truncated": len(rules.content_usage) > 20}
 
 
 _BOT_HEADER = re.compile(r"([a-z][a-z0-9._-]*)\s*:\s*([a-z0-9_,:\s-]+?)(?=(?:,\s*[a-z][a-z0-9._-]*\s*:)|$)", re.I)

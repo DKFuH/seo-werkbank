@@ -77,7 +77,7 @@ def test_crawl_summary_and_scoring(client, auth, crawled):
     assert summary["profile_scores"]["brave"]["rule_count"] == 4
     assert summary["profile_scores"]["geo"]["rule_count"] > 0
     assert all(0 <= score["score"] <= 100 for score in summary["profile_scores"].values())
-    assert "geo_llms_missing" not in ids and s["score_version"] == 2
+    assert "geo_llms_missing" not in ids and s["score_version"] == 3
     sev = [g["severity"] for g in summary["groups"]]
     assert sev == sorted(sev, key=["critical", "high", "medium", "low"].index)  # ordered by priority
     assert all(g["description"] and g["fix"] for g in summary["groups"])
