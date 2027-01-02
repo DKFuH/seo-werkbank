@@ -738,7 +738,15 @@ Bei `Content-Signal` gilt: `search=no` oder `ai-input=no` hält die Website aus 
 
 **llms.txt-Entwurf:** Die Karte erzeugt aus dem letzten Crawl einen optionalen Entwurf. Google Search verwendet die Datei nicht; sie ist auch für dessen KI-Funktionen nicht erforderlich. Andere Dienste können sie gegebenenfalls nutzen. Bei konkretem Bedarf den Entwurf prüfen und aktuell halten.
 
-Neue Crawl-Bewertungen verwenden Modellversion 2: Eine fehlende oder unvollständige `llms.txt` wird nicht mehr als Audit-Befund oder Score-Abzug gewertet, und die Such-Crawler-Prüfung umfasst BraveSearchBot. Frühere Crawls behalten ihre gespeicherten Befunde und Scores. Bei unterschiedlichen Modellversionen zeigt der Crawl-Vergleich keine Score-Änderung und keine Änderung für diese GEO-Regeln; im Wettbewerbervergleich erscheint ein entsprechender Hinweis. Auch der GEO-Einzelcheck behandelt die Datei nur informativ; sein Score hat ebenfalls Modellversion 2.
+Ab Crawl-Bewertungsmodell 2 wird eine fehlende oder unvollständige `llms.txt` nicht mehr als Audit-Befund oder Score-Abzug gewertet, und die Such-Crawler-Prüfung umfasst BraveSearchBot. Frühere Crawls behalten ihre gespeicherten Befunde und Scores. Bei unterschiedlichen Modellversionen zeigt der Crawl-Vergleich keine Score-Änderung und keine Änderung für diese GEO-Regeln; im Wettbewerbervergleich erscheint ein entsprechender Hinweis. Auch der GEO-Einzelcheck behandelt die Datei nur informativ; sein Score hat Modellversion 2.
+Neue Crawl-Bewertungen verwenden inzwischen Modellversion 3: `Content-Usage` wird
+nicht mehr pauschal als unbekannte `robots.txt`-Anweisung gemeldet. Versionen 1,
+2 und 3 sind nur innerhalb desselben Modells direkt vergleichbar; der Vergleich
+blendet die jeweils geänderten Regeln aus. Der GEO-Einzelcheck zeigt drei dieser
+Zeilen samt User-Agent-Gruppen; die API liefert höchstens 20 Rohbelege mit je
+höchstens 500 Zeichen und kennzeichnet gekürzte Werte, ohne Anbieter-Vorrang oder
+die tatsächliche Anwendung auf eine URL zu behaupten. KI-Nutzung und Crawling
+sind getrennte Entscheidungen; die Interpretation je Anbieter bleibt manuell.
 Der Einzelcheck zeigt FAQ-/HowTo-Markup ebenfalls nur informativ: Google Search
 zeigt keine FAQ-Rich-Results mehr; eine solche Auszeichnung ist keine Voraussetzung
 für dessen KI-Funktionen. Strukturierte Daten müssen zum sichtbaren Inhalt passen.

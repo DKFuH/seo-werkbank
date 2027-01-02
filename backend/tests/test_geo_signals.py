@@ -58,6 +58,25 @@ def test_llms_validate():
     assert len(bad["issues"]) == 4
 
 
+def test_content_usage_is_recorded_as_raw_provider_specific_evidence():
+    text = ("User-agent: *\nContent-Usage: /articles/ ai-use=n, train-ai=n\nAllow: /\n"
+            "\nUser-agent: BraveSearchBot\nContent-Usage: ai-use=disallowextended\nAllow: /\n")
+    rules = RobotsRules(text, 200)
+    assert rules.errors == []
+    signals = robots_ai_signals(rules)
+    assert signals["content_usage"] == [
+        {"agents": ["*"], "value": "/articles/ ai-use=n, train-ai=n", "truncated": False},
+        {"agents": ["bravesearchbot"], "value": "ai-use=disallowextended", "truncated": False},
+    ]
+    html = b"<html><body><main><p>Hello world</p></main></body></html>"
+    parsed = parse_html(html, "https://example.test/", "text/html")
+    result = analyse_geo("https://example.test/", html, parsed, robots_text=text, robots_status=200)
+    check = next(check for check in result["checks"] if check["id"] == "content_usage")
+    assert check["status"] == "info" and check["weight"] == 0
+    assert check["evidence"] == signals["content_usage"]
+    assert RobotsRules("Content-Usage: ai-use=n", 200).errors
+
+
 def test_brave_uses_its_own_robots_group_or_googlebot_fallback():
     from app.audit.geo import robots_report, site_findings
     from app.crawler.robots import RobotsRules

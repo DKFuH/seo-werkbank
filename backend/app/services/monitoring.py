@@ -157,8 +157,15 @@ async def run_monitor(monitor_id: int, ctx: JobContext | None = None) -> dict:
             before, now = prev_stats.get("issues_by_rule", {}), stats.get("issues_by_rule", {})
             from ..audit.rules import RULES
             new_rules = [r for r in now if r not in before and RULES[r].severity in ("critical", "high")]
-            if prev_stats.get("score_version", 1) != stats.get("score_version", 1):
-                new_rules = [rule for rule in new_rules if rule != "geo_ai_search_blocked"]
+            raw_versions = (prev_stats.get("score_version"), stats.get("score_version"))
+            versions = tuple(v if type(v) is int and v > 0 else 1 for v in raw_versions)
+            if versions[0] != versions[1]:
+                changed = set()
+                if 1 in versions:
+                    changed.add("geo_ai_search_blocked")
+                if min(versions) < 3 <= max(versions):
+                    changed.add("robots_syntax")
+                new_rules = [rule for rule in new_rules if rule not in changed]
             if new_rules:
                 alerts.append({"severity": "high", "title": f"{len(new_rules)} new critical/high issue type(s)",
                                "message": "\n".join(f"{RULES[r].title}: {now[r]} URL(s)" for r in new_rules), "data": {"crawl_id": crawl_id, "rules": new_rules}})

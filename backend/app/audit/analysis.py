@@ -629,7 +629,7 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
         types = Counter((p.content_type or "unknown").split("/")[-1] if p.status_code else "n/a" for p in pages)
         stats = {
             "score": site_score,
-            "score_version": 2,
+            "score_version": 3,
             "profile_scores": profile_scores,
             "total_urls": n,
             "html_pages": len(html_ok),
