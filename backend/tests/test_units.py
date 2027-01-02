@@ -216,6 +216,31 @@ def test_readability():
     assert easy["flesch_reading_ease"] > 80 > 20 > hard["flesch_reading_ease"]
 
 
+def test_readability_requires_explicit_language_for_german_or_unknown():
+    text = "Das ist gut. Äpfel sind lecker."
+    german = readability(text, "de")
+    assert german["sentences"] == 2 and german["flesch_reading_ease"] is not None
+    assert german["flesch_kincaid_grade"] is None and german["label"] == "Schätzung"
+    unknown = readability(text, "unknown")
+    assert unknown["flesch_reading_ease"] is None and unknown["flesch_kincaid_grade"] is None
+    en = analyse_content(text, "Äpfel")
+    de = analyse_content(text, "Äpfel", language="de")
+    mixed = analyse_content(text, "Äpfel", language="unknown")
+    assert en["score_model"] == "content-v1-en" and any(c["id"] == "readability" for c in en["checks"])
+    assert de["score_model"] == "content-v2-de" and all(c["id"] != "readability" for c in de["checks"])
+    assert mixed["score_model"] == "content-v2-unknown" and all(c["id"] != "readability" for c in mixed["checks"])
+
+
+def test_content_analyzer_validates_language(client, auth):
+    body = {"content": "Das ist ein Text. Äpfel sind lecker.", "keyword": "Äpfel"}
+    de = client.post("/api/content/analyze", headers=auth, json={**body, "language": "de"})
+    assert de.status_code == 200 and de.json()["readability"]["language"] == "de"
+    assert de.json()["readability"]["flesch_kincaid_grade"] is None
+    unknown = client.post("/api/content/analyze", headers=auth, json={**body, "language": "unknown"})
+    assert unknown.status_code == 200 and unknown.json()["readability"]["flesch_reading_ease"] is None
+    assert client.post("/api/content/analyze", headers=auth, json={**body, "language": "fr"}).status_code == 422
+
+
 @pytest.mark.parametrize("kw,intent", [("buy running shoes online", "transactional"), ("best crm software", "commercial"),
                                        ("how to tie a tie", "informational"), ("facebook login", "navigational"),
                                        ("pizza near me", "local"), ("humic acid", "informational")])

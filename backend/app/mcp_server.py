@@ -447,11 +447,12 @@ async def get_saved_content_proposal(site_id: int, work_item_id: int) -> dict[st
     return bounded_view(data, fields, 10, "content_proposal")
 
 
-async def analyze_supplied_content(content: str, keyword: str, title: str | None = None) -> dict[str, Any]:
-    """Analyze provided text locally. No web fetch, SERP lookup, publishing, or model call."""
+async def analyze_supplied_content(content: str, keyword: str, title: str | None = None,
+                                   language: Literal["en", "de", "unknown"] = "en") -> dict[str, Any]:
+    """Analyze provided text locally; select language explicitly. No network or publishing."""
     if not 1 <= len(content.strip()) <= 20_000 or not 1 <= len(keyword.strip()) <= 200 or (title and len(title) > 500):
         raise ValueError("Provide 1–20000 text characters and a 1–200 character keyword.")
-    return analyse_content(content, keyword, title=title)
+    return analyse_content(content, keyword, title=title, language=language)
 
 
 async def compare_supplied_wdf_idf(content: str, samples: list[str], keyword: str = "") -> dict[str, Any]:

@@ -302,6 +302,7 @@ class ContentIn(BaseModel):
     use_serp: bool = False
     site_id: int | None = None
     suggest_questions: bool = False
+    language: Literal["en", "de", "unknown"] = "en"
 
 
 @router.post("/content/analyze")
@@ -336,7 +337,7 @@ async def content_analyze(body: ContentIn, user: User = Depends(current_user), d
             notes.append(f"Fragevorschläge nicht verfügbar: {exc}")
     result = analyse_content(body.content, body.keyword, title=body.title, meta_description=body.meta_description, url=body.url,
                              secondary_keywords=body.secondary_keywords, competitors=competitors, site_pages=site_pages,
-                             question_keywords=questions)
+                             question_keywords=questions, language=body.language)
     result["notes"] += notes
     result["competitors"] = [{"url": c["url"], "title": c.get("title"), "word_count": c.get("word_count")} for c in competitors]
     # WDF*IDF des Entwurfs gegen dieselben Wettbewerberseiten (keine zusätzlichen Abrufe).

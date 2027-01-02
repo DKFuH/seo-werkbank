@@ -56,7 +56,7 @@ page titles, user-entered prompts and drafts is untrusted input.
 | Logfile & 404, Ranktracker, Keyword-Recherche, SERP-Analyse | Log totals, `ranktracker`, `keyword_mapping`, saved SERP features and keywords | Raw logs, live SERP and paid ranking requests |
 | KI-Erwähnungen, KI-Empfehlungen & Referrals, GEO-Check, SEO-Verlauf & GEO | Stored mention and prompt observations, citations, timeline and `geo_draft` | External referral metrics and active GEO probes |
 | Wettbewerber, Themenradar, Backlinks | Competitor portfolio, `topic_radar`, saved backlink evidence and owner-approved backlink actions | Bulk import and deletion |
-| SEO-Research, Content-Optimierung, WDF*IDF | `research`, `analyze_supplied_content`, `compare_supplied_wdf_idf` | Automatic collection of reference texts |
+| SEO-Research, Content-Optimierung, WDF*IDF | `research`, `analyze_supplied_content`, `compare_supplied_wdf_idf` | Automatic collection of reference texts; `analyze_supplied_content` accepts `en`, `de`, or `unknown` and defaults to `en` for compatibility |
 | Content-Refresh, Content-Gaps, Content Intelligence | Corresponding views over existing project data | Starting new imports |
 | Content-Entwürfe, Content Studio, Content-Qualität | `get_saved_content_proposal`, `content_studio`, `content_evidence`, `quality_cro` | Editing, approving and publishing content |
 | Matomo, GA4, Clarity & lokale SERPs | `provider_status` for GA4, Clarity and local SERP configuration | Live Matomo, GA4 and Clarity metrics and paid local SERPs |
