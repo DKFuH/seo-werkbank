@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from datetime import datetime
+from itertools import islice
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -168,11 +169,16 @@ def topic_coverage(site_id: int, user: User = Depends(current_user), db: Session
     site = get_site_for(db, user, site_id)
     crawl = latest_crawl(db, site.id)
     topics = db.scalars(select(SeoResearchRecord).where(
-        SeoResearchRecord.site_id == site.id, SeoResearchRecord.kind == "topic_map").limit(300)).all()
+        SeoResearchRecord.site_id == site.id, SeoResearchRecord.kind == "topic_map")
+        .order_by(SeoResearchRecord.id).limit(301)).all()
+    topics_truncated = len(topics) > 300
+    topics = topics[:300]
     titles = []
     if crawl:
         titles = db.execute(select(Page.url, Page.title, Page.h1).where(
-            Page.crawl_id == crawl.id, Page.indexable.is_(True)).limit(3000)).all()
+            Page.crawl_id == crawl.id, Page.indexable.is_(True)).order_by(Page.url, Page.id).limit(3001)).all()
+    pages_truncated = len(titles) > 3000
+    titles = titles[:3000]
     results = []
     for topic in topics:
         offer = str(topic.payload["offer"])
@@ -181,11 +187,13 @@ def topic_coverage(site_id: int, user: User = Depends(current_user), db: Session
             attrs = [str(attrs)]
         for attribute in attrs[:100]:
             terms = _words(str(attribute))
-            matched = [{"url": url, "title": title or h1} for url, title, h1 in titles
-                       if terms and terms <= _words(" ".join([title or "", h1 or ""]))][:5]
-            results.append({"topic_id": topic.id, "offer": offer, "attribute": attribute,
-                            "heading_matches": matched, "heading_match_count": len(matched)})
+            matched = list(islice(({"url": url, "title": title or h1, "h1": h1} for url, title, h1 in titles
+                                   if terms and terms <= _words(" ".join([title or "", h1 or ""]))), 6))
+            results.append({"topic_id": topic.id, "offer": offer, "attribute": attribute, "source": topic.source,
+                            "heading_matches": matched[:5], "heading_match_count": min(len(matched), 5),
+                            "heading_matches_truncated": len(matched) > 5})
     return {"crawl_id": crawl.id if crawl else None, "items": results,
+            "sampled_pages": len(titles), "pages_truncated": pages_truncated, "topics_truncated": topics_truncated,
             "method": "Only literal/stemmed heading matches. No semantic coverage, keyword volume or rankings are claimed."}
 
 

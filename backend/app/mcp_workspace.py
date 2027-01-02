@@ -28,7 +28,7 @@ PROJECT_VIEWS = {
     "local_evidence": ("local-action-plan", "citations review_requests method", {}),
     "website_health": ("website-health", "has_monitor period monitor summary bars candles incidents method", {}),
     "economic_opportunities": ("dependency-audit", "has_data reason total_clicks total_impressions landingpage_concentration search_term_concentration channel_resilience method", {}),
-    "research_topic_coverage": ("research/topic-coverage", "crawl_id items method", {}),
+    "research_topic_coverage": ("research/topic-coverage", "crawl_id items sampled_pages pages_truncated topics_truncated method", {}),
     "research_questions": ("research/question-tree", "topics method", {}),
     "research_journeys": ("research/journeys", "crawl_id items method", {}),
     "research_comparisons": ("research/comparison-review", "items method", {}),
