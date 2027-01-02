@@ -51,7 +51,7 @@ def _check(cid: str, label: str, status: str, detail: str, fix: str = "", weight
 def analyse_content(content: str, keyword: str, *, title: str | None = None, meta_description: str | None = None,
                     url: str | None = None, secondary_keywords: list[str] | None = None,
                     competitors: list[dict] | None = None, site_pages: list[dict] | None = None,
-                    question_keywords: list[str] | None = None) -> dict:
+                    question_keywords: list[str] | None = None, language: str = "en") -> dict:
     """Return score, checks, readability, term suggestions, FAQ ideas, schema and internal-link suggestions.
 
     ``competitors``: [{url, text, headings, word_count}] of ranking pages (optional, from the SERP module).
@@ -67,7 +67,7 @@ def analyse_content(content: str, keyword: str, *, title: str | None = None, met
     body_joined = " ".join(words)
     occurrences = body_joined.count(kw_phrase) if kw_phrase else 0
     density = round(100 * occurrences * max(len(kw_phrase.split()), 1) / n_words, 2) if n_words else 0.0
-    read = readability(text)
+    read = readability(text, language)
     intent = classify_intent(keyword)
     h1s = [h["text"] for h in headings if h["level"] == 1]
     subheads = [h["text"] for h in headings if h["level"] in (2, 3)]
@@ -147,11 +147,12 @@ def analyse_content(content: str, keyword: str, *, title: str | None = None, met
                          "Vertrauenswürdige Quelle verlinken, wo sie eine Aussage stützt.", 2))
 
     # --- readability
-    if read["flesch_reading_ease"] is not None:
+    if language == "en" and read["flesch_reading_ease"] is not None:
         ease = read["flesch_reading_ease"]
         checks.append(_check("readability", "Lesbarkeit (Flesch)", "pass" if ease >= 50 else "warn" if ease >= 30 else "fail",
-                             f"Lesbarkeitsindex {ease} ({read['label']}), Klassenstufe {read['flesch_kincaid_grade']}. Formel für Englisch geeicht – bei deutschen Texten nur grob.",
+                             f"Lesbarkeitsindex {ease} ({read['label']}), Klassenstufe {read['flesch_kincaid_grade']}. Formel für Englisch geeicht.",
                              "Sätze kürzen und geläufige Wörter bevorzugen.", 6))
+    if language != "unknown" and read["flesch_reading_ease"] is not None:
         checks.append(_check("sentence_length", "Satzlänge", "pass" if read["long_sentence_share"] <= 0.25 else "warn",
                              f"{round(read['long_sentence_share'] * 100)} % der Sätze über 25 Wörter", "Lange Sätze teilen.", 3))
 
@@ -216,11 +217,15 @@ def analyse_content(content: str, keyword: str, *, title: str | None = None, met
     earned = sum(c["weight"] * (1.0 if c["status"] == "pass" else 0.5 if c["status"] == "warn" else 0.0) for c in checks)
     return {
         "score": round(100 * earned / total) if total else 0,
+        "score_model": "content-v1-en" if language == "en" else f"content-v2-{language}",
         "keyword": keyword, "intent": intent, "word_count": n_words, "target_word_count": target_words,
         "keyword_occurrences": occurrences, "keyword_density": density, "readability": read,
         "headings": headings[:100], "checks": checks, "semantic_terms": semantic, "topic_coverage": coverage,
         "faq_suggestions": faq, "schema_recommendations": schema, "internal_link_suggestions": link_ideas,
         "format": draft["format"], "competitors_used": len(comp),
-        "notes": ["Die Scores sind Heuristiken nach Onpage-Regeln und sagen keine Rankings voraus."]
+        "notes": ["Die Scores sind Heuristiken nach Onpage-Regeln und sagen keine Rankings voraus.",
+                  "Scores verschiedener Sprachmodelle sind nicht direkt vergleichbar."]
+                 + (["Der deutsche Lesbarkeitswert ist eine grobe Amstad-Schätzung; die Silben werden heuristisch gezählt und der Wert fließt nicht in den Score ein."] if language == "de" else [])
+                 + (["Ohne gewählte Sprache wird kein Flesch-Wert berechnet oder gewichtet."] if language == "unknown" else [])
                  + ([] if comp else ["Keine Wettbewerberseiten angegeben: Begriffs- und Themenvorschläge brauchen SERP-Daten oder eingefügte Wettbewerber-URLs."]),
     }

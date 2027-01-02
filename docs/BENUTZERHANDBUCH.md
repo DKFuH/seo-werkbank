@@ -629,6 +629,14 @@ Die Werkbank verschickt weder Rezensionseinladungen noch verändert sie Google-U
 6. Die sinnvollsten Änderungen redaktionell auswählen. Keine Texte nur zur Erhöhung eines errechneten Scores mit Keywords auffüllen.
 
 Das Werkzeug analysiert Text; es nimmt keine automatische CMS-Änderung vor.
+Die Textsprache wird ausdrücklich ausgewählt; bei unbekannter oder gemischter
+Sprache bleibt der Flesch-Wert offen. Für Deutsch wird die
+[Amstad-Anpassung](https://search.r-project.org/CRAN/refmans/koRpus/help/readability.html)
+mit einfacher Silbenschätzung angezeigt, ohne in den Content-Score einzufließen;
+sie ist keine Bewertung der fachlichen Verständlichkeit. Für Englisch gilt die
+bisherige Flesch-/Kincaid-Berechnung. Die Ergebnisse nennen das Score-Modell;
+Scores unterschiedlicher Sprachmodelle sind nicht direkt vergleichbar. Bestehende
+API-Aufrufe ohne Sprachangabe behalten aus Kompatibilitätsgründen Englisch.
 
 ### 11.3 WDF*IDF
 

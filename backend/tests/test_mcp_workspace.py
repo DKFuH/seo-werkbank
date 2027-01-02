@@ -146,6 +146,12 @@ def test_workspace_tools_use_scoped_known_views(client, auth, crawled):
     analysis = client.post(route + "analyze_supplied_content", headers=headers,
                            json={"content": "Eine SEO-Analyse mit eigenen Texten.", "keyword": "SEO"})
     assert analysis.status_code == 200
+    german = client.post(route + "analyze_supplied_content", headers=headers,
+                         json={"content": "Eine SEO-Analyse mit eigenen Texten.", "keyword": "SEO", "language": "de"})
+    assert german.status_code == 200 and german.json()["readability"]["language"] == "de"
+    assert german.json()["readability"]["flesch_kincaid_grade"] is None
+    assert client.post(route + "analyze_supplied_content", headers=headers,
+                       json={"content": "Texte", "keyword": "SEO", "language": "fr"}).status_code == 422
     compare = client.post(route + "compare_supplied_wdf_idf", headers=headers,
                           json={"content": "Küche und Lichtplanung", "samples": ["Küche mit Lichtplanung"]})
     assert compare.status_code == 200

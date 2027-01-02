@@ -131,23 +131,35 @@ def count_syllables(word: str) -> int:
     return max(1, len(re.findall(r"[aeiouy]{1,2}", w)))
 
 
-def readability(text: str) -> dict:
-    """Flesch Reading Ease and Flesch-Kincaid grade. The formulas are calibrated for English."""
-    sents = sentences(text)
+def readability(text: str, language: str = "en") -> dict:
+    """English Flesch or an explicitly selected German Amstad estimate; no language detection."""
+    if language not in {"en", "de", "unknown"}:
+        raise ValueError("Unsupported readability language")
+    sents = sentences(text) if language == "en" else [s.strip() for s in re.split(
+        r"(?<=[.!?])\s+(?=[^\W\d_\s]|[\"'“(])|\n{2,}", text or "") if len(s.strip()) > 1]
     words = _WORD.findall(text or "")
+    if language != "en":
+        words = [word for word in words if any(char.isalpha() for char in word)]
     if not words or not sents:
         return {"words": len(words), "sentences": len(sents), "flesch_reading_ease": None, "flesch_kincaid_grade": None,
-                "avg_sentence_length": 0, "long_sentence_share": 0, "label": "n/a"}
-    syllables = sum(count_syllables(w) for w in words)
+                "avg_sentence_length": 0, "long_sentence_share": 0, "label": "n/a", "language": language}
     wps = len(words) / len(sents)
-    spw = syllables / len(words)
-    ease = round(206.835 - 1.015 * wps - 84.6 * spw, 1)
-    grade = round(0.39 * wps + 11.8 * spw - 15.59, 1)
+    if language == "en":
+        spw = sum(count_syllables(w) for w in words) / len(words)
+        ease = round(206.835 - 1.015 * wps - 84.6 * spw, 1)
+        grade = round(0.39 * wps + 11.8 * spw - 15.59, 1)
+    elif language == "de":
+        # shortcut: vowel groups only approximate German syllables; use a language dictionary for precision.
+        spw = sum(max(1, len(re.findall(r"[aeiouyäöü]+", w.lower()))) for w in words) / len(words)
+        ease, grade = round(180 - wps - 58.5 * spw, 1), None
+    else:
+        ease, grade = None, None
     long_share = round(sum(1 for s in sents if len(_WORD.findall(s)) > 25) / len(sents), 2)
-    label = ("very easy" if ease >= 80 else "easy" if ease >= 70 else "fairly easy" if ease >= 60 else
+    label = ("n/a" if ease is None else "Schätzung" if language == "de" else
+             "very easy" if ease >= 80 else "easy" if ease >= 70 else "fairly easy" if ease >= 60 else
              "standard" if ease >= 50 else "fairly difficult" if ease >= 30 else "difficult")
     return {"words": len(words), "sentences": len(sents), "flesch_reading_ease": ease, "flesch_kincaid_grade": grade,
-            "avg_sentence_length": round(wps, 1), "long_sentence_share": long_share, "label": label}
+            "avg_sentence_length": round(wps, 1), "long_sentence_share": long_share, "label": label, "language": language}
 
 
 def is_question(text: str) -> bool:

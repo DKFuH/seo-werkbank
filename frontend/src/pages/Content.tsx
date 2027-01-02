@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { CheckCircle2, CircleAlert, CircleX, FileText, Gauge } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import {
-  Badge, Button, Card, Checkbox, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, KeyValue, Notice, PageHeader, ScoreRing, Spinner, Textarea, Url,
+  Badge, Button, Card, Checkbox, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, KeyValue, Notice, PageHeader, ScoreRing, Select, Spinner, Textarea, Url,
 } from "../components/ui";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
@@ -72,6 +72,7 @@ export default function Content() {
   const [url, setUrl] = useState("");
   const [secondary, setSecondary] = useState("");
   const [content, setContent] = useState("");
+  const [language, setLanguage] = useState<"unknown" | "de" | "en">("unknown");
   const [loadUrl, setLoadUrl] = useState("");
   const [competitorText, setCompetitorText] = useState("");
   const [useSerp, setUseSerp] = useState(false);
@@ -94,7 +95,7 @@ export default function Content() {
   });
   const analyze = useMutation({
     mutationFn: () => api.post("/content/analyze", {
-      content, keyword: keyword.trim(), title: title.trim() || null, meta_description: description.trim() || null, url: url.trim() || null,
+      content, keyword: keyword.trim(), title: title.trim() || null, meta_description: description.trim() || null, url: url.trim() || null, language,
       secondary_keywords: secondaryList, competitor_urls: competitorUrls, use_serp: useSerp, suggest_questions: suggestQuestions,
       site_id: site && useSitePages ? site.id : null,
     }),
@@ -156,6 +157,11 @@ export default function Content() {
                 <Textarea rows={18} maxLength={400000} value={content} onChange={(e) => setContent(e.target.value)} className="font-mono text-xs"
                   placeholder={"# Überschrift\n\nEntwurf hier schreiben oder einfügen…"} />
               </Field>
+              <Field label="Sprache des Textes" hint="Für Lesbarkeitsformeln selbst auswählen; keine automatische Spracherkennung.">
+                <Select value={language} onChange={(e) => setLanguage(e.target.value as "unknown" | "de" | "en")}>
+                  <option value="unknown">Unbekannt oder gemischt</option><option value="de">Deutsch</option><option value="en">Englisch</option>
+                </Select>
+              </Field>
               <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                 <span><span className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">{fmtInt(words)}</span> words · {fmtInt(content.length)} characters</span>
                 {r?.target_word_count ? <span>Competitor median: {fmtInt(r.target_word_count)} words</span> : null}
@@ -197,6 +203,7 @@ export default function Content() {
                         <span className="font-semibold text-slate-900 dark:text-slate-100">Content-Score</span>
                         <DataBadge kind="estimated" />
                         <Badge>{r.format}</Badge>
+                        <Badge>{read?.language === "de" ? "Deutsch · Modell 2" : read?.language === "unknown" ? "Sprache offen · Modell 2" : "Englisch · Modell 1"}</Badge>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-slate-600 dark:text-slate-300">
                         Intent: <Badge tone={INTENT_TONE[r.intent?.intent] ?? "gray"}>{r.intent?.intent}</Badge>
@@ -224,13 +231,13 @@ export default function Content() {
                   </div>
                 </Card>
 
-                <Card title="Lesbarkeit" description="Flesch-Formeln, auf englische Texte geeicht – für deutsche Texte nur grob">
+                <Card title="Lesbarkeit" description={read?.language === "de" ? "Deutsche Amstad-Formel, Silben nur grob geschätzt; nicht im Score gewichtet." : read?.language === "en" ? "Englische Flesch-Formel und englische Klassenstufe." : "Sprache auswählen und erneut analysieren; keine automatische Spracherkennung."}>
                   {read?.flesch_reading_ease === null || read?.flesch_reading_ease === undefined ? (
-                    <p className="text-sm text-slate-500 dark:text-slate-400">Zu wenig Text, um die Lesbarkeit zu messen.</p>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">{read?.language === "unknown" ? "Für unbekannte oder gemischte Sprache wird kein Index berechnet." : "Zu wenig Text, um die Lesbarkeit zu messen."}</p>
                   ) : (
                     <KeyValue items={[
-                      ["Lesbarkeitsindex", <span key="e">{read.flesch_reading_ease} <Badge tone={read.flesch_reading_ease >= 50 ? "green" : read.flesch_reading_ease >= 30 ? "amber" : "red"}>{read.label}</Badge></span>],
-                      ["Klassenstufe", read.flesch_kincaid_grade],
+                      ["Lesbarkeitsindex", <span key="e">{read.flesch_reading_ease} <Badge tone={read.language === "de" ? "gray" : read.flesch_reading_ease >= 50 ? "green" : read.flesch_reading_ease >= 30 ? "amber" : "red"}>{read.label}</Badge></span>],
+                      ["Englische Klassenstufe", read.flesch_kincaid_grade ?? "Nicht berechnet"],
                       ["Sätze", fmtInt(read.sentences)],
                       ["Ø Satzlänge", `${read.avg_sentence_length} Wörter`],
                       ["Sätze über 25 Wörter", fmtPct(read.long_sentence_share, 0)],
