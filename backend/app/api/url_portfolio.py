@@ -284,7 +284,7 @@ def row_search_context(site_id: int, run_id: int, row_id: int, user: User = Depe
         raise HTTPException(404, "URL-Ergebnis nicht gefunden")
     site = get_site_for(db, user, site_id)
     scope = (GscRow.site_id == site.id, GscRow.dataset == "query_page", GscRow.day.is_not(None),
-             GscRow.query.is_not(None), GscRow.query != "", GscRow.page.is_not(None),
+             GscRow.query.is_not(None), GscRow.query != "", GscRow.page.is_not(None), GscRow.page != "",
              GscRow.impressions > 0, _preferred_google_source())
     end = db.scalar(select(func.max(GscRow.day)).where(*scope))
     if end is None:
@@ -301,10 +301,29 @@ def row_search_context(site_id: int, run_id: int, row_id: int, user: User = Depe
     for query, shown, clicked in records:
         key = normalize(query)
         items.append({"query": query, "best_url": row.url, "impressions": shown, "clicks": clicked,
-                      "search_intent": query_intents.effective(key, site, stored.get(key, {}))})
-    _enrich_intent_page_review(db, site.id, items, "all")
+                      "search_intent": query_intents.effective(key, site, stored.get(key, {})),
+                      "other_urls": [], "other_url_count": 0})
+    grouped = (select(GscRow.query.label("query"), GscRow.page.label("page"),
+                      impressions.label("impressions"), clicks.label("clicks"))
+               .where(*scope, GscRow.query.in_([item["query"] for item in items]),
+                      GscRow.page != row.url, GscRow.day.between(start, end))
+               .group_by(GscRow.query, GscRow.page).subquery())
+    ranked = select(grouped, func.row_number().over(
+        partition_by=grouped.c.query, order_by=(grouped.c.impressions.desc(), grouped.c.page)).label("position"),
+        func.count().over(partition_by=grouped.c.query).label("total")).subquery()
+    by_query = {item["query"]: item for item in items}
+    reviews = list(items)
+    for record in db.execute(select(ranked).where(ranked.c.position <= 3).order_by(ranked.c.query, ranked.c.position)):
+        item = by_query[record.query]
+        other = {"best_url": record.page, "impressions": record.impressions, "clicks": record.clicks,
+                 "search_intent": item["search_intent"]}
+        item["other_urls"].append(other)
+        item["other_url_count"] = record.total
+        reviews.append(other)
+    _enrich_intent_page_review(db, site.id, reviews, "all")
     return {"has_data": True, "start_date": start.isoformat(), "end_date": end.isoformat(), "items": items,
-            "note": "Bis zu fünf gespeicherte GSC-Query-URL-Paare; API vor CSV pro Tag. "
+            "note": "Bis zu fünf gespeicherte GSC-Suchanfragen und je drei weitere URLs zur exakt gleichen Anfrage; API vor CSV pro Tag. "
+                    "Mehrere URLs beweisen keine schädliche Kannibalisierung. "
                     "Aktueller Datenzeitraum und letzter Crawl können vom Portfolio-Snapshot abweichen."}
 
 

@@ -14,7 +14,9 @@ it("lädt Suchkontext erst auf Klick und zeigt Intent mit Herkunft", async () =>
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path.endsWith("/search-context")) return { has_data: true, start_date: "2026-12-01", end_date: "2026-12-28", note: "GSC-Daten",
       items: [{ query: "küche kaufen", impressions: 40, clicks: 4, search_intent: { intent: "transactional", provider: "manual" },
-        intent_page_review: { reason: "Bitte prüfen", page_type_label: "Artikel", page_type_source: "manual" } }] };
+        intent_page_review: { reason: "Bitte prüfen", page_type_label: "Artikel", page_type_source: "manual" }, other_url_count: 4,
+        other_urls: [{ best_url: "https://example.test/produkt", impressions: 20, clicks: 2,
+          intent_page_review: { reason: "Details prüfen", page_type_label: "Produktseite" } }] }] };
     if (path.endsWith("/rows")) return { total: 1, items: [{ id: 5, url: "https://example.test/a", status_code: 200,
       page_id: null, work_item_id: null, directory: "/", page_type: "article", data_complete: true,
       word_count: 100, inlinks: 1, gsc_clicks: 4, gsc_impressions: 40, score: { total: null, content: 0 },
@@ -30,5 +32,7 @@ it("lädt Suchkontext erst auf Klick und zeigt Intent mit Herkunft", async () =>
   await userEvent.click(button);
   expect(await screen.findByText("küche kaufen")).toBeInTheDocument();
   expect(screen.getByText(/Seitentyp: Artikel \(manuell\)/)).toBeInTheDocument();
+  expect(screen.getByText(/Weitere beobachtete URLs: 4 \(erste drei\)/)).toBeInTheDocument();
+  expect(screen.getByText(/20 Impressionen · 2 Klicks/)).toHaveTextContent("Produktseite");
   client.clear();
 });

@@ -21,6 +21,11 @@ nachgewiesene Fehlzuordnung. Kein neuer SEO-Score, keine Conversion-Prognose.
 Teil von #145. Weitere Arbeiten: Kannibalisierung mit mehreren beobachteten
 URLs im Prioritäten-Center und Bing. Im URL-Portfolio zeigt „Suchanfragen prüfen“
 bis zu fünf gespeicherte GSC-Query-URL-Paare der jüngsten 28 Kalendertage je URL.
+Je exakt gleicher Anfrage werden bis zu drei weitere beobachtete URLs nach
+Impressionen mit Klicks, Seitentyp-Hinweis und Gesamtzahl weiterer URLs gezeigt.
+Pro Tag hat die API vor CSV Vorrang; Bing bleibt eine getrennte Datenquelle.
+Fehlende URLs beweisen keine vollständige Abdeckung. Mehrere URLs belegen keine
+schädliche Kannibalisierung; Suchintentionen und Maßnahmen sind redaktionell zu prüfen.
 Der neueste Crawl und die aktuellen gespeicherten Query-Daten können vom
 unveränderlichen Portfolio-Lauf abweichen; dessen Score wird nicht geändert.
 Die bestehende GSC-Ansicht

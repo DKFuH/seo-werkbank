@@ -32,7 +32,9 @@ const pageTypeLabels: Record<string, string> = { article: "Artikel", product: "P
 
 type SearchContext = { has_data: boolean; reason?: string; start_date?: string; end_date?: string; note?: string;
   items?: { query: string; impressions: number; clicks: number; search_intent: { intent: string; provider: string };
-    intent_page_review: { reason: string; page_type_label?: string | null; page_type_source?: string | null; crawl_date?: string | null } }[] };
+    intent_page_review: { reason: string; page_type_label?: string | null; page_type_source?: string | null; crawl_date?: string | null };
+    other_url_count?: number; other_urls?: { best_url: string; impressions: number; clicks: number;
+      intent_page_review: { reason: string; page_type_label?: string | null; page_type_source?: string | null } }[] }[] };
 
 function RowSearchContext({ siteId, runId, rowId }: { siteId: number; runId: number; rowId: number }) {
   const q = useQuery<SearchContext>({ queryKey: ["portfolio-search-context", siteId, runId, rowId], enabled: false,
@@ -41,9 +43,12 @@ function RowSearchContext({ siteId, runId, rowId }: { siteId: number; runId: num
     {q.error && <ErrorBox error={q.error} />}
     {q.data && (q.data.has_data ? <div className="mt-2 space-y-2 text-xs text-slate-500">
       <p>{q.data.start_date} bis {q.data.end_date} · {q.data.note}</p>
-      {q.data.items?.map((item) => <p key={item.query}><strong>{item.query}</strong> · {fmtInt(item.impressions)} Impressionen · {fmtInt(item.clicks)} Klicks<br />
+      {q.data.items?.map((item) => <div key={item.query}><p><strong>{item.query}</strong> · {fmtInt(item.impressions)} Impressionen · {fmtInt(item.clicks)} Klicks<br />
         Intent: {item.search_intent.intent} ({item.search_intent.provider}) · Seitentyp: {item.intent_page_review.page_type_label ?? "unbekannt"}{item.intent_page_review.page_type_source === "manual" ? " (manuell)" : ""}<br />
-        {item.intent_page_review.reason}{item.intent_page_review.crawl_date ? ` · Crawl ${item.intent_page_review.crawl_date.slice(0, 10)}` : ""}</p>)}
+        {item.intent_page_review.reason}{item.intent_page_review.crawl_date ? ` · Crawl ${item.intent_page_review.crawl_date.slice(0, 10)}` : ""}</p>
+        {!!item.other_url_count && <div className="mt-1"><p>Weitere beobachtete URLs: {fmtInt(item.other_url_count)}{item.other_url_count > (item.other_urls?.length ?? 0) ? " (erste drei)" : ""}</p>
+          <ul className="ml-4 list-disc">{item.other_urls?.map((other) => <li key={other.best_url}><Url href={other.best_url} /> · {fmtInt(other.impressions)} Impressionen · {fmtInt(other.clicks)} Klicks · {other.intent_page_review.page_type_label ?? "Seitentyp unbekannt"}{other.intent_page_review.page_type_source === "manual" ? " (manuell)" : ""} · {other.intent_page_review.reason}</li>)}</ul>
+        </div>}</div>)}
     </div> : <p className="mt-2 text-xs text-slate-500">{q.data.reason}</p>)}
   </div>;
 }
