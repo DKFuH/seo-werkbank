@@ -133,7 +133,8 @@ def analyse_geo(page_url: str, html: bytes, parsed, *, robots_text: str = "", ro
     checks.append(_check("ai_search_bots", "Zugang", "Such-Crawler der KI-Dienste dürfen die Seite abrufen",
                          "fail" if blocked_search else "pass",
                          f"Gesperrt: {', '.join(blocked_search)}" if blocked_search else "OAI-SearchBot, Claude-SearchBot, PerplexityBot, Googlebot, Bingbot, BraveSearchBot und Applebot erlaubt",
-                         "robots.txt so anpassen, dass die Such-Crawler die Seite abrufen dürfen; sonst kann die Seite dort nicht als Quelle erscheinen.", 15))
+                         "Für jeden betroffenen Dienst prüfen, ob der eingeschränkte Abruf beabsichtigt ist. "
+                         "Eine tatsächliche Indexierung oder Zitation wird hier nicht geprüft.", 15))
     if blocked_other:
         checks.append(_check("ai_training_bots", "Zugang", "Trainings- und Nutzer-Crawler", "warn",
                              f"Gesperrt: {', '.join(blocked_other)}",
@@ -168,8 +169,8 @@ def analyse_geo(page_url: str, html: bytes, parsed, *, robots_text: str = "", ro
     if robots_signals["cloudflare_managed"] or robots_signals["content_signals"]:
         checks.append(_check("robots_signals", "Zugang", "KI-Signale in robots.txt", "warn" if signal_issues else "pass",
                              "; ".join(signal_issues or signal_info) or "Cloudflare-Abschnitt ohne KI-Sperren",
-                             "Cloudflare: unter Security → Bots bzw. AI Crawl Control prüfen, ob die Sperren gewollt sind. "
-                             "Content-Signal search=no oder ai-input=no hält die Seite aus KI-Antworten heraus.", 4))
+                             "Prüfen, ob die erklärten Einschränkungen beabsichtigt sind. Anbieter können Signale "
+                             "unterschiedlich auswerten; die tatsächliche Wirkung ist hier nicht bestätigt.", 4))
     if robots_signals["content_usage"]:
         usage = robots_signals["content_usage"]
         check = _check("content_usage", "Zugang", "Content-Usage in robots.txt", "info",

@@ -99,6 +99,7 @@ def test_geo_check_reports_signals_and_crawl_rule():
                     llms_status=200, llms_text="# X", llms_full_status=404)
     c = {x["id"]: x for x in r["checks"]}
     assert c["robots_signals"]["status"] == "warn" and "Cloudflare" in c["robots_signals"]["detail"]
+    assert "unterschiedlich" in c["robots_signals"]["recommendation"] and c["robots_signals"]["weight"] == 4
     assert c["llms_txt"]["status"] == "info" and c["llms_txt"]["weight"] == 0
     assert "llms-full.txt nicht vorhanden" in c["llms_txt"]["detail"]
     missing = analyse_geo("https://x.example/", html, parsed, robots_text=CF_ROBOTS, robots_status=200,
