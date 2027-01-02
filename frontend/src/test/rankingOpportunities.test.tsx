@@ -14,7 +14,7 @@ describe("Ranking-Chancen", () => {
     vi.mocked(api.get).mockImplementation(async (path: string) => path.includes("audit-recheck/5")
       ? { available: true, sampled: 2, truncated: false, same_config: false, config_status: "unknown", model_status: "different",
           counts: { reported: 0, not_reported: 1, unknown: 1 },
-          items: [{ url: "https://example.de/weg", status: "unknown" }] }
+          evidence_field: "title", items: [{ url: "https://example.de/weg", status: "unknown", direct_observation: "unknown" }] }
       : { recommended: null, queue: [], ranking_opportunities: [], prerequisites: [], hidden: [], counts: {},
           method: { note: "Regelbasiert" }, active_work: [{ id: 5, title: "Audit prüfen", status: "planned", priority: 2, due_date: null,
             audit_recheck: { baseline_crawl_id: 1, crawl_id: 2, baseline_count: 2, count: 0, same_config: true } }] });
@@ -24,6 +24,8 @@ describe("Ranking-Chancen", () => {
     expect(await screen.findByText(/nicht auswertbar: 1/i)).toBeInTheDocument();
     expect(screen.getByText(/Nicht erneut gemeldet bedeutet nicht automatisch behoben/)).toBeInTheDocument();
     expect(screen.getByText(/Crawl-Einstellungen sind nicht sicher vergleichbar/)).toHaveTextContent("Bewertungsmodelle unterscheiden sich");
+    expect(screen.getByText(/Direktbeleg nur aus erfolgreichem/)).toBeInTheDocument();
+    expect(screen.getByText(/Title: nicht sicher auswertbar/)).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith("/sites/1/priorities/audit-recheck/5");
     client.clear();
   });

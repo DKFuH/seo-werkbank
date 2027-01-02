@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 from datetime import date, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from app.db import session_scope
@@ -168,6 +169,44 @@ def test_audit_recheck_compares_original_urls_without_assuming_missing_are_fixed
         db.get(Crawl, middle_id).stats = {"score_version": 3}
     unknown_model = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth).json()
     assert unknown_model["model_status"] == "unknown" and unknown_model["reported_again"] == 0
+    client.delete(f"/api/sites/{site_id}", headers=auth)
+
+
+@pytest.mark.parametrize("rule,field", [("title_missing", "title"), ("description_missing", "meta_description"), ("h1_missing", "h1")])
+def test_audit_recheck_direct_observation_requires_unambiguous_complete_html(client, auth, rule, field):
+    base = "https://direct-evidence.example/"
+    site_id = client.post("/api/sites", headers=auth, json={"name": "Direct evidence", "url": base}).json()["id"]
+    now = utcnow()
+    with session_scope() as db:
+        old = Crawl(site_id=site_id, start_url=base, status="completed", finished_at=now - timedelta(days=2))
+        new = Crawl(site_id=site_id, start_url=base, status="completed", started_at=now - timedelta(hours=2),
+                    finished_at=now - timedelta(hours=1))
+        db.add_all([old, new])
+        db.flush()
+        item = SeoWorkItem(site_id=site_id, kind="technical", status="planned", title="Prüfen",
+                           origin="audit", origin_key=f"audit:{old.id}:{rule}", created_at=now - timedelta(days=1))
+        db.add(item)
+        for suffix in ("present", "empty", "truncated", "noindex", "missing", "duplicate", "unknown_truncation"):
+            page = Page(crawl_id=old.id, url=base + suffix, is_html=True, status_code=200)
+            db.add(page)
+            db.flush()
+            db.add(Issue(crawl_id=old.id, page_id=page.id, url=page.url, rule_id=rule,
+                         severity="medium", category="content"))
+            if suffix != "missing":
+                kwargs = {field: "A captured value" if suffix != "empty" else None}
+                db.add(Page(crawl_id=new.id, url=page.url, is_html=True, status_code=200,
+                            indexable=suffix != "noindex", data={} if suffix == "unknown_truncation" else {"truncated": suffix == "truncated"}, **kwargs))
+                if suffix == "duplicate":
+                    db.add(Page(crawl_id=new.id, url=page.url, is_html=True, status_code=200,
+                                indexable=True, data={"truncated": False}, **kwargs))
+        db.flush()
+        item_id = item.id
+    result = client.get(f"/api/sites/{site_id}/priorities/audit-recheck/{item_id}", headers=auth)
+    assert result.status_code == 200 and result.json()["evidence_field"] == field
+    observations = {row["url"].removeprefix(base): row["direct_observation"] for row in result.json()["items"]}
+    assert observations == {"present": "present", "empty": "absent", "truncated": "unknown", "noindex": "unknown",
+                            "missing": "unknown", "duplicate": "unknown", "unknown_truncation": "unknown"}
+    assert "A captured value" not in result.text
     client.delete(f"/api/sites/{site_id}", headers=auth)
 
 

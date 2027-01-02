@@ -32,6 +32,13 @@ auswertbare URLs werden getrennt gezählt; die ersten 20 URLs sind sichtbar.
 Websiteweite Befunde sind ausgeschlossen. Fehlende, gesperrte oder fehlgeschlagene
 Seiten gelten als unbekannt. Eine fehlende Meldung belegt keine Behebung: Regeln,
 Crawl-Einstellungen und Abdeckung können abweichen. Die Maßnahme bleibt unverändert.
+Für die Regeln „Title fehlt“, „Meta-Description fehlt“ und „H1 fehlt“ zeigt
+die Nachprüfung zusätzlich, ob der betreffende gespeicherte Wert im späteren
+Crawl nicht leer ist oder nicht erfasst wurde. Dafür muss genau eine erfolgreiche,
+indexierbare HTML-Beobachtung mit ausdrücklich ungekürzter Antwort vorliegen;
+fehlende Angaben, doppelte URLs und gekürzte Antworten bleiben unbekannt. Die
+Abfrage verarbeitet höchstens 1.000 Zeilen je 200 geprüfte URLs. Dieser Direktbeleg
+bestätigt weder Regelausführung noch Behebung oder Suchmaschinenindexierung.
 
 Falls ein weiterer abgeschlossener eigener Crawl nach Maßnahmenanlage und vor
 Beginn des aktuellen Crawls liegt und alle drei dokumentierten Einstellungen sowie
