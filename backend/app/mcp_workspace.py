@@ -45,6 +45,7 @@ PROJECT_VIEWS = {
 CRAWL_VIEWS = {
     "duplicates": ("duplicates", "duplicate_content near_duplicate_content title_duplicate description_duplicate h1_duplicate"),
     "link_opportunities": ("link-opportunities", "items total method"),
+    "link_context": ("link-opportunities/context", "items total inspected truncated method"),
     "link_topics": ("link-topic-groups", "crawl_id eligible_rows analyzed_pages truncated total_groups groups method"),
     "internal_links": ("internal-links", "top_pages weak_pages orphans inlink_distribution depth_distribution anchors pagerank_note placement_sample"),
     "sitemaps": ("sitemaps", "url_count urls_crawled indexable_pages files robots canonical_mismatch non_indexable_in_sitemap indexable_missing_from_sitemap indexing_note"),

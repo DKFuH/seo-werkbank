@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from app.api import mcp_tokens
 from app.db import session_scope
-from app.models import Alert, CroPageResult, CroRun, Job, Page, PageSpeedResult, Site
+from app.models import Alert, Crawl, CroPageResult, CroRun, Job, Page, PageSpeedResult, Site
 from app.services import cro_runs
 from tests.conftest import wait_for_job
 
@@ -16,6 +16,34 @@ def _token(client, headers, site_id, *, allow=False):
     assert response.status_code == 201
     data = response.json()
     return data["id"], {"Authorization": f"Bearer {data['token']}"}
+
+
+def test_link_context_mcp_returns_crawl_evidence_and_scopes_project(client, auth):
+    base = "https://mcp-link-context.example/"
+    site_id = client.post("/api/sites", headers=auth, json={"name": "Link context", "url": base}).json()["id"]
+    other_id = client.post("/api/sites", headers=auth, json={"name": "Other context", "url": "https://other-context.example/"}).json()["id"]
+    with session_scope() as db:
+        crawl = Crawl(site_id=site_id, start_url=base, status="completed")
+        other = Crawl(site_id=other_id, start_url="https://other-context.example/", status="completed")
+        db.add_all([crawl, other])
+        db.flush()
+        db.add_all([
+            Page(crawl_id=crawl.id, url=base + "a", title="Notes", text="Good kitchen storage makes daily cooking easier.",
+                 is_html=True, status_code=200, indexable=True, pagerank=2),
+            Page(crawl_id=crawl.id, url=base + "b", title="Kitchen storage", text="Storage options.",
+                 is_html=True, status_code=200, indexable=True, pagerank=1, inlinks=0),
+        ])
+        crawl_id, other_crawl_id = crawl.id, other.id
+    _, headers = _token(client, auth, site_id)
+    path = "/api/mcp/read/get_crawl_module"
+    result = client.post(path, headers=headers, json={"crawl_id": crawl_id, "view": "link_context", "limit": 1})
+    assert result.status_code == 200, result.text
+    data = result.json()["data"]
+    assert "kitchen storage" in data["items"][0]["context_snippet"].lower()
+    assert "inspected" in data and "truncated" in data and "method" in data
+    assert client.post(path, headers=headers, json={"crawl_id": other_crawl_id, "view": "link_context"}).status_code == 404
+    client.delete(f"/api/sites/{site_id}", headers=auth)
+    client.delete(f"/api/sites/{other_id}", headers=auth)
 
 
 def test_cro_mcp_reads_are_scoped_and_do_not_reconcile_jobs(client, auth, crawled):
