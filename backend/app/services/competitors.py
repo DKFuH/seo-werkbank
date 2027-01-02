@@ -40,7 +40,7 @@ def crawl_profile(db: Session, crawl: Crawl) -> dict:
     descs = [len(r[3]) for r in rows if r[3]]
     return {
         "crawl_id": crawl.id, "crawled_at": crawl.finished_at.isoformat() if crawl.finished_at else None,
-        "score": crawl.score, "urls_crawled": stats.get("total_urls", crawl.pages_crawled), "limit_reached": stats.get("limit_reached", False),
+        "score": crawl.score, "score_version": stats.get("score_version", 1), "urls_crawled": stats.get("total_urls", crawl.pages_crawled), "limit_reached": stats.get("limit_reached", False),
         "indexable_pages": stats.get("indexable_pages", n), "profile_sample_pages": n, "profile_sample_limited": sample_limited,
         "sitemap_urls": (stats.get("sitemap") or {}).get("url_count", 0),
         "sitemap_files": len((stats.get("sitemap") or {}).get("files", [])),

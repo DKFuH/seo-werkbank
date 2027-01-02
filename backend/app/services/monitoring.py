@@ -151,12 +151,14 @@ async def run_monitor(monitor_id: int, ctx: JobContext | None = None) -> dict:
             crawl = db.get(Crawl, crawl_id)
             stats, score = dict(crawl.stats or {}), crawl.score
         if prev_score is not None and score is not None:
-            if prev_score - score >= 3:
+            if prev_stats.get("score_version", 1) == stats.get("score_version", 1) and prev_score - score >= 3:
                 alerts.append({"severity": "high", "title": f"SEO-Score gefallen von {prev_score} auf {score}",
                                "message": "Das letzte geplante Audit hat schlechter abgeschnitten als das vorherige.", "data": {"crawl_id": crawl_id}})
             before, now = prev_stats.get("issues_by_rule", {}), stats.get("issues_by_rule", {})
             from ..audit.rules import RULES
             new_rules = [r for r in now if r not in before and RULES[r].severity in ("critical", "high")]
+            if prev_stats.get("score_version", 1) != stats.get("score_version", 1):
+                new_rules = [rule for rule in new_rules if rule != "geo_ai_search_blocked"]
             if new_rules:
                 alerts.append({"severity": "high", "title": f"{len(new_rules)} new critical/high issue type(s)",
                                "message": "\n".join(f"{RULES[r].title}: {now[r]} URL(s)" for r in new_rules), "data": {"crawl_id": crawl_id, "rules": new_rules}})

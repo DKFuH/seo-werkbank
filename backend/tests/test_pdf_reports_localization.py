@@ -108,6 +108,9 @@ def test_competitor_pdf_labels_are_german(monkeypatch):
     assert "Eigene Website" in captured["text"]
     assert "Gecrawlte URLs" in captured["text"]
     assert "Competitor Comparison Report" not in captured["text"]
+    data["competitors"][0]["profile"]["score_version"] = 2
+    exports.competitor_pdf(data)
+    assert "unterschiedlichen Bewertungsmodellen" in captured["text"]
 
 
 def test_large_competitor_pdf_contains_all_measured_profiles(monkeypatch):

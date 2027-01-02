@@ -298,6 +298,8 @@ def competitor_pdf(comparison: dict) -> bytes:
         story.append(_p("Für den Vergleich müssen die eigene Website und mindestens ein Wettbewerber gecrawlt werden."))
         return _build(story, "SEO-Wettbewerbervergleich")
     story.append(_p(f"{len(measured)} von {len(comparison['competitors'])} Wettbewerbern mit Crawl-Daten", _SMALL))
+    if len({profile.get("score_version", 1) for profile in [own, *(p for _, p in measured)]}) > 1:
+        story.append(_p("Technische Scores aus unterschiedlichen Bewertungsmodellen sind nicht direkt vergleichbar.", _SMALL))
     for offset in range(0, len(measured), 4):
         batch = measured[offset:offset + 4]
         entities = [("Eigene Website", own), *batch]

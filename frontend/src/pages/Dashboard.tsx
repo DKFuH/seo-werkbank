@@ -85,6 +85,8 @@ function Overview({ site }: { site: Site }) {
   const stats: Record<string, any> = latest?.stats ?? {};
   const sev = stats.issues_by_severity ?? {};
   const history: any[] = (q.data.history ?? []).map((h: any) => ({ ...h, label: h.date ? fmtDate(h.date) : `Crawl ${h.number ?? h.id}` }));
+  const scoreVersion = stats.score_version ?? 1;
+  const scoreHistory = history.filter((h) => (h.score_version ?? 1) === scoreVersion);
   const statusData = Object.entries(stats.status_classes ?? {}).map(([name, value]) => ({ name, value: Number(value) })).sort((a, b) => a.name.localeCompare(b.name));
   const score: number | null = latest?.score ?? null;
   const totalStatuses = statusData.reduce((sum, status) => sum + status.value, 0);
@@ -143,9 +145,10 @@ function Overview({ site }: { site: Site }) {
       <div className="grid gap-6 xl:grid-cols-2 xl:divide-x xl:divide-slate-200 dark:xl:divide-slate-700">
         <section className="min-w-0">
           <ChartHeading icon={TrendIcon} title="Score-Entwicklung" description="Website-Score je abgeschlossenem Crawl" />
-          {history.length < 2 ? <EmptyState title="Zu wenig Verlauf" description="Der Trend erscheint nach dem zweiten abgeschlossenen Crawl." /> : (
+          {scoreHistory.length !== history.length && <p className="text-xs text-slate-500">Ältere Crawls mit anderem Bewertungsmodell sind im Trend ausgeblendet.</p>}
+          {scoreHistory.length < 2 ? <EmptyState title="Zu wenig vergleichbarer Verlauf" description="Der Trend erscheint nach dem zweiten Crawl mit demselben Bewertungsmodell." /> : (
             <ResponsiveContainer width="100%" height={175}>
-              <AreaChart data={history} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
+              <AreaChart data={scoreHistory} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" vertical={false} />
                 <XAxis dataKey="label" tick={axisTick} minTickGap={24} />
                 <YAxis domain={[0, 100]} tick={axisTick} />

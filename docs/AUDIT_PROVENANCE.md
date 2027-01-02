@@ -23,9 +23,22 @@ konservativer Metadaten-Schritt, **keine offizielle Google-Zertifizierung**.
 - Ein allgemeiner Link zu Googles Dokumentation belegt **keine** individuelle
   Schwelle; deshalb sind heuristische und GEO-Regeln nicht mit solchen Links
   ausgezeichnet.
-- Der bisherige Gesamtscore bleibt unverändert. Zusätzlich berechnet die
+- Ab Bewertungsmodell 2 sind die bisherigen llms.txt-Befunde aus neuen Audits
+  und deren Score entfernt; die Such-Crawler-Prüfung umfasst nun BraveSearchBot.
+  Frühere Scores bleiben gespeichert. Unterschiedliche
+  Modellversionen sind nicht direkt vergleichbar. Zusätzlich berechnet die
   Audit-Ansicht Google-, Bing-, Brave- und GEO-Profil-Scores mit denselben
   Schweregrad-Abzügen, aber jeweils nur aus den zugeordneten Regeln.
+  [Google Search Central](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide)
+  beschreibt `llms.txt` und Markdown als nicht erforderlich für Google Search
+  und dessen KI-Funktionen; andere Dienste können anders vorgehen.
+- Der GEO-Crawlercheck berücksichtigt Googlebot, Bingbot und BraveSearchBot
+  getrennt. Brave dokumentiert bei fehlender BraveSearchBot-Gruppe den Rückgriff
+  auf Googlebot-Regeln: [Brave Search Crawler](https://search.brave.com/help/brave-search-crawler).
+  Die Prüfung wertet nicht sämtliche dort beschriebenen KI-Nutzungspräferenzen aus.
+  [Microsofts angekündigte Einstellungen](https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/)
+  unterscheiden Training und Grounding; sie sind nicht mit Crawling gleichzusetzen
+  und werden laut Microsoft ab 1. Februar 2027 beim Crawling berücksichtigt.
 - Die Suchmaschinen-Scores sind keine Rankingschätzung und kein Compliance-
   Score. Bing und Brave berücksichtigen nur Regeln mit hinterlegter
   thematischer Dokumentation; `not_evaluated`-Regeln werden nicht eingerechnet.

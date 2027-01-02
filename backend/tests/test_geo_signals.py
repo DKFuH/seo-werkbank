@@ -58,6 +58,21 @@ def test_llms_validate():
     assert len(bad["issues"]) == 4
 
 
+def test_brave_uses_its_own_robots_group_or_googlebot_fallback():
+    from app.audit.geo import robots_report, site_findings
+    from app.crawler.robots import RobotsRules
+
+    url = "https://x.example/private"
+    text = "User-agent: *\nAllow: /\n\nUser-agent: Googlebot\nDisallow: /private\n"
+    reports = {row["agent"]: row for row in robots_report(text, 200, url)}
+    assert reports["BraveSearchBot"]["allowed"] is False
+    assert reports["Bingbot"]["allowed"] is True
+    assert "BraveSearchBot" in site_findings(RobotsRules(text, 200), url, 404, "")["blocked_search"]
+    text += "\nUser-agent: BraveSearchBot\nAllow: /private\n"
+    reports = {row["agent"]: row for row in robots_report(text, 200, url)}
+    assert reports["BraveSearchBot"]["allowed"] is True and reports["Googlebot"]["allowed"] is False
+
+
 def test_geo_check_reports_signals_and_crawl_rule():
     html = b'<html><head><meta name="ClaudeBot" content="noindex"></head><body><main><h1>X</h1><p>Text</p></main></body></html>'
     parsed = parse_html(html, "https://x.example/", "text/html")
@@ -65,7 +80,15 @@ def test_geo_check_reports_signals_and_crawl_rule():
                     llms_status=200, llms_text="# X", llms_full_status=404)
     c = {x["id"]: x for x in r["checks"]}
     assert c["robots_signals"]["status"] == "warn" and "Cloudflare" in c["robots_signals"]["detail"]
-    assert c["llms_txt"]["status"] == "warn" and "llms-full.txt nicht vorhanden" in c["llms_txt"]["detail"]
+    assert c["llms_txt"]["status"] == "info" and c["llms_txt"]["weight"] == 0
+    assert "llms-full.txt nicht vorhanden" in c["llms_txt"]["detail"]
+    missing = analyse_geo("https://x.example/", html, parsed, robots_text=CF_ROBOTS, robots_status=200,
+                          llms_status=404, llms_full_status=404)
+    assert missing["score"] == r["score"] and missing["score_version"] == r["score_version"] == 2
+    unavailable = analyse_geo("https://x.example/", html, parsed, robots_text=CF_ROBOTS, robots_status=200,
+                              llms_status=403, llms_full_status=503)
+    detail = next(check["detail"] for check in unavailable["checks"] if check["id"] == "llms_txt")
+    assert "nicht auswertbar (HTTP 403)" in detail and "nicht auswertbar (HTTP 503)" in detail
     assert c["ai_meta"]["status"] == "pass"  # ClaudeBot is a training crawler, not a search crawler
     ids = {f[0] for f in page_findings("https://x.example/", html, parsed)}
     assert "geo_ai_meta_restricted" not in ids

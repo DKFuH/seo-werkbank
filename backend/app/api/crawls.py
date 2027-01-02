@@ -531,7 +531,12 @@ def compare_crawls(crawl_id: int, other_id: int, url_limit: int = Query(500, ge=
     page_changes = {key: {"count": len(rows), "items": rows[:url_limit]} for key, rows in changes.items()}
     ra, rb = (a.stats or {}).get("issues_by_rule", {}), (b.stats or {}).get("issues_by_rule", {})
     rules = sorted(set(ra) | set(rb), key=lambda r: SEVERITIES.index(RULES[r].severity) if r in RULES else 9)
-    return {"current": crawl_out(a), "previous": crawl_out(b), "score_change": None if a.score is None or b.score is None else round(a.score - b.score, 1),
+    same_score_version = (a.stats or {}).get("score_version", 1) == (b.stats or {}).get("score_version", 1)
+    if not same_score_version:
+        rules = [r for r in rules if r not in {"geo_llms_missing", "geo_llms_incomplete", "geo_ai_search_blocked"}]
+    return {"current": crawl_out(a), "previous": crawl_out(b),
+            "score_change": None if a.score is None or b.score is None or not same_score_version else round(a.score - b.score, 1),
+            "score_note": None if same_score_version else "Unterschiedliche Bewertungsmodelle: Score und geänderte GEO-Regeln nicht direkt vergleichbar.",
             "urls_added": sorted(ua - ub)[:url_limit], "urls_removed": sorted(ub - ua)[:url_limit],
             "added_count": len(ua - ub), "removed_count": len(ub - ua), "page_changes": page_changes,
             "issues": [{**rule_dict(r), "current": ra.get(r, 0), "previous": rb.get(r, 0), "change": ra.get(r, 0) - rb.get(r, 0)} for r in rules if r in RULES]}

@@ -64,7 +64,7 @@ function Compare({ siteId, crawlId }: { siteId: number; crawlId: number }) {
         <>
           <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-3">
             <Stat label="Score-Änderung" value={cmp.data.score_change === null ? "–" : <Change value={cmp.data.score_change} goodWhenUp />}
-              hint={`${fmtNum(cmp.data.previous.score, 0)} → ${fmtNum(cmp.data.current.score, 0)}`} />
+              hint={cmp.data.score_note ?? `${fmtNum(cmp.data.previous.score, 0)} → ${fmtNum(cmp.data.current.score, 0)}`} />
             <Stat label="Neue URLs" value={fmtInt(cmp.data.added_count)} hint="Jetzt gefunden, im früheren Crawl nicht vorhanden" />
             <Stat label="Entfallene URLs" value={fmtInt(cmp.data.removed_count)} hint="Im früheren Crawl vorhanden, jetzt nicht gefunden" />
           </div>
