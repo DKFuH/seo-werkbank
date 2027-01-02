@@ -736,7 +736,17 @@ Bei `Content-Signal` gilt: `search=no` oder `ai-input=no` hält die Website aus 
 
 **Sperrt das CDN KI-Crawler?** Die Karte ruft eine Seite der ausgewählten Website einmal mit Browser- und dann mit der Kennung von elf KI-Crawlern ab (OAI-SearchBot, ClaudeBot, PerplexityBot, Googlebot, Applebot …). „gesperrt“ oder „Prüfseite“ heißt: Cloudflare oder eine Firewall weist diese Kennung ab, obwohl robots.txt sie vielleicht erlaubt. Die Anfragen kommen von diesem Server, nicht aus den Netzen der Anbieter; CDNs, die Crawler über ihre IP prüfen, behandeln echte Crawler unter Umständen anders. Das Ergebnis ist ein starker Hinweis, kein Beweis.
 
-**llms.txt-Entwurf:** Die Karte erzeugt aus dem letzten Crawl einen Entwurf: Abschnitte nach dem ersten Pfadteil, am besten verlinkte Seiten zuerst, Titel und Meta-Description der Seiten als Text. Kopieren oder als Datei laden, prüfen, kürzen und dann als `/llms.txt` ins Wurzelverzeichnis der Website legen.
+**llms.txt-Entwurf:** Die Karte erzeugt aus dem letzten Crawl einen optionalen Entwurf. Google Search verwendet die Datei nicht; sie ist auch für dessen KI-Funktionen nicht erforderlich. Andere Dienste können sie gegebenenfalls nutzen. Bei konkretem Bedarf den Entwurf prüfen und aktuell halten.
+
+Neue Crawl-Bewertungen verwenden Modellversion 2: Eine fehlende oder unvollständige `llms.txt` wird nicht mehr als Audit-Befund oder Score-Abzug gewertet, und die Such-Crawler-Prüfung umfasst BraveSearchBot. Frühere Crawls behalten ihre gespeicherten Befunde und Scores. Bei unterschiedlichen Modellversionen zeigt der Crawl-Vergleich keine Score-Änderung und keine Änderung für diese GEO-Regeln; im Wettbewerbervergleich erscheint ein entsprechender Hinweis. Auch der GEO-Einzelcheck behandelt die Datei nur informativ; sein Score hat ebenfalls Modellversion 2.
+Der Einzelcheck zeigt FAQ-/HowTo-Markup ebenfalls nur informativ: Google Search
+zeigt keine FAQ-Rich-Results mehr; eine solche Auszeichnung ist keine Voraussetzung
+für dessen KI-Funktionen. Strukturierte Daten müssen zum sichtbaren Inhalt passen.
+Der Crawler-Zugang wird getrennt für Googlebot, Bingbot und BraveSearchBot geprüft.
+Für Brave gilt laut Anbieter mangels eigener BraveSearchBot-Gruppe die Googlebot-Gruppe.
+Das ist eine Auswertung der gespeicherten `robots.txt`, kein tatsächlicher Abruf
+durch den jeweiligen Dienst. Nutzungswünsche für KI-Training und Grounding können
+anbieterspezifisch abweichen; ihre vollständige Auswertung ist hier nicht abgedeckt.
 
 Die Erfüllung solcher Kriterien garantiert keine Aufnahme in KI-Antworten.
 

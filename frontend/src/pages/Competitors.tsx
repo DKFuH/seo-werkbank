@@ -347,6 +347,7 @@ export default function Competitors() {
             {columnsData.length > 0 && (
               <Card padded={false} title={<span className="inline-flex items-center gap-2">Vergleich <DataBadge kind="measured" /></span>}
                 description="Jeder Wert wird vom Crawler dieses Tools auf den erreichten indexierbaren Seiten gemessen.">
+                {new Set(columnsData.map((c) => c.profile.score_version ?? 1)).size > 1 && <p className="px-3 py-2 text-xs text-slate-500">Die technischen Scores stammen aus unterschiedlichen Bewertungsmodellen und sind nicht direkt vergleichbar.</p>}
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-max border-collapse text-left text-sm">
                     <thead>

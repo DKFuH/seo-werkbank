@@ -169,7 +169,7 @@ def site_overview(site_id: int, user: User = Depends(current_user), db: Session 
     return {
         "site": site_out(db, site),
         "latest": crawl_out(last, with_stats=True) if last else None,
-        "history": [{"id": c.id, "number": crawl_number(db, c), "date": c.finished_at.isoformat() if c.finished_at else None, "score": c.score, "pages": c.pages_crawled,
+        "history": [{"id": c.id, "number": crawl_number(db, c), "date": c.finished_at.isoformat() if c.finished_at else None, "score": c.score, "score_version": (c.stats or {}).get("score_version", 1), "pages": c.pages_crawled,
                      **{k: (c.stats or {}).get("issues_by_severity", {}).get(k, 0) for k in ("critical", "high", "medium", "low")}}
                     for c in reversed(history)],
         "counts": {

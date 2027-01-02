@@ -35,7 +35,7 @@ POST_RULES = {  # rules produced by this module; cleared before re-analysis
 } | SITE_RULE_IDS
 
 
-def _calculate_profile_scores(pages, page_rules, site_rules) -> dict[str, dict[str, int | float | None]]:
+def _calculate_profile_scores(pages, page_rules, site_rules, *, retired=frozenset()) -> dict[str, dict[str, int | float | None]]:
     scored_pages = [
         page for page in pages
         if (page.is_html or page.status_code is None or (page.status_code or 0) >= 400)
@@ -43,6 +43,7 @@ def _calculate_profile_scores(pages, page_rules, site_rules) -> dict[str, dict[s
     ]
     result = {}
     for profile, rule_ids in PROFILE_RULE_IDS.items():
+        rule_ids = rule_ids - retired
         page_scores = [
             max(0.0, 100.0 - sum(PAGE_PENALTY[severity] for rule_id, severity in page_rules.get(page.id, ())
                                  if rule_id in rule_ids))
@@ -570,10 +571,6 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
             add("geo_ai_search_blocked", None, {"crawlers": geo_site["blocked_search"]})
         if geo_site.get("blocked_user"):
             add("geo_ai_user_blocked", None, {"crawlers": geo_site["blocked_user"]})
-        if geo_site and not geo_site.get("llms_ok"):
-            add("geo_llms_missing", None, {"status": geo_site.get("llms_status")})
-        elif geo_site.get("llms_issues"):
-            add("geo_llms_incomplete", None, {"issues": geo_site["llms_issues"]})
         if geo_site.get("cloudflare_blocks"):
             add("geo_cloudflare_ai_block", None, {"crawlers": geo_site["cloudflare_blocks"]})
         if geo_site.get("restrictive"):
@@ -614,7 +611,8 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
         for i in range(0, len(updates), 2000):
             db.execute(update(Page), updates[i : i + 2000])
         site_score = round(max(0.0, (sum(scored) / len(scored) if scored else 0.0) - site_penalty), 1) if scored else None
-        profile_scores = _calculate_profile_scores(pages, page_rules, site_rules)
+        profile_scores = _calculate_profile_scores(pages, page_rules, site_rules,
+                                                   retired={"geo_llms_missing", "geo_llms_incomplete"})
 
         # ---------------------------------------------------------------- statistics
         status_classes = Counter()
@@ -631,6 +629,7 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
         types = Counter((p.content_type or "unknown").split("/")[-1] if p.status_code else "n/a" for p in pages)
         stats = {
             "score": site_score,
+            "score_version": 2,
             "profile_scores": profile_scores,
             "total_urls": n,
             "html_pages": len(html_ok),

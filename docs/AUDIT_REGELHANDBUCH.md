@@ -11,7 +11,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Von übergeordneten Seiten, Hub-Seiten oder einer HTML-Sitemap aus verlinken.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L338)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L339)
 
 ## Verwaiste Seite (`orphan_page`)
 
@@ -20,7 +20,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Von passenden Seiten aus verlinken oder aus der Sitemap nehmen, falls veraltet.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L336)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L337)
 
 ## Indexierbare Seite mit nur einem internen Link (`single_inlink`)
 
@@ -29,7 +29,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Kontextuelle interne Links von verwandten Seiten ergänzen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L340)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L341)
 
 ## Seite nicht abrufbar (`fetch_error`)
 
@@ -65,7 +65,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** Für jede Seite eine eigene Description schreiben.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L359)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L360)
 
 ## Meta-Description fehlt (`description_missing`)
 
@@ -110,7 +110,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** Per 301 oder Canonical zusammenführen oder die Inhalte unterscheidbar machen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L360)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L361)
 
 ## Wiederholter Absatz auf mehreren Seiten (`duplicate_paragraph`)
 
@@ -119,7 +119,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Fundstellen prüfen; gemeinsame rechtliche Hinweise oder Vorlagen können beabsichtigt sein.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L423)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L424)
 
 ## Doppelte H1 (`h1_duplicate`)
 
@@ -128,7 +128,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Jeder Seite eine eigene H1 geben.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L360)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L361)
 
 ## H1 fehlt (`h1_missing`)
 
@@ -164,7 +164,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Seiten unterscheidbar machen oder zusammenführen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L382)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L383)
 
 ## Möglicher Platzhaltertext (`placeholder_text`)
 
@@ -182,7 +182,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Jeder Seite eigenen Inhalt geben (konkrete Beispiele, Fakten, Bilder), sie zusammenlegen oder die schwächeren auf noindex setzen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L396)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L397)
 
 ## Wenig Inhalt (`thin_content`)
 
@@ -200,7 +200,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** Für jede indexierbare Seite einen eigenen Title schreiben.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L359)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L360)
 
 ## Title-Tag fehlt (`title_missing`)
 
@@ -245,7 +245,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Crawler-spezifische Sperren und noai entfernen, wenn die Seite in KI-Antworten erscheinen soll.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L775)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L783)
 
 ## KI-Such-Crawler in robots.txt gesperrt (`geo_ai_search_blocked`)
 
@@ -254,7 +254,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Die genannten Crawler in robots.txt für die Website freigeben.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L570)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L571)
 
 ## Nutzer-Abrufe der KI-Dienste gesperrt (`geo_ai_user_blocked`)
 
@@ -263,7 +263,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Diese Nutzer-Abrufe zulassen, sofern es keinen bewussten Grund für die Sperre gibt.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L572)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L573)
 
 ## Markenname uneinheitlich (`geo_brand_inconsistent`)
 
@@ -272,7 +272,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Denselben Markennamen in Title, og:site_name und Organization-Schema verwenden.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L799)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L807)
 
 ## Cloudflare sperrt KI-Crawler in robots.txt (`geo_cloudflare_ai_block`)
 
@@ -281,7 +281,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** In Cloudflare unter Security → Bots bzw. AI Crawl Control prüfen, welche Crawler gesperrt sein sollen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L578)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L575)
 
 ## Content-Signal schließt KI-Suche oder KI-Antworten aus (`geo_content_signal_restrictive`)
 
@@ -290,7 +290,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** search=yes und ai-input=yes setzen, wenn die Website in KI-Antworten erscheinen soll; ai-train=no kann bleiben.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L580)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L577)
 
 ## Widersprüchliche Datumsangaben (`geo_date_inconsistent`)
 
@@ -299,7 +299,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** datePublished, dateModified und das sichtbare Datum aufeinander abstimmen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L795)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L803)
 
 ## Startseite ohne Organisation/Person in strukturierten Daten (`geo_entity_missing`)
 
@@ -308,7 +308,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Organization bzw. LocalBusiness mit Name, Adresse, Logo und sameAs-Profilen auszeichnen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L770)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L778)
 
 ## Mögliche versteckte Anweisungen an KI-Systeme (`geo_hidden_instructions`)
 
@@ -317,25 +317,25 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Fundstellen prüfen und entfernen; bei unbekannter Herkunft die Website auf Schadcode untersuchen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L787)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L795)
 
 ## llms.txt unvollständig (`geo_llms_incomplete`)
 
-- **Prüfung und Auslöser:** /llms.txt ist vorhanden, folgt aber nicht dem Aufbau aus llmstxt.org: H1-Titel, Kurzbeschreibung mit „>“, Abschnitte mit „##“ und Links im Format „- [Titel](URL)“.
+- **Prüfung und Auslöser:** Historischer Befund zu einer optionalen Datei. Google Search verwendet sie nicht.
 - **Bereich:** geo; websiteweit; Schweregrad: low.
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
-- **Vorgehen:** Datei ergänzen; einen Entwurf aus dem letzten Crawl erzeugt der GEO-Check unter „llms.txt-Entwurf“.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L576)
+- **Vorgehen:** Nur bei konkretem Nutzen für andere Dienste prüfen. Neue Audits bewerten diesen Punkt nicht.
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L615)
 
 ## Keine llms.txt (`geo_llms_missing`)
 
-- **Prüfung und Auslöser:** Unter /llms.txt liegt keine Markdown-Übersicht. Der Vorschlag (llmstxt.org) ist kein offizieller Standard der großen Anbieter, schadet aber nicht.
+- **Prüfung und Auslöser:** Historischer Befund: Eine llms.txt ist für Google Search und dessen KI-Funktionen nicht erforderlich.
 - **Bereich:** geo; websiteweit; Schweregrad: low.
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
-- **Vorgehen:** Kurze Markdown-Datei /llms.txt mit den wichtigsten Seiten anlegen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L574)
+- **Vorgehen:** Nur bei konkretem Nutzen für andere Dienste pflegen. Neue Audits bewerten diesen Punkt nicht.
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L615)
 
 ## Sehr lange Absätze (`geo_long_paragraphs`)
 
@@ -344,7 +344,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Lange Absätze teilen; jeder Absatz sollte für sich verständlich sein.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L755)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L763)
 
 ## Keine direkte Antwort am Anfang (`geo_no_answer_first`)
 
@@ -353,7 +353,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Den ersten Absatz als eigenständige Antwort in etwa 40–60 Wörtern formulieren.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L746)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L754)
 
 ## Artikel ohne Autor (`geo_no_author`)
 
@@ -362,7 +362,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Autor mit Name und möglichst Profilseite angeben.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L768)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L776)
 
 ## Artikel ohne Datum (`geo_no_date`)
 
@@ -371,7 +371,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** dateModified und datePublished im Schema angeben und sichtbar auf der Seite zeigen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L764)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L772)
 
 ## Längerer Text ohne Listen oder Tabellen (`geo_no_lists_tables`)
 
@@ -380,7 +380,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Schritte, Vergleiche und Kennzahlen als Liste oder Tabelle aufbereiten.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L750)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L758)
 
 ## Längerer Text ohne Frage-Überschriften (`geo_no_question_headings`)
 
@@ -389,7 +389,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Einige Zwischenüberschriften als echte Nutzerfragen formulieren und direkt darunter beantworten.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L748)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L756)
 
 ## Längerer Text ohne externe Quellen (`geo_no_sources`)
 
@@ -398,7 +398,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Aussagen mit Herstellerangaben, Normen oder Studien belegen und verlinken.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L752)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L760)
 
 ## Strukturierte Daten nicht sichtbar (`geo_schema_not_visible`)
 
@@ -407,7 +407,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Die Werte sichtbar auf der Seite zeigen oder aus dem Markup entfernen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L790)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L798)
 
 ## Textauszüge für Suche und KI eingeschränkt (`geo_snippet_limited`)
 
@@ -416,7 +416,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Fundstellen und beabsichtigte Snippet-Grenzen prüfen. Gewollt geschützte Nebeninhalte beibehalten.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L779)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L787)
 
 ## Artikel seit über 18 Monaten nicht aktualisiert (`geo_stale`)
 
@@ -425,7 +425,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** GEO-Hypothese (nicht als Rankingfaktor belegt); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing, geo.
 - **Grenzen:** Experimentelle GEO-Heuristik: kein nachgewiesener Ranking- oder Zitierfaktor; die Einstellungen können beabsichtigt sein.
 - **Vorgehen:** Inhalt prüfen, aktualisieren und dateModified anpassen.
-- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L766)
+- **Implementierung:** [geo.py](../backend/app/audit/geo.py#L774)
 
 ## Zeichenkodierung nicht angegeben (`charset_missing`)
 
@@ -461,7 +461,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** <link rel="icon" href="/favicon.ico"> ergänzen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L585)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L582)
 
 ## Ungültige Dokumentstruktur (`html_structure`)
 
@@ -479,7 +479,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Technisches Problem (kontextabhängig); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google.
 - **Grenzen:** Technischer Befund: Zweck und beabsichtigte Indexierung berücksichtigen; eine Meldung ist kein automatischer Richtlinienverstoß.
 - **Vorgehen:** Bild-URLs korrigieren oder Bilder entfernen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L482)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L483)
 
 ## Bilder ohne alt-Attribut (`img_alt_missing`)
 
@@ -497,7 +497,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** Komprimieren, auf Anzeigegröße skalieren und WebP/AVIF nutzen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L484)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L485)
 
 ## Nur Bilder in alten Formaten (`img_legacy_format`)
 
@@ -542,7 +542,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Technisches Problem (kontextabhängig); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing.
 - **Grenzen:** Technischer Befund: Zweck und beabsichtigte Indexierung berücksichtigen; eine Meldung ist kein automatischer Richtlinienverstoß.
 - **Vorgehen:** Canonical auf eine endgültige, indexierbare 200-URL setzen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L435)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L436)
 
 ## Canonical-Kette (`canonical_chain`)
 
@@ -551,7 +551,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** Jedes Duplikat direkt auf die endgültige Canonical-URL verweisen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L437)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L438)
 
 ## HTTPS-Seite verweist per Canonical auf HTTP (`canonical_https_to_http`)
 
@@ -596,7 +596,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Das beabsichtigte Canonical-Ziel prüfen und gegebenenfalls direkt angeben.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L433)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L434)
 
 ## Seite per Canonical auf andere URL verwiesen (`canonicalised`)
 
@@ -614,7 +614,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Eine Variante per 301 auf die andere weiterleiten.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L567)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L568)
 
 ## Seite steht auf noindex (`noindex`)
 
@@ -623,7 +623,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Technisches Problem (kontextabhängig); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing, brave.
 - **Grenzen:** Technischer Befund: Zweck und beabsichtigte Indexierung berücksichtigen; eine Meldung ist kein automatischer Richtlinienverstoß.
 - **Vorgehen:** noindex entfernen, wenn die Seite in der Suche erscheinen soll.
-- **Implementierung:** [page_checks.py](../backend/app/audit/page_checks.py#L31), [analysis.py](../backend/app/audit/analysis.py#L434), [geo.py](../backend/app/audit/geo.py#L135)
+- **Implementierung:** [page_checks.py](../backend/app/audit/page_checks.py#L31), [analysis.py](../backend/app/audit/analysis.py#L435), [geo.py](../backend/app/audit/geo.py#L143)
 
 ## Seite mit nofollow-Direktive (`page_nofollow`)
 
@@ -650,7 +650,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Die Bingbot-spezifische Disallow-Regel prüfen und entfernen, wenn die Seite in Bing und Copilot erscheinen soll.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L545)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L546)
 
 ## Bingbot-Gruppe in robots.txt ohne die allgemeinen Sperren (`robots_bingbot_group_incomplete`)
 
@@ -659,7 +659,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Alle gewünschten Disallow-Regeln auch in die Bingbot-Gruppe übernehmen oder die Bingbot-Gruppe entfernen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L547)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L548)
 
 ## robots.txt sperrt die ganze Website (`robots_blocks_site`)
 
@@ -668,7 +668,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Technisches Problem (kontextabhängig); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing, brave.
 - **Grenzen:** Technischer Befund: Zweck und beabsichtigte Indexierung berücksichtigen; eine Meldung ist kein automatischer Richtlinienverstoß.
 - **Vorgehen:** Die pauschale Regel 'Disallow: /' entfernen (oft ein Überbleibsel aus der Testumgebung).
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L533)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L534)
 
 ## robots.txt sperrt Googlebot, den Crawler dieser Werkbank aber nicht (`robots_googlebot_blocked`)
 
@@ -677,7 +677,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: brave.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Die Googlebot-spezifische Disallow-Regel prüfen und entfernen, wenn die Seite in Google und Brave Search erscheinen soll.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L543)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L544)
 
 ## robots.txt nicht gefunden (`robots_missing`)
 
@@ -686,7 +686,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** /robots.txt anlegen und die XML-Sitemap darin angeben.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L537)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L538)
 
 ## robots.txt mit Syntaxfehlern (`robots_syntax`)
 
@@ -695,7 +695,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Die in den Details genannten Zeilen korrigieren.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L539)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L540)
 
 ## robots.txt liefert Serverfehler (`robots_unreachable`)
 
@@ -704,7 +704,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Technisches Problem (kontextabhängig); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing.
 - **Grenzen:** Technischer Befund: Zweck und beabsichtigte Indexierung berücksichtigen; eine Meldung ist kein automatischer Richtlinienverstoß.
 - **Vorgehen:** /robots.txt mit 200 ausliefern (oder 404, wenn es keine Regeln gibt).
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L535)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L536)
 
 ## hreflang zeigt auf nicht indexierbare URL (`hreflang_broken`)
 
@@ -713,7 +713,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** hreflang nur auf indexierbare 200-URLs setzen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L506)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L507)
 
 ## Widersprüchliche hreflang-Angaben (`hreflang_conflict`)
 
@@ -731,7 +731,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Die Sprachvarianten vergleichen und fehlende oder abweichende Zuordnungen prüfen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L518)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L519)
 
 ## Ungültiger hreflang-Wert (`hreflang_invalid`)
 
@@ -758,7 +758,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** Passenden hreflang-Link auf der alternativen Seite ergänzen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L504)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L505)
 
 ## Selbstreferenzierendes hreflang fehlt (`hreflang_no_self`)
 
@@ -785,7 +785,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Inhalte übersetzen oder die Versionen per hreflang verbinden.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L527)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L528)
 
 ## lang-Attribut fehlt (`lang_missing`)
 
@@ -803,7 +803,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Ankertexte im Kontext prüfen; identische Navigationsbegriffe können beabsichtigt sein.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L291)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L292)
 
 ## Defekte externe Links (`broken_external_link`)
 
@@ -812,7 +812,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Tote Links aktualisieren oder entfernen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L297)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L298)
 
 ## Defekte interne Links (`broken_internal_link`)
 
@@ -821,7 +821,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Technisches Problem (kontextabhängig); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing.
 - **Grenzen:** Technischer Befund: Zweck und beabsichtigte Indexierung berücksichtigen; eine Meldung ist kein automatischer Richtlinienverstoß.
 - **Vorgehen:** Aufgeführte Links korrigieren oder entfernen bzw. Zielseiten wiederherstellen/weiterleiten.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L294)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L295)
 
 ## Links ohne Ankertext (`empty_anchor`)
 
@@ -839,7 +839,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Prüfen, ob ein direkter Link auf die gewünschte HTTPS-Adresse möglich ist.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L277)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L278)
 
 ## Interne Links auf Weiterleitungen (`link_to_redirect`)
 
@@ -848,7 +848,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** Links direkt auf die End-URL setzen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L299)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L300)
 
 ## Interne Links mit rel=nofollow (`nofollow_internal`)
 
@@ -866,7 +866,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Verlinkung im Kontext prüfen; ein einzelner Link ist nicht automatisch ein Fehler.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L284)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L285)
 
 ## Nur interne nofollow-Eingangslinks (`only_nofollow_inlinks`)
 
@@ -875,7 +875,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Prüfen, ob die Auszeichnung beabsichtigt ist; Crawl-Abdeckung beachten.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L282)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L283)
 
 ## Viewport-Meta-Tag fehlt (`viewport_missing`)
 
@@ -947,7 +947,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Technisches Problem (kontextabhängig); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google.
 - **Grenzen:** Technischer Befund: Zweck und beabsichtigte Indexierung berücksichtigen; eine Meldung ist kein automatischer Richtlinienverstoß.
 - **Vorgehen:** Weiterleitungsziel auf eine funktionierende Seite ändern.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L224)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L225)
 
 ## Weiterleitungskette (`redirect_chain`)
 
@@ -956,7 +956,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** Die erste URL direkt auf das endgültige Ziel weiterleiten.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L222)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L223)
 
 ## Weiterleitung von HTTPS auf HTTP (`redirect_https_to_http`)
 
@@ -965,7 +965,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Weiterleitungsziel und beabsichtigtes Protokoll prüfen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L307)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L308)
 
 ## Weiterleitungsschleife (`redirect_loop`)
 
@@ -974,7 +974,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Technisches Problem (kontextabhängig); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google.
 - **Grenzen:** Technischer Befund: Zweck und beabsichtigte Indexierung berücksichtigen; eine Meldung ist kein automatischer Richtlinienverstoß.
 - **Vorgehen:** Weiterleitungsregeln so korrigieren, dass die URL in einem Schritt auf einer 200-Seite endet.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L219)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L220)
 
 ## Temporäre Weiterleitung (302/303/307) (`redirect_temporary`)
 
@@ -1028,7 +1028,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Strict-Transport-Security senden, sobald HTTPS überall funktioniert.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L583)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L580)
 
 ## HTTP-Version leitet nicht auf HTTPS weiter (`https_not_enforced`)
 
@@ -1037,7 +1037,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** Websiteweite 301-Weiterleitung von HTTP auf HTTPS einrichten.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L564)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L565)
 
 ## Formular sendet an HTTP (`insecure_form`)
 
@@ -1073,7 +1073,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Zertifikat rechtzeitig erneuern und die vollständige Zertifikatskette prüfen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L550)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L551)
 
 ## Indexierbare Seite fehlt in der Sitemap (`not_in_sitemap`)
 
@@ -1082,7 +1082,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: bing.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** In die Sitemap aufnehmen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L342)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L343)
 
 ## XML-Sitemap fehlerhaft (`sitemap_invalid`)
 
@@ -1091,7 +1091,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Technisches Problem (kontextabhängig); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing.
 - **Grenzen:** Technischer Befund: Zweck und beabsichtigte Indexierung berücksichtigen; eine Meldung ist kein automatischer Richtlinienverstoß.
 - **Vorgehen:** Die aufgeführten Fehler beheben.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L560)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L561)
 
 ## Sitemap ohne lastmod-Angaben (`sitemap_lastmod_missing`)
 
@@ -1100,7 +1100,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: bing.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Nur tatsächliche Änderungsdaten als lastmod ausgeben (aus dem CMS), nicht das Abrufdatum.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L557)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L558)
 
 ## Keine XML-Sitemap gefunden (`sitemap_missing`)
 
@@ -1109,7 +1109,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: bing.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Sitemap erzeugen (kann der Sitemap-Manager) und in robots.txt angeben.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L553)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L554)
 
 ## URL in mehreren Sitemaps (`sitemap_multiple`)
 
@@ -1118,7 +1118,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: SEO-Werkbank (nach dem Fork ergänzt); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** Mehrfachnennung prüfen; sie ist nicht automatisch ein Indexierungsfehler.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L346)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L347)
 
 ## Nicht indexierbare URL in der Sitemap (`sitemap_non_indexable`)
 
@@ -1127,7 +1127,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** Google-Empfehlung / Best Practice; Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: google, bing.
 - **Grenzen:** Empfehlung mit Kontext: Der Befund belegt weder eine Indexierung noch eine konkrete Rankingwirkung.
 - **Vorgehen:** Nur indexierbare, kanonische 200-URLs in die Sitemap aufnehmen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L348)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L349)
 
 ## Sitemap nicht in robots.txt angegeben (`sitemap_not_in_robots`)
 
@@ -1136,7 +1136,7 @@ Der Katalog enthält 140 Regeln. Neue Erfahrungswerte beeinflussen den Gesamtsco
 - **Einordnung:** SEO-Erfahrungswert (keine Google-Vorgabe); Regelursprung: OpenSEOSuite (übernommen und ggf. angepasst); Scoreprofile: keine.
 - **Grenzen:** Erfahrungswert: Der Befund belegt weder eine Suchmaschinenvorgabe noch eine Rankingwirkung; Kontext und Seitentyp prüfen.
 - **Vorgehen:** 'Sitemap: <url>' in robots.txt ergänzen.
-- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L555)
+- **Implementierung:** [analysis.py](../backend/app/audit/analysis.py#L556)
 
 ## Open-Graph-Tags unvollständig (`og_incomplete`)
 

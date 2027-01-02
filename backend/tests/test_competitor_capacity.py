@@ -43,6 +43,7 @@ def test_portfolio_accepts_50_competitors_and_preserves_existing_after_lowering_
     comparison = client.get(path, headers=auth).json()
     assert len(comparison["competitors"]) == 50
     assert all(competitor["profile"]["profile_sample_pages"] == 1 for competitor in comparison["competitors"])
+    assert all(competitor["profile"]["score_version"] == 1 for competitor in comparison["competitors"])
     ai_context = compact_ai_comparison(comparison)
     assert ai_context["portfolio_coverage"] == {"included": 8, "measured": 50, "total": 50}
     assert len(ai_context["competitors"]) == 8

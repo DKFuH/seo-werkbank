@@ -87,14 +87,14 @@ def test_geo_good_page_and_robots():
     c = {x["id"]: x for x in r["checks"]}
     assert c["ai_search_bots"]["status"] == "pass"
     assert c["ai_training_bots"]["status"] == "warn" and "GPTBot" in c["ai_training_bots"]["detail"]
-    assert c["llms_txt"]["status"] == "pass"
+    assert c["llms_txt"]["status"] == "info" and c["llms_txt"]["weight"] == 0
     assert c["entity"]["status"] == "pass" and c["same_as"]["status"] == "pass"
     assert c["author"]["status"] == "pass"
     assert c["freshness"]["status"] == "pass"
     assert c["question_headings"]["status"] == "pass"
     assert c["lists_tables"]["status"] == "pass"
     assert c["sources"]["status"] == "pass"
-    assert c["faq_schema"]["status"] == "pass"
+    assert c["faq_schema"]["status"] == "info" and c["faq_schema"]["weight"] == 0
     assert c["answer_first"]["status"] == "pass"
     assert 0 < r["score"] <= 100
 
@@ -177,7 +177,7 @@ def test_geo_site_findings():
 def test_crawl_reports_geo_rules(client, auth, crawled):
     summary = client.get(f"/api/crawls/{crawled['crawl_id']}/issues", headers=auth).json()
     rules = {g.get("rule_id") or g.get("id") for g in summary.get("groups", summary.get("items", []))}
-    assert "geo_llms_missing" in rules  # the fixture site has no /llms.txt
+    assert "geo_llms_missing" not in rules and "geo_llms_incomplete" not in rules
 
 
 def test_geo_ignores_referenced_articles_on_hub_pages():

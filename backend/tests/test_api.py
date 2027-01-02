@@ -77,7 +77,7 @@ def test_crawl_summary_and_scoring(client, auth, crawled):
     assert summary["profile_scores"]["brave"]["rule_count"] == 4
     assert summary["profile_scores"]["geo"]["rule_count"] > 0
     assert all(0 <= score["score"] <= 100 for score in summary["profile_scores"].values())
-    assert next(g for g in summary["groups"] if g["id"] == "geo_llms_missing")["profiles"] == ["geo"]
+    assert "geo_llms_missing" not in ids and s["score_version"] == 2
     sev = [g["severity"] for g in summary["groups"]]
     assert sev == sorted(sev, key=["critical", "high", "medium", "low"].index)  # ordered by priority
     assert all(g["description"] and g["fix"] for g in summary["groups"])
@@ -294,8 +294,8 @@ def test_add_backlink_and_unlinked_mention(client, auth):
     assert listing["total"] == 1 and listing["items"][0]["id"] == mention.json()["id"]
 
 
-def test_gsc_csv_import_and_insights(client, auth, crawled):
-    sid = crawled["site"]["id"]
+def test_gsc_csv_import_and_insights(client, auth):
+    sid = client.post("/api/sites", headers=auth, json={"name": "GSC import test", "url": "https://gsc-import.example/"}).json()["id"]
     assert client.get(f"/api/sites/{sid}/gsc/performance", headers=auth).json() == {"has_data": False}
     from datetime import date, timedelta
     today = date(2025, 6, 30)
@@ -321,6 +321,7 @@ def test_gsc_csv_import_and_insights(client, auth, crawled):
     assert client.post(f"/api/sites/{sid}/gsc/import", headers=auth, files={"file": ("bad.csv", b"a,b\n1,2\n", "text/csv")}).status_code == 400
     assert client.get("/api/gsc/status", headers=auth).json()["connected"] is False
     assert client.get("/api/gsc/auth-url", headers=auth).status_code == 400  # no OAuth client configured
+    client.delete(f"/api/sites/{sid}", headers=auth)
 
 
 def test_monitors_and_alerts(client, auth, crawled):

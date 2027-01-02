@@ -30,6 +30,7 @@ AI_CRAWLERS: list[tuple[str, str, str]] = [
     ("Google-Extended", "Google", "Gemini/KI-Nutzung"),
     ("Googlebot", "Google", "Suche und AI Overviews"),
     ("Bingbot", "Microsoft", "Bing und Copilot"),
+    ("BraveSearchBot", "Brave", "Brave Search und KI-Suche"),
     ("Applebot", "Apple", "Siri und Spotlight-Suche"),
     ("Applebot-Extended", "Apple", "Apple Intelligence (Training)"),
     ("DuckAssistBot", "DuckDuckGo", "DuckAssist-Antworten"),
@@ -37,7 +38,7 @@ AI_CRAWLERS: list[tuple[str, str, str]] = [
     ("Meta-ExternalAgent", "Meta", "Meta AI"),
     ("CCBot", "Common Crawl", "offener Datensatz"),
 ]
-SEARCH_CRITICAL = {"OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "Googlebot", "Bingbot", "Applebot"}
+SEARCH_CRITICAL = {"OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "Googlebot", "Bingbot", "BraveSearchBot", "Applebot"}
 _NUMBER = re.compile(r"\b\d+(?:[.,]\d+)?\s?(?:%|prozent|percent|€|eur|euro|cm|mm|m²|qm|kg|kwh|jahre?n?|years?)\b", re.I)
 _DATE_KEYS = ("dateModified", "datePublished", "uploadDate")
 
@@ -103,9 +104,16 @@ def _main_tree(html: bytes):
     return main[0] if main else (doc.find("body") if doc.find("body") is not None else doc)
 
 
+def _crawler_allowed(rules: RobotsRules, page_url: str, agent: str) -> bool:
+    # Brave documents Googlebot fallback when no BraveSearchBot group exists.
+    if agent == "BraveSearchBot" and not any("bravesearchbot" in group.agents for group in rules.groups):
+        agent = "Googlebot"
+    return rules.allowed(page_url, agent)
+
+
 def robots_report(robots_text: str, robots_status: int | None, page_url: str) -> list[dict]:
     rules = RobotsRules(robots_text, robots_status)
-    return [{"agent": ua, "operator": op, "purpose": purpose, "allowed": rules.allowed(page_url, ua),
+    return [{"agent": ua, "operator": op, "purpose": purpose, "allowed": _crawler_allowed(rules, page_url, ua),
              "search_critical": ua in SEARCH_CRITICAL} for ua, op, purpose in AI_CRAWLERS]
 
 
@@ -124,7 +132,7 @@ def analyse_geo(page_url: str, html: bytes, parsed, *, robots_text: str = "", ro
     blocked_other = [b["agent"] for b in bots if not b["search_critical"] and not b["allowed"]]
     checks.append(_check("ai_search_bots", "Zugang", "Such-Crawler der KI-Dienste dürfen die Seite abrufen",
                          "fail" if blocked_search else "pass",
-                         f"Gesperrt: {', '.join(blocked_search)}" if blocked_search else "OAI-SearchBot, Claude-SearchBot, PerplexityBot, Googlebot, Bingbot und Applebot erlaubt",
+                         f"Gesperrt: {', '.join(blocked_search)}" if blocked_search else "OAI-SearchBot, Claude-SearchBot, PerplexityBot, Googlebot, Bingbot, BraveSearchBot und Applebot erlaubt",
                          "robots.txt so anpassen, dass die Such-Crawler die Seite abrufen dürfen; sonst kann die Seite dort nicht als Quelle erscheinen.", 15))
     if blocked_other:
         checks.append(_check("ai_training_bots", "Zugang", "Trainings- und Nutzer-Crawler", "warn",
@@ -171,13 +179,12 @@ def analyse_geo(page_url: str, html: bytes, parsed, *, robots_text: str = "", ro
                          "die Seite dort erscheinen soll. noai/noimageai sind kein Standard, zeigen aber eine Absicht an.", 6))
     llms_info = llms_validate(llms_text) if llms_status == 200 else None
     llms_ok = bool(llms_info) and not llms_info["issues"]
-    llms_detail = ("vollständig: Titel, Kurzbeschreibung, " + f"{llms_info['sections']} Abschnitt(e), {llms_info['links']} Link(s)") if llms_ok         else "; ".join(llms_info["issues"]) if llms_info else f"nicht gefunden (HTTP {llms_status})"
+    llms_detail = ("vollständig: Titel, Kurzbeschreibung, " + f"{llms_info['sections']} Abschnitt(e), {llms_info['links']} Link(s)") if llms_ok         else "; ".join(llms_info["issues"]) if llms_info else "nicht gefunden (HTTP 404)" if llms_status == 404 else f"nicht auswertbar (HTTP {llms_status})" if llms_status is not None else "nicht geprüft"
     if llms_full_status is not None:
-        llms_detail += " · /llms-full.txt " + ("vorhanden" if llms_full_status == 200 else "nicht vorhanden")
-    checks.append(_check("llms_txt", "Zugang", "/llms.txt vorhanden und gegliedert", "pass" if llms_ok else "warn", llms_detail,
-                         "Optionaler Vorschlag (llmstxt.org): '# Name', '> Kurzbeschreibung', '## Abschnitte' mit "
-                         "'- [Titel](URL): Beschreibung'. Kein offizieller Standard der großen Anbieter. "
-                         "Einen Entwurf aus dem letzten Crawl erzeugt die Karte „llms.txt-Entwurf“.", 2))
+        llms_detail += " · /llms-full.txt " + ("vorhanden" if llms_full_status == 200 else "nicht vorhanden" if llms_full_status == 404 else f"nicht auswertbar (HTTP {llms_full_status})")
+    checks.append(_check("llms_txt", "Zugang", "Optionale /llms.txt", "info", llms_detail,
+                         "Für Google Search und dessen KI-Funktionen nicht erforderlich; Google Search nutzt die Datei nicht. "
+                         "Andere Dienste können sie gegebenenfalls nutzen. Nur bei konkretem Bedarf pflegen.", 0))
     if ai_txt_status is not None:
         checks.append(_check("ai_txt", "Zugang", "/.well-known/ai.txt", "pass" if ai_txt_status == 200 else "info",
                              "vorhanden" if ai_txt_status == 200 else "nicht vorhanden", "", 0))
@@ -248,9 +255,10 @@ def analyse_geo(page_url: str, html: bytes, parsed, *, robots_text: str = "", ro
     checks.append(_check("paragraph_length", "Struktur", "Kurze, eigenständige Absätze", "pass" if long_paras == 0 else "warn",
                          f"{long_paras} Absatz/Absätze über 120 Wörter", "Lange Absätze teilen; jeder Absatz sollte für sich verständlich sein.", 3))
     faq = bool(types & {"FAQPage", "QAPage", "HowTo"})
-    checks.append(_check("faq_schema", "Struktur", "FAQ/HowTo-Auszeichnung", "pass" if faq else "info",
+    checks.append(_check("faq_schema", "Struktur", "FAQ/HowTo-Auszeichnung", "info",
                          "vorhanden" if faq else "nicht vorhanden",
-                         "Wenn die Seite echte Fragen beantwortet: FAQPage auszeichnen (Google zeigt sie kaum noch als Rich Result, Maschinen lesen sie trotzdem).", 2))
+                         "Nur passend zum sichtbaren Inhalt verwenden. Google Search zeigt keine FAQ-Rich-Results mehr; "
+                         "eine Auszeichnung ist keine Voraussetzung für KI-Funktionen.", 0))
 
     # ---------------------------------------------------------------- evidence
     text = parsed.text or ""
@@ -295,13 +303,13 @@ def analyse_geo(page_url: str, html: bytes, parsed, *, robots_text: str = "", ro
     total = sum(c["weight"] for c in scored)
     earned = sum(c["weight"] * (1.0 if c["status"] == "pass" else 0.5 if c["status"] == "warn" else 0.0) for c in scored)
     return {
-        "url": page_url, "score": round(100 * earned / total) if total else 0,
+        "url": page_url, "score": round(100 * earned / total) if total else 0, "score_version": 2,
         "checks": checks, "crawlers": bots,
         "stats": {"words": words, "paragraphs": len(paragraphs), "lists": lists, "tables": tables, "question_headings": questions_h,
                   "external_domains": ext_hosts[:30], "schema_types": sorted(types), "same_as": same_as[:20],
                   "newest_date": newest.isoformat() if newest else None},
         "notes": ["Checkliste nach veröffentlichten Empfehlungen; kein KI-Anbieter dokumentiert diese Punkte als Rankingfaktoren.",
-                  "Gemessen am ausgelieferten HTML ohne JavaScript, wie die meisten KI-Crawler es sehen."],
+                  "Gemessen am ausgelieferten HTML ohne JavaScript; Abruf und Rendering unterscheiden sich je Dienst."],
     }
 
 
@@ -802,7 +810,7 @@ def page_findings(url: str, html: bytes, parsed, *, is_start: bool = False, now:
 
 def site_findings(robots: RobotsRules | None, start_url: str, llms_status: int | None, llms_text: str) -> dict:
     """Site-level GEO facts stored with the crawl's site checks."""
-    blocked = [ua for ua, _, _ in AI_CRAWLERS if robots is not None and not robots.allowed(start_url, ua)]
+    blocked = [ua for ua, _, _ in AI_CRAWLERS if robots is not None and not _crawler_allowed(robots, start_url, ua)]
     return {"blocked_search": [ua for ua in blocked if ua in SEARCH_CRITICAL],
             "blocked_user": [ua for ua in blocked if ua in USER_FETCHERS],
             "blocked_other": [ua for ua in blocked if ua not in SEARCH_CRITICAL and ua not in USER_FETCHERS],
