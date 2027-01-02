@@ -22,16 +22,22 @@ def test_indexing_evidence_keeps_unobserved_signals_unknown(client, auth):
         db.flush()
         db.add(Issue(crawl_id=crawl.id, page_id=page.id, url=page.url, rule_id="thin_content",
                      severity="medium", category="content", details={}))
+        db.add(Issue(crawl_id=crawl.id, page_id=page.id, url=page.url, rule_id="schema_none",
+                     severity="low", category="structured_data", details={}))
         paths = [f"/api/crawls/{crawl.id}/pages/{item.id}" for item in (page, blocked)]
     details = client.get(paths[0], headers=auth).json()["indexing_evidence"]
     assert details["html_observed"] is True and details["html_truncated"] is True
     assert details["robots_txt"] == "not_blocked" and details["sitemap"] == "found"
     assert details["meta_robots"] == "noindex" and details["x_robots_tag"] == "noindex"
     before = client.get(paths[0], headers=auth).json()
-    assert "Wortzahl" in before["issues"][0]["context_review"]
+    before_issues = {issue["id"]: issue for issue in before["issues"]}
+    assert "Wortzahl" in before_issues["thin_content"]["context_review"]
+    assert "WebSite" in before_issues["schema_none"]["context_review"]
     assert client.put(paths[0] + "/page-type", headers=auth, json={"page_type": "article"}).status_code == 200
     after = client.get(paths[0], headers=auth).json()
-    assert "Artikel" in after["issues"][0]["context_review"] and after["score"] == before["score"] == 70
+    after_issues = {issue["id"]: issue for issue in after["issues"]}
+    assert "Artikel" in after_issues["thin_content"]["context_review"]
+    assert "Article" in after_issues["schema_none"]["context_review"] and after["score"] == before["score"] == 70
     blocked_result = client.get(paths[1], headers=auth).json()["indexing_evidence"]
     assert blocked_result["robots_txt"] == "blocked" and blocked_result["html_observed"] is False
     assert blocked_result["meta_robots"] is None and blocked_result["canonical"] is None

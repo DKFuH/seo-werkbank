@@ -51,3 +51,10 @@ class TestPageTypes(unittest.TestCase):
         self.assertIn("unklar", rule_context("thin_content", "unknown"))
         self.assertIn("Funktionsseite", rule_context("thin_content", "utility"))
         self.assertIsNone(rule_context("http_4xx", "article"))
+
+    def test_schema_review_uses_type_without_promising_search_results(self):
+        self.assertIn("Product", rule_context("schema_none", "product"))
+        self.assertIn("Article", rule_context("schema_none", "article"))
+        self.assertIn("keine Garantie", rule_context("schema_none", "product"))
+        self.assertIn("unklar", rule_context("schema_none", "unknown"))
+        self.assertIsNone(rule_context("schema_invalid_json", "product"))
